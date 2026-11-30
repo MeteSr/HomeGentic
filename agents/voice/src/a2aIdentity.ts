@@ -176,7 +176,7 @@ export interface AgentCardSignature {
   signature: string;
 }
 
-export interface HomeGenticAgentCard {
+interface AgentCardBody {
   protocolVersion: string;
   name: string;
   description: string;
@@ -187,11 +187,13 @@ export interface HomeGenticAgentCard {
   defaultInputModes: string[];
   defaultOutputModes: string[];
   skills: unknown[];
-  signatures: AgentCardSignature[];
-  [k: string]: unknown;
 }
 
-function cardBody(origin: string): Omit<HomeGenticAgentCard, "signatures"> {
+export interface HomeGenticAgentCard extends AgentCardBody {
+  signatures: AgentCardSignature[];
+}
+
+function cardBody(origin: string): AgentCardBody {
   return {
     protocolVersion: "0.3.0",
     name: "HomeGentic",
@@ -211,8 +213,8 @@ function cardBody(origin: string): Omit<HomeGenticAgentCard, "signatures"> {
   };
 }
 
-function signingInput(protectedB64: string, card: Record<string, unknown>): string {
-  const { signatures: _omit, ...body } = card;
+function signingInput(protectedB64: string, card: object): string {
+  const { signatures: _omit, ...body } = card as Record<string, unknown>;
   return `${protectedB64}.${b64url(enc.encode(canonicalJson(body)))}`;
 }
 
@@ -226,8 +228,9 @@ export async function signedAgentCard(k: SigningKey, origin: string): Promise<Ho
 }
 
 /** True when one of the card's signatures verifies with `jwk`. */
-export async function verifyAgentCard(card: Record<string, unknown>, jwk: PublicJwk): Promise<boolean> {
-  const sigs = Array.isArray(card.signatures) ? (card.signatures as AgentCardSignature[]) : [];
+export async function verifyAgentCard(card: object, jwk: PublicJwk): Promise<boolean> {
+  const raw = (card as { signatures?: unknown }).signatures;
+  const sigs = Array.isArray(raw) ? (raw as AgentCardSignature[]) : [];
   for (const s of sigs) {
     if (typeof s?.protected !== "string" || typeof s?.signature !== "string") continue;
     if (await verifyWith(jwk, fromB64(s.signature), signingInput(s.protected, card))) return true;

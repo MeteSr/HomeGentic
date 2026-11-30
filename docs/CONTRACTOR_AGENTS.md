@@ -124,6 +124,26 @@ The key is the Worker secret `A2A_SIGNING_KEY` (base64 PKCS#8; make one with
 HomeGentic can't sign requests. To rotate it, set a new secret; agents that cache the directory
 pick up the new key within 5 minutes.
 
+## Demo contractor agent
+
+`agents/demo-contractor` is a small A2A agent standing in for a contractor's own front-desk agent, so
+HomeGentic's assistant can be built and demoed before a real contractor pilots it. It is what a contractor's
+developer would build, with made-up slots and prices:
+
+- `GET /.well-known/agent-card.json` and `GET /.well-known/homegentic-agents.json` (the files the web-address
+  check above reads);
+- `POST /a2a`, JSON-RPC 2.0 `message/send` with one data part:
+  `{"skill": "availability" | "estimate" | "request_visit", "serviceType": "Plumbing", "zip": "32801",
+  "description": "…", "preferredWindows": [{"start": "<ISO>", "end": "<ISO>"}]}` (at most 5 windows, a
+  description of at most 1,000 characters). The reply is a message with a text part and a data part:
+  `availability` gives open two-hour `windows`; `estimate` gives `lowCents`, `highCents` and a note that it is
+  an estimate, not a quote (`not_offered` for work it doesn't do); `request_visit` proposes up to three
+  `windows` for the homeowner to pick in HomeGentic. No street address is asked for or sent.
+
+It answers only requests that carry HomeGentic's Web Bot Auth signature, checked against the key directory at
+`HOMEGENTIC_ORIGIN` (cached 5 minutes). Run it with `cd agents/demo-contractor && npm install && npm run dev`;
+set `AGENT_PRINCIPAL` to the agent key linked in Settings → AI agents. It isn't deployed by CI.
+
 ## Cost
 
 Linking, renewing and revoking are one update call each. Each agent call costs what the contractor's own call
@@ -134,6 +154,6 @@ cent. No HTTPS outcalls and no Claude tokens on HomeGentic's side.
 
 - Showing on the contractor's own dashboard which quotes their agent sent (the data is in `getAgentActivity`).
 - Carrying the agent label from an accepted quote onto the job record.
-- The rest of phase 2 (a demo contractor agent, the assistant's tools for asking an agent about availability
+- The rest of phase 2 (the assistant's tools for asking an agent about availability
   and estimates, and offered times landing in the app) and phase 3 (spend mandates). See the design doc.
 - A canister-signed credential (VC or JWT form) for platforms that can't call the Internet Computer.
