@@ -5,6 +5,7 @@
  *    key with a quote limit, see it listed and revoke it
  *  - a homeowner's Settings → Privacy has the switch for offers from
  *    contractors' assistants, and no "AI agents" tab
+ *  - anyone, signed out, can check an agent key at /verify-agent
  */
 import { test, expect, type Page } from "@playwright/test";
 import { injectTestAuth } from "./helpers/auth";
@@ -72,5 +73,45 @@ test.describe("Contractor AI agents", () => {
     await sw.click();
     await expect(sw).toHaveAttribute("aria-checked", "false");
     await expect(page.getByRole("button", { name: "AI agents" })).toHaveCount(0);
+  });
+});
+
+test.describe("Public agent check (/verify-agent)", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript((key) => {
+      (window as any).__e2e_agents = {
+        links: [],
+        activity: {},
+        offersAllowed: true,
+        registrations: {
+          [key]: {
+            agent: key,
+            contractor: "aaaaa-aa",
+            businessName: "Acme Plumbing",
+            name: "Front desk",
+            scopes: ["readLeads", "offerVisitTimes"],
+            maxQuoteCents: null,
+            expiresAt: Date.UTC(2030, 0, 15),
+            verifiedBy: { kind: "license", licenseNumber: "CGC1234567" },
+          },
+        },
+      };
+    }, AGENT_PRINCIPAL);
+  });
+
+  test("a signed-out visitor sees which business a key acts for", async ({ page }) => {
+    await page.goto(`/verify-agent?key=${AGENT_PRINCIPAL}`);
+    await expect(page.getByRole("heading", { name: "Check an AI agent" })).toBeVisible();
+    const result = page.getByTestId("agent-check-result");
+    await expect(result).toContainText("Front desk acts for Acme Plumbing");
+    await expect(result).toContainText("Florida licence CGC1234567");
+    await expect(result).toContainText("Offer visit times");
+  });
+
+  test("an unknown key is flagged", async ({ page }) => {
+    await page.goto("/verify-agent");
+    await page.getByLabel("Agent key").fill("2vxsx-fae");
+    await page.getByRole("button", { name: "Check agent" }).click();
+    await expect(page.getByTestId("agent-check-result")).toContainText("Not a live HomeGentic agent");
   });
 });

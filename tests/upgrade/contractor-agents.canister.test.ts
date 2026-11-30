@@ -18,6 +18,8 @@
  *  CA.9  agentGetMyQuotes lists the contractor's quotes with their visits
  *  CA.10 links and stamps survive upgrades of both canisters
  *  CA.11 the contractor's deleteMyData drops their agents
+ *  (CA.2 also: anyone may check a key, but only the contractor, the agent,
+ *  admins and quote see its quote limit)
  *
  * Run: cd tests/upgrade && npx vitest run contractor-agents.canister.test.ts
  * (needs .dfx/local/canisters/{contractor,quote}/*.wasm)
@@ -117,6 +119,7 @@ describe("contractor agent keys", () => {
       ok(await as(name, admin).addAdmin(admin.getPrincipal(), "n"));
     }
     ok(await as("quote", admin).setContractorCanisterId(ids.contractor));
+    ok(await as("contractor", admin).setQuoteCanisterId(ids.quote.toText()));
 
     await register(pro, "Acme Plumbing");
     await register(licensed, "Sunshine Air");
@@ -164,8 +167,14 @@ describe("contractor agent keys", () => {
     expect(reg.contractor.toText()).toBe(pro.getPrincipal().toText());
     expect(reg.businessName).toBe("Acme Plumbing");
     expect(reg.scopes).toEqual(ALL_SCOPES);
-    expect(reg.maxQuoteCents).toEqual([500_000n]);
     expect(reg.verifiedBy).toEqual({ Admin: null });
+    // Anyone can check a key, but the quote limit is only for the contractor,
+    // the agent itself, admins and the quote canister (CA.5 enforces it).
+    expect(reg.maxQuoteCents).toEqual([]);
+    for (const who of [pro, agent, admin]) {
+      const r = (await as("contractor", who).getAgentRegistration(agent.getPrincipal()))[0];
+      expect(r.maxQuoteCents).toEqual([500_000n]);
+    }
 
     // Someone else's key is taken.
     ok(await as("contractor", admin).verifyContractor(unverified.getPrincipal()));

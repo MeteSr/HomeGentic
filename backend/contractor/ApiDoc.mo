@@ -16,7 +16,7 @@ module {
     "## AI agents acting for a contractor\n" #
     "- `linkAgent({ agent; name; scopes; maxQuoteCents; days })`: a verified contractor (verified by HomeGentic, or with an active Florida licence under their name) lets an AI agent's key act for them in the quote canister. Scopes: ReadLeads (see leads and their quotes), OfferVisitTimes, SubmitQuote (needs `maxQuoteCents`, the largest quote it may send). **Quotes an agent sends are real bids from the contractor, with the same referral fee as the contractor's own.** A key lasts 1 to 90 days; linking it again renews it. At most 5 agents. The key must be a public-key principal, not a canister or another account.\n" #
     "- `revokeAgent(agent)`: ends the agent's access at once. `getMyAgents()` (query): the caller's agents, expired ones included.\n" #
-    "- `getAgentRegistration(agent)` (query, public): the business a live agent key acts for, its name, scopes, quote limit, expiry and how the business was verified. Null when the key is unknown, expired, revoked, or the business is no longer verified.\n\n" #
+    "- `getAgentRegistration(agent)` (query, public): the business a live agent key acts for, its name, scopes, expiry and how the business was verified (by HomeGentic, or the Florida licence number checked with DBPR). Use it to check that an agent really represents a business. Null when the key is unknown, expired, revoked, or the business is no longer verified. The quote limit is shown only to the contractor, the agent itself and HomeGentic; others see null there. Sent as an update call, the answer is certified by the subnet. The same check is on the web at /verify-agent.\n\n" #
     Shared.common()
   };
 };

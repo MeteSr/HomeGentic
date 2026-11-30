@@ -108,6 +108,12 @@ export const PUBLIC_ROUTES: PublicRoute[] = [
     description: "Check that a HomeGentic report or score certificate is exactly what HomeGentic issued.",
   },
   {
+    path: "/verify-agent",
+    title: "Check an AI agent | HomeGentic™",
+    description:
+      "Paste an AI agent's key to see which verified HomeGentic contractor it acts for, how the business was verified, and what the agent may do.",
+  },
+  {
     path: "/faq",
     title: "FAQ — HomeGentic",
     description:

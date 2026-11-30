@@ -7,8 +7,8 @@
  *
  * Times are milliseconds here and nanoseconds on the canisters.
  *
- * E2E: window.__e2e_agents = { links, activity, offersAllowed } switches every
- * call to an in-memory copy.
+ * E2E: window.__e2e_agents = { links, activity, offersAllowed, registrations? }
+ * switches every call to an in-memory copy.
  */
 import { Principal } from "@icp-sdk/core/principal";
 import { lazyActor } from "./lazyActor";
@@ -20,7 +20,8 @@ import type { _SERVICE as QuoteCanister } from "@homegentic/shared/types/quote";
 import type * as QuoteTypes from "@homegentic/shared/types/quote";
 import { CanisterError, canisterError, variantKey } from "./candid";
 
-const CONTRACTOR_CANISTER_ID = (process.env as any).CONTRACTOR_CANISTER_ID || "";
+/** The contractor canister, which holds the agent registry. */
+export const CONTRACTOR_CANISTER_ID: string = (process.env as any).CONTRACTOR_CANISTER_ID || "";
 const QUOTE_CANISTER_ID = (process.env as any).QUOTE_CANISTER_ID || "";
 const contractorActor = lazyActor<ContractorCanister>(contractorIdl, CONTRACTOR_CANISTER_ID);
 const quoteActor = lazyActor<QuoteCanister>(quoteIdl, QUOTE_CANISTER_ID);
@@ -62,6 +63,19 @@ export interface AgentStamp {
 export interface AgentActivity {
   quoteSentBy: AgentStamp | null;
   visitOfferedBy: AgentStamp | null;
+}
+
+/** What anyone can learn about a live agent key (contractor.getAgentRegistration). */
+export interface AgentCheck {
+  agent: string;
+  contractor: string;
+  businessName: string;
+  name: string;
+  scopes: AgentScope[];
+  /** Shown only to the contractor, the agent itself and admins; null for everyone else. */
+  maxQuoteCents: number | null;
+  expiresAt: number;
+  verifiedBy: { kind: "admin" } | { kind: "license"; licenseNumber: string };
 }
 
 const TAG: Record<AgentScope, string> = {
@@ -138,6 +152,7 @@ interface Mock {
   links: AgentLink[];
   activity: Record<string, AgentActivity>;
   offersAllowed: boolean;
+  registrations?: Record<string, AgentCheck>;
 }
 function mock(): Mock | null {
   return typeof window !== "undefined" ? ((window as any).__e2e_agents ?? null) : null;
@@ -205,6 +220,43 @@ export async function getMyAgents(): Promise<AgentLink[]> {
   if (!CONTRACTOR_CANISTER_ID) return [];
   const a = await contractorActor();
   return (await a.getMyAgents()).map(fromLink);
+}
+
+// ── Anyone ──────────────────────────────────────────────────────────────────
+
+/** The public page where anyone can check an agent key. */
+export function agentCheckUrl(agent: string, origin: string = window.location.origin): string {
+  return `${origin}/verify-agent?key=${encodeURIComponent(agent)}`;
+}
+
+function fromRegistration(r: ContractorTypes.AgentRegistration): AgentCheck {
+  const v = r.verifiedBy;
+  return {
+    agent: r.agent.toText(),
+    contractor: r.contractor.toText(),
+    businessName: r.businessName,
+    name: r.name,
+    scopes: r.scopes.map((s) => FROM_TAG[variantKey(s)]),
+    maxQuoteCents: r.maxQuoteCents[0] !== undefined ? Number(r.maxQuoteCents[0]) : null,
+    expiresAt: ms(r.expiresAt),
+    verifiedBy: "License" in v ? { kind: "license", licenseNumber: v.License } : { kind: "admin" },
+  };
+}
+
+/**
+ * Who a live agent key acts for, or null when the key is unknown, expired,
+ * revoked, or its business is no longer verified. Needs no sign-in.
+ */
+export async function checkAgent(key: string): Promise<AgentCheck | null> {
+  const p = parsePrincipal(key);
+  if (!p)
+    throw new CanisterError("InvalidInput", "That isn't a valid agent key. Paste the principal the agent gave you.");
+  const m = mock();
+  if (m) return m.registrations?.[p.toText()] ?? null;
+  if (!CONTRACTOR_CANISTER_ID) return null;
+  const a = await contractorActor();
+  const r = await a.getAgentRegistration(p);
+  return r[0] ? fromRegistration(r[0]) : null;
 }
 
 // ── Homeowner side ──────────────────────────────────────────────────────────
