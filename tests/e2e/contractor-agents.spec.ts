@@ -56,6 +56,18 @@ test.describe("Contractor AI agents", () => {
     await expect(page.getByText("No agents yet.")).toBeVisible();
   });
 
+  test("a contractor connects an agent's web address", async ({ page }) => {
+    await asRole(page, "Contractor");
+    await page.goto("/settings?tab=agents");
+    await page.getByLabel("Agent key (principal)").fill(AGENT_PRINCIPAL);
+    await page.getByLabel("Name").fill("Front desk");
+    await page.getByRole("button", { name: "Add agent" }).click();
+    await page.getByRole("button", { name: "Connect web address for Front desk" }).click();
+    await page.getByLabel("Agent Card address").fill("https://acme.example/.well-known/agent-card.json");
+    await page.getByRole("button", { name: "Check and connect" }).click();
+    await expect(page.getByTestId(`agent-${AGENT_PRINCIPAL}`)).toContainText("Web address: acme.example");
+  });
+
   test("a bad key is refused with the reason", async ({ page }) => {
     await asRole(page, "Contractor");
     await page.goto("/settings?tab=agents");

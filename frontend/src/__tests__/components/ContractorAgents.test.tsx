@@ -17,6 +17,9 @@ const { svc, mockToastError, mockToastSuccess } = vi.hoisted(() => ({
     revokeAgent: vi.fn(),
     getAgentOffersAllowed: vi.fn(),
     setAgentOffersAllowed: vi.fn(),
+    getAgentEndpoint: vi.fn(),
+    connectAgentEndpoint: vi.fn(),
+    removeAgentEndpoint: vi.fn(),
   },
   mockToastError: vi.fn(),
   mockToastSuccess: vi.fn(),
@@ -43,6 +46,7 @@ const LINK = {
 beforeEach(() => {
   vi.clearAllMocks();
   svc.getMyAgents.mockResolvedValue([]);
+  svc.getAgentEndpoint.mockResolvedValue(null);
 });
 
 describe("ContractorAgentsSettings", () => {
@@ -79,6 +83,57 @@ describe("ContractorAgentsSettings", () => {
     const check = screen.getByRole("link", { name: "Public check for Front desk" });
     expect(row).toContainElement(check);
     expect(check.getAttribute("href")).toBe(`${window.location.origin}/verify-agent?key=abcde-key`);
+  });
+
+  it("connects an agent's web address, and shows why a check failed", async () => {
+    svc.getMyAgents.mockResolvedValue([LINK]);
+    render(<ContractorAgentsSettings />);
+    const row = await screen.findByTestId("agent-abcde-key");
+    fireEvent.click(screen.getByRole("button", { name: "Connect web address for Front desk" }));
+    const field = screen.getByLabelText("Agent Card address");
+    expect(row).toHaveTextContent("homegentic-agents.json");
+
+    svc.connectAgentEndpoint.mockRejectedValueOnce(new Error("Publish the file first."));
+    fireEvent.change(field, { target: { value: "https://acme.example/card.json" } });
+    fireEvent.click(screen.getByRole("button", { name: "Check and connect" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Publish the file first.");
+
+    svc.connectAgentEndpoint.mockResolvedValueOnce({
+      domain: "acme.example",
+      cardName: "Acme",
+      serviceUrl: "https://acme.example/a2a",
+    });
+    svc.getAgentEndpoint.mockResolvedValue({
+      cardUrl: "https://acme.example/card.json",
+      serviceUrl: "https://acme.example/a2a",
+      domain: "acme.example",
+      cardName: "Acme",
+      checkedAt: Date.now(),
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Check and connect" }));
+    await waitFor(() =>
+      expect(svc.connectAgentEndpoint).toHaveBeenLastCalledWith("abcde-key", "https://acme.example/card.json"),
+    );
+    expect(await screen.findByText(/Web address: acme.example/)).toBeInTheDocument();
+    expect(mockToastSuccess).toHaveBeenCalled();
+  });
+
+  it("removes an agent's web address", async () => {
+    svc.getMyAgents.mockResolvedValue([LINK]);
+    svc.getAgentEndpoint.mockResolvedValue({
+      cardUrl: "https://acme.example/card.json",
+      serviceUrl: "https://acme.example/a2a",
+      domain: "acme.example",
+      cardName: "Acme",
+      checkedAt: Date.now(),
+    });
+    svc.removeAgentEndpoint.mockResolvedValue(undefined);
+    render(<ContractorAgentsSettings />);
+    expect(await screen.findByText(/Web address: acme.example/)).toBeInTheDocument();
+    svc.getAgentEndpoint.mockResolvedValue(null);
+    fireEvent.click(screen.getByRole("button", { name: "Remove web address for Front desk" }));
+    await waitFor(() => expect(svc.removeAgentEndpoint).toHaveBeenCalledWith("abcde-key"));
+    await waitFor(() => expect(screen.queryByText(/Web address: acme.example/)).toBeNull());
   });
 
   it("adds an agent with the chosen scopes, limit and length", async () => {

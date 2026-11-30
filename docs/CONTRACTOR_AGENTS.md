@@ -79,6 +79,24 @@ Anyone the agent deals with (a homeowner, another platform, another AI agent) ca
 
 A registration shows who controls a key. It is not a review of the agent or of the business's work.
 
+## Connecting the agent's web address (Phase 2)
+
+If the agent speaks A2A, the contractor can connect its Agent Card so HomeGentic's assistant can reach it
+(Settings → AI agents → **Connect its web address**). HomeGentic's Worker (`POST /api/agents/endpoint`,
+`agents/voice/src/agentEndpoint.ts`) records it on the contractor canister (`relayRecordAgentEndpoint`) only
+when all of these hold:
+
+1. the agent key is linked to the contractor and live;
+2. `https://<card's domain>/.well-known/homegentic-agents.json` is JSON with the key in `agents`, e.g.
+   `{"agents": ["<agent principal>"]}`. The contractor names the domain and the domain names the key, so
+   neither can claim the other alone;
+3. the Agent Card is JSON with a `name` and an https `url` (its A2A service) on the same domain or a subdomain.
+
+The Worker never follows redirects, reads at most 64 KB per file within 5 seconds, and allows only plain
+https host names (no IP addresses, ports or credentials). A domain belongs to one business at a time. An
+hourly job re-checks addresses last checked over a week ago and drops those that stop passing. Anyone can read
+the address with `contractor.getAgentEndpoint(agent)`, and /verify-agent shows it.
+
 ## Cost
 
 Linking, renewing and revoking are one update call each. Each agent call costs what the contractor's own call

@@ -18,6 +18,9 @@
  *  CA.9  agentGetMyQuotes lists the contractor's quotes with their visits
  *  CA.10 links and stamps survive upgrades of both canisters
  *  CA.11 the contractor's deleteMyData drops their agents
+ *  CA.12 the relay records an agent's web address (Agent Card) after the
+ *        Worker's domain check; one business per domain; public lookup;
+ *        removed by the contractor, the relay, revoke and deleteMyData
  *  (CA.2 also: anyone may check a key, but only the contractor, the agent,
  *  admins and quote see its quote limit)
  *
@@ -67,6 +70,8 @@ describe("contractor agent keys", () => {
   const agent = createIdentity("ca-agent");
   const readOnlyAgent = createIdentity("ca-agent-ro");
   const licensedAgent = createIdentity("ca-agent-lic");
+  const relay = createIdentity("ca-relay");
+  const otherAgent = createIdentity("ca-agent-other");
 
   let requestId = "";
   let quoteId = "";
@@ -125,6 +130,7 @@ describe("contractor agent keys", () => {
     await register(licensed, "Sunshine Air");
     await register(unverified, "Nobody Yet");
     ok(await as("contractor", admin).verifyContractor(pro.getPrincipal()));
+    ok(await as("contractor", admin).addLicenseRelay(relay.getPrincipal()));
 
     requestId = await openRequest(owner, "PROP-CA");
   });
@@ -348,6 +354,75 @@ describe("contractor agent keys", () => {
     expect(errKey(await as("quote", stranger).agentGetMyQuotes())).toBe("NotAuthorized");
   });
 
+  const endpoint = (agentP: Principal, over: Record<string, unknown> = {}) => ({
+    agent: agentP,
+    cardUrl: "https://acme.example/.well-known/agent-card.json",
+    serviceUrl: "https://a2a.acme.example/v1",
+    domain: "acme.example",
+    cardName: "Acme front desk",
+    ...over,
+  });
+
+  it("CA.12 the relay records an agent's web address, one business per domain", async () => {
+    const a = agent.getPrincipal();
+    const record = (who: Identity, contractor: Identity, over: Record<string, unknown> = {}, agentP = a) =>
+      as("contractor", who).relayRecordAgentEndpoint(contractor.getPrincipal(), endpoint(agentP, over));
+
+    expect(errKey(await record(stranger, pro))).toBe("NotAuthorized");
+    expect(errKey(await record(pro, pro))).toBe("NotAuthorized"); // the contractor can't vouch for themselves
+    // The agent must be linked to that contractor.
+    expect(errKey(await record(relay, unverified))).toBe("InvalidInput");
+    // HTTPS only, and the card and service must sit on the checked domain.
+    expect(errKey(await record(relay, pro, { cardUrl: "http://acme.example/card.json" }))).toBe("InvalidInput");
+    expect(errKey(await record(relay, pro, { cardUrl: "https://evil.example/card.json" }))).toBe("InvalidInput");
+    expect(errKey(await record(relay, pro, { serviceUrl: "https://evil.example/a2a" }))).toBe("InvalidInput");
+    expect(errKey(await record(relay, pro, { serviceUrl: "https://notacme.example/a2a" }))).toBe("InvalidInput");
+    expect(errKey(await record(relay, pro, { cardName: "x".repeat(201) }))).toBe("InvalidInput");
+
+    const e = ok<any>(await record(relay, pro));
+    expect(e.domain).toBe("acme.example");
+    expect(e.contractor.toText()).toBe(pro.getPrincipal().toText());
+    expect(e.checkedAt).toBeGreaterThan(0n);
+    const pub = (await as("contractor", stranger).getAgentEndpoint(a))[0];
+    expect(pub.serviceUrl).toBe("https://a2a.acme.example/v1");
+    expect(pub.cardName).toBe("Acme front desk");
+
+    // Another business can't claim the same domain.
+    ok(await as("contractor", unverified).linkAgent(link(otherAgent.getPrincipal())));
+    expect(errKey(await record(relay, unverified, {}, otherAgent.getPrincipal()))).toBe("AlreadyExists");
+
+    // The relay lists endpoints for its weekly re-check; nobody else can.
+    const listed = ok<any[]>(await as("contractor", relay).relayListAgentEndpoints(0n));
+    expect(listed.map((x) => x.agent.toText())).toContain(a.toText());
+    expect(errKey(await as("contractor", stranger).relayListAgentEndpoints(0n))).toBe("NotAuthorized");
+
+    // A failed re-check drops it; the contractor can remove it too. Either frees the domain.
+    expect(errKey(await as("contractor", stranger).relayDropAgentEndpoint(a))).toBe("NotAuthorized");
+    ok(await as("contractor", relay).relayDropAgentEndpoint(a));
+    expect(await as("contractor", stranger).getAgentEndpoint(a)).toEqual([]);
+    ok(await record(relay, unverified, {}, otherAgent.getPrincipal()));
+    expect(errKey(await as("contractor", stranger).removeAgentEndpoint(otherAgent.getPrincipal()))).toBe(
+      "NotAuthorized",
+    );
+    ok(await as("contractor", unverified).removeAgentEndpoint(otherAgent.getPrincipal()));
+    ok(await as("contractor", unverified).revokeAgent(otherAgent.getPrincipal()));
+
+    // Back on for the upgrade, revoke and deletion checks below.
+    ok(await record(relay, pro));
+    ok(
+      await record(
+        relay,
+        pro,
+        {
+          cardUrl: "https://bot.acme-ro.example/card.json",
+          serviceUrl: "https://bot.acme-ro.example/",
+          domain: "bot.acme-ro.example",
+        },
+        readOnlyAgent.getPrincipal(),
+      ),
+    );
+  });
+
   it("CA.10 links and stamps survive upgrades of both canisters", async () => {
     for (const name of CANISTERS) {
       await pic.upgradeCanister({ canisterId: ids[name], wasm: readFileSync(wasmPath(name)) });
@@ -355,18 +430,21 @@ describe("contractor agent keys", () => {
     expect((await as("contractor", stranger).getAgentRegistration(agent.getPrincipal())).length).toBe(1);
     expect((await as("quote", owner).getAgentActivity([quoteId]))[0].quoteSentBy).toHaveLength(1);
     expect(await as("quote", owner2).getAgentOffersAllowed()).toBe(true);
+    expect((await as("contractor", stranger).getAgentEndpoint(agent.getPrincipal())).length).toBe(1);
   });
 
   it("CA.8 a revoked agent is refused by quote at once", async () => {
     ok(await as("contractor", pro).revokeAgent(readOnlyAgent.getPrincipal()));
     expect(errKey(await as("quote", readOnlyAgent).agentGetOpenRequests())).toBe("NotAuthorized");
     expect(errKey(await as("quote", readOnlyAgent).agentGetMyQuotes())).toBe("NotAuthorized");
+    expect(await as("contractor", stranger).getAgentEndpoint(readOnlyAgent.getPrincipal())).toEqual([]);
   });
 
   it("CA.11 the contractor's deleteMyData drops their agents", async () => {
     ok(await as("contractor", pro).deleteMyData());
     expect(await as("contractor", stranger).getAgentRegistration(agent.getPrincipal())).toEqual([]);
     expect(await as("contractor", pro).getMyAgents()).toEqual([]);
+    expect(await as("contractor", stranger).getAgentEndpoint(agent.getPrincipal())).toEqual([]);
     // The key is free again for its real owner to use elsewhere.
     expect(errKey(await as("contractor", unverified).linkAgent(link(agent.getPrincipal())))).toBe("ok");
   });

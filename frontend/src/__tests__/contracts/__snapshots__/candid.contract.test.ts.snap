@@ -603,6 +603,17 @@ exports[`contractor IDL factory > full signature snapshot 1`] = `
       "variant {ok:nat; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; AlreadyExists; RateLimited; Unavailable:text}}",
     ],
   },
+  "getAgentEndpoint": {
+    "args": [
+      "principal",
+    ],
+    "mode": [
+      "query",
+    ],
+    "rets": [
+      "opt record {agent:principal; domain:text; cardName:text; serviceUrl:text; checkedAt:int; cardUrl:text; contractor:principal}",
+    ],
+  },
   "getAgentRegistration": {
     "args": [
       "principal",
@@ -810,6 +821,36 @@ exports[`contractor IDL factory > full signature snapshot 1`] = `
       "variant {ok:record {id:principal; bio:opt text; serviceArea:opt text; jobsCompleted:nat; alertZips:vec text; serviceZips:vec text; name:text; createdAt:int; origin:variant {GuestSigned:text; SelfRegistered}; trustScore:nat; email:text; isVerified:bool; licenseNumber:opt text; specialties:vec variant {Solar; HVAC; Foundation; Pest; Pool; Plumbing; Painting; Concrete; Fencing; Gutters; Insulation; Landscaping; Drywall; Windows; Electrical; Flooring; Other; BathroomRemodel; Roofing; KitchenRemodel; GeneralHandyman}; notifyPush:opt bool; notifyEmail:opt text; phone:text}; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; AlreadyExists; RateLimited; Unavailable:text}}",
     ],
   },
+  "relayDropAgentEndpoint": {
+    "args": [
+      "principal",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; AlreadyExists; RateLimited; Unavailable:text}}",
+    ],
+  },
+  "relayListAgentEndpoints": {
+    "args": [
+      "nat",
+    ],
+    "mode": [
+      "query",
+    ],
+    "rets": [
+      "variant {ok:vec record {agent:principal; domain:text; cardName:text; serviceUrl:text; checkedAt:int; cardUrl:text; contractor:principal}; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; AlreadyExists; RateLimited; Unavailable:text}}",
+    ],
+  },
+  "relayRecordAgentEndpoint": {
+    "args": [
+      "principal",
+      "record {agent:principal; domain:text; cardName:text; serviceUrl:text; cardUrl:text}",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok:record {agent:principal; domain:text; cardName:text; serviceUrl:text; checkedAt:int; cardUrl:text; contractor:principal}; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; AlreadyExists; RateLimited; Unavailable:text}}",
+    ],
+  },
   "relayRecordLicenseCheck": {
     "args": [
       "principal",
@@ -818,6 +859,15 @@ exports[`contractor IDL factory > full signature snapshot 1`] = `
     "mode": [],
     "rets": [
       "variant {ok:record {found:bool; status:text; active:bool; expiresOn:text; licenseeName:text; sourceDate:text; dbaName:text; licenseType:text; licenseNumber:text; checkedAt:int; nameMatches:bool}; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; AlreadyExists; RateLimited; Unavailable:text}}",
+    ],
+  },
+  "removeAgentEndpoint": {
+    "args": [
+      "principal",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; AlreadyExists; RateLimited; Unavailable:text}}",
     ],
   },
   "removeLicenseRelay": {
@@ -986,6 +1036,17 @@ exports[`contractor IDL factory — notification preferences (#279) > Contractor
       "variant {ok:nat; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; AlreadyExists; RateLimited; Unavailable:text}}",
     ],
   },
+  "getAgentEndpoint": {
+    "args": [
+      "principal",
+    ],
+    "mode": [
+      "query",
+    ],
+    "rets": [
+      "opt record {agent:principal; domain:text; cardName:text; serviceUrl:text; checkedAt:int; cardUrl:text; contractor:principal}",
+    ],
+  },
   "getAgentRegistration": {
     "args": [
       "principal",
@@ -1193,6 +1254,36 @@ exports[`contractor IDL factory — notification preferences (#279) > Contractor
       "variant {ok:record {id:principal; bio:opt text; serviceArea:opt text; jobsCompleted:nat; alertZips:vec text; serviceZips:vec text; name:text; createdAt:int; origin:variant {GuestSigned:text; SelfRegistered}; trustScore:nat; email:text; isVerified:bool; licenseNumber:opt text; specialties:vec variant {Solar; HVAC; Foundation; Pest; Pool; Plumbing; Painting; Concrete; Fencing; Gutters; Insulation; Landscaping; Drywall; Windows; Electrical; Flooring; Other; BathroomRemodel; Roofing; KitchenRemodel; GeneralHandyman}; notifyPush:opt bool; notifyEmail:opt text; phone:text}; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; AlreadyExists; RateLimited; Unavailable:text}}",
     ],
   },
+  "relayDropAgentEndpoint": {
+    "args": [
+      "principal",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; AlreadyExists; RateLimited; Unavailable:text}}",
+    ],
+  },
+  "relayListAgentEndpoints": {
+    "args": [
+      "nat",
+    ],
+    "mode": [
+      "query",
+    ],
+    "rets": [
+      "variant {ok:vec record {agent:principal; domain:text; cardName:text; serviceUrl:text; checkedAt:int; cardUrl:text; contractor:principal}; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; AlreadyExists; RateLimited; Unavailable:text}}",
+    ],
+  },
+  "relayRecordAgentEndpoint": {
+    "args": [
+      "principal",
+      "record {agent:principal; domain:text; cardName:text; serviceUrl:text; cardUrl:text}",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok:record {agent:principal; domain:text; cardName:text; serviceUrl:text; checkedAt:int; cardUrl:text; contractor:principal}; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; AlreadyExists; RateLimited; Unavailable:text}}",
+    ],
+  },
   "relayRecordLicenseCheck": {
     "args": [
       "principal",
@@ -1201,6 +1292,15 @@ exports[`contractor IDL factory — notification preferences (#279) > Contractor
     "mode": [],
     "rets": [
       "variant {ok:record {found:bool; status:text; active:bool; expiresOn:text; licenseeName:text; sourceDate:text; dbaName:text; licenseType:text; licenseNumber:text; checkedAt:int; nameMatches:bool}; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; AlreadyExists; RateLimited; Unavailable:text}}",
+    ],
+  },
+  "removeAgentEndpoint": {
+    "args": [
+      "principal",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; AlreadyExists; RateLimited; Unavailable:text}}",
     ],
   },
   "removeLicenseRelay": {

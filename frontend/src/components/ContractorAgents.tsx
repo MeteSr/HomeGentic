@@ -8,6 +8,10 @@ import {
   MAX_AGENT_DAYS,
   agentCheckUrl,
   agentSentLabel,
+  connectAgentEndpoint,
+  getAgentEndpoint,
+  removeAgentEndpoint,
+  type AgentEndpoint,
   getAgentOffersAllowed,
   getMyAgents,
   linkAgent,
@@ -52,6 +56,130 @@ function expiry(l: AgentLink, now = Date.now()): string {
   if (l.expiresAt <= now) return "Expired";
   const days = Math.ceil((l.expiresAt - now) / DAY);
   return `Expires in ${days} day${days === 1 ? "" : "s"}`;
+}
+
+/**
+ * Where an agent can be reached (Phase 2): its A2A Agent Card, which
+ * HomeGentic checks against /.well-known/homegentic-agents.json on the domain.
+ */
+function AgentWebAddress({ link }: { link: AgentLink }) {
+  const [endpoint, setEndpoint] = useState<AgentEndpoint | null>(null);
+  const [open, setOpen] = useState(false);
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const load = () =>
+    getAgentEndpoint(link.agent)
+      .then(setEndpoint)
+      .catch(() => setEndpoint(null));
+  useEffect(() => {
+    void load();
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [link.agent]);
+
+  async function connect() {
+    setProblem(null);
+    setBusy(true);
+    try {
+      const r = await connectAgentEndpoint(link.agent, url);
+      toast.success(`${link.name} is connected at ${r.domain}`);
+      setOpen(false);
+      setUrl("");
+      await load();
+    } catch (err) {
+      setProblem(errorMessage(err, "Couldn't check that address just now."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    try {
+      await removeAgentEndpoint(link.agent);
+      await load();
+    } catch (err) {
+      toast.error(errorMessage(err, "Couldn't remove the address"));
+    }
+  }
+
+  if (endpoint)
+    return (
+      <p
+        style={{
+          ...text,
+          fontSize: "0.8125rem",
+          display: "flex",
+          gap: "0.5rem",
+          alignItems: "center",
+          flexWrap: "wrap",
+        }}
+      >
+        <span>Web address: {endpoint.domain}</span>
+        <button
+          type="button"
+          aria-label={`Remove web address for ${link.name}`}
+          onClick={remove}
+          style={{
+            background: "none",
+            border: "none",
+            padding: 0,
+            color: V2_COLORS.blue,
+            cursor: "pointer",
+            font: "inherit",
+          }}
+        >
+          Remove
+        </button>
+      </p>
+    );
+  if (!open)
+    return (
+      <button
+        type="button"
+        aria-label={`Connect web address for ${link.name}`}
+        onClick={() => setOpen(true)}
+        style={{
+          ...text,
+          fontSize: "0.8125rem",
+          background: "none",
+          border: "none",
+          padding: 0,
+          color: V2_COLORS.blue,
+          cursor: "pointer",
+          display: "block",
+        }}
+      >
+        Connect its web address
+      </button>
+    );
+  return (
+    <div style={{ marginTop: "0.5rem" }}>
+      <label htmlFor={`agent-card-${link.agent}`} style={fieldLabel}>
+        Agent Card address
+      </label>
+      <input
+        id={`agent-card-${link.agent}`}
+        style={input}
+        value={url}
+        onChange={(e) => setUrl(e.target.value)}
+        placeholder="https://yourbusiness.com/.well-known/agent-card.json"
+      />
+      <p style={{ ...text, fontSize: "0.75rem", margin: "0.375rem 0" }}>
+        If your agent speaks A2A, HomeGentic's assistant can ask it for availability and estimates for homeowners. First
+        publish https://yourbusiness.com/.well-known/homegentic-agents.json containing {`{"agents": ["${link.agent}"]}`}{" "}
+        so we can tell the domain is yours.
+      </p>
+      {problem && (
+        <p role="alert" style={{ ...text, color: V2_COLORS.ink, fontSize: "0.8125rem" }}>
+          {problem}
+        </p>
+      )}
+      <Button size="sm" onClick={connect} disabled={busy || !url.trim()}>
+        Check and connect
+      </Button>
+    </div>
+  );
 }
 
 /**
@@ -164,8 +292,9 @@ export function ContractorAgentsSettings() {
       </p>
       <p style={{ ...text, marginBottom: "1rem" }}>
         Anyone can check an agent's key on HomeGentic's public check page. They see your business name, how HomeGentic
-        verified you (your licence number, if that's how), the agent's name, what it may do and when its key expires,
-        but not your quote limit. Share the link so homeowners and other businesses can tell your agent is really yours.
+        verified you (your licence number, if that's how), the agent's name, its web address if you connect one, what it
+        may do and when its key expires, but not your quote limit. Share the link so homeowners and other businesses can
+        tell your agent is really yours.
       </p>
 
       {agents === null ? null : agents.length === 0 ? (
@@ -207,6 +336,7 @@ export function ContractorAgentsSettings() {
                   >
                     Public check link
                   </a>
+                  <AgentWebAddress link={l} />
                 </div>
                 <div style={{ display: "flex", gap: "0.5rem", flexShrink: 0 }}>
                   <Button

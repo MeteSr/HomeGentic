@@ -197,6 +197,27 @@ export default function VerifyAgentPage() {
                     ))}
                   />
                   <Row k="Key expires" v={new Date(result.reg.expiresAt).toLocaleDateString()} />
+                  {result.reg.endpoint && (
+                    <Row
+                      k="Web address"
+                      v={
+                        <>
+                          <a
+                            href={result.reg.endpoint.cardUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            style={{ color: C.blue }}
+                          >
+                            {result.reg.endpoint.domain}
+                          </a>
+                          <span style={{ display: "block", fontWeight: 400, color: C.muted, fontSize: "0.8125rem" }}>
+                            The domain lists this key. Checked{" "}
+                            {new Date(result.reg.endpoint.checkedAt).toLocaleDateString()}
+                          </span>
+                        </>
+                      }
+                    />
+                  )}
                   <p style={{ color: C.muted, lineHeight: 1.6, fontSize: "0.8125rem", margin: "1rem 0 0" }}>
                     This shows which business controls the key. It isn't a review of the agent or of the business's
                     work. Agents can't accept work, sign jobs or take payments in HomeGentic.

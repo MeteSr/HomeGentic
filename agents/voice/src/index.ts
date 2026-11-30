@@ -55,6 +55,7 @@ import {
 } from "./jobPayments";
 import { handleInbound, addDraftInCanister, checkTokenInCanister, MAX_RAW_BYTES } from "./inbox";
 import { checkLicense } from "./dbpr";
+import { connectAgentEndpoint, recheckAgentEndpoints } from "./agentEndpoint";
 import { findRecalls } from "./recalls";
 import { hpiForState } from "./homeValueIndex";
 import { lookupFloodZone } from "./floodZone";
@@ -401,6 +402,7 @@ export default {
     ctx.waitUntil(scheduledBidtolist(env));
     ctx.waitUntil(scheduledReferralFees(env));
     ctx.waitUntil(scheduledPhotoMigration(env).then(() => scheduledPhotoSweep(env)));
+    ctx.waitUntil(scheduledAgentEndpointRecheck(env));
   },
 
   /** Forwarded invoices → draft jobs (src/inbox.ts). Never replies or rejects, so forged senders get no backscatter. */
@@ -1373,6 +1375,7 @@ Rules:
       path === "/api/home-value-index"        ? await hpiForState(body, env) :
       path === "/api/risk/flood"              ? await lookupFloodZone(body, p, env, { target: floodTarget, save: saveFloodZone, fetch }) :
       path === "/api/license/check"           ? await checkLicense(p, env) :
+      path === "/api/agents/endpoint"         ? await connectAgentEndpoint(p, body, env) :
       path === "/api/property/details"        ? await lookupPropertyDetails(body, p, env, fetch, sessionTier) :
       path === "/api/permits/import"          ? await importPermits(body, p, env, fetch, sessionTier) :
       path === "/api/email/contractor-invite" ? await sendContractorInvite(body, p, env, getInvitePreview, fetch, sessionTier) :
@@ -2008,6 +2011,7 @@ const OFFCHAIN_OUTCALL_ROUTES = new Set([
   "/api/recalls",   // CPSC recall check (src/recalls.ts); free API, cached per brand
   "/api/home-value-index", // FHFA state house price index (src/homeValueIndex.ts); free public file, cached a week
   "/api/license/check",   // Florida DBPR licence lookup (src/dbpr.ts); public file, throttled per caller
+  "/api/agents/endpoint", // a contractor's AI agent web address (src/agentEndpoint.ts); fetches two small files from their domain, throttled per caller
   "/api/risk/flood",      // #718 FEMA flood zone (src/floodZone.ts); free Census + FEMA APIs, cached per property
 ]);
 
@@ -2039,6 +2043,21 @@ async function stripeClient(sk: string): Promise<any> {
 }
 
 /** Hourly: charge Contractor Free referral fees that are due (src/referralFees.ts). */
+/** Hourly: re-check contractors' agent web addresses last checked over a week ago (src/agentEndpoint.ts). */
+async function scheduledAgentEndpointRecheck(env: Env): Promise<void> {
+  if (!env.CANISTER_ID_CONTRACTOR || !env.DFX_IDENTITY_PEM) return;
+  (process.env as any).DFX_IDENTITY_PEM       = env.DFX_IDENTITY_PEM;
+  (process.env as any).DFX_NETWORK            = env.DFX_NETWORK ?? "ic";
+  (process.env as any).IC_HOST                = env.IC_HOST ?? "";
+  (process.env as any).CANISTER_ID_CONTRACTOR = env.CANISTER_ID_CONTRACTOR;
+  try {
+    const summary = await recheckAgentEndpoints();
+    logger.info("agent-endpoints", "re-check run", { ...summary });
+  } catch (err) {
+    logger.error("agent-endpoints", "re-check run failed", { error: (err as Error)?.message });
+  }
+}
+
 async function scheduledReferralFees(env: Env): Promise<void> {
   if (!env.CANISTER_ID_FEE || !env.STRIPE_SECRET_KEY || !env.DFX_IDENTITY_PEM) return;
   (process.env as any).DFX_IDENTITY_PEM       = env.DFX_IDENTITY_PEM;

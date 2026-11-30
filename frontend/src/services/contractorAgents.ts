@@ -19,10 +19,12 @@ import type * as ContractorTypes from "@homegentic/shared/types/contractor";
 import type { _SERVICE as QuoteCanister } from "@homegentic/shared/types/quote";
 import type * as QuoteTypes from "@homegentic/shared/types/quote";
 import { CanisterError, canisterError, variantKey } from "./candid";
+import { voiceAgentFetch } from "./voiceAgentHeaders";
 
 /** The contractor canister, which holds the agent registry. */
 export const CONTRACTOR_CANISTER_ID: string = (process.env as any).CONTRACTOR_CANISTER_ID || "";
 const QUOTE_CANISTER_ID = (process.env as any).QUOTE_CANISTER_ID || "";
+const VOICE_AGENT_URL = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
 const contractorActor = lazyActor<ContractorCanister>(contractorIdl, CONTRACTOR_CANISTER_ID);
 const quoteActor = lazyActor<QuoteCanister>(quoteIdl, QUOTE_CANISTER_ID);
 
@@ -65,6 +67,15 @@ export interface AgentActivity {
   visitOfferedBy: AgentStamp | null;
 }
 
+/** Where an agent can be reached: its checked A2A Agent Card (contractor.getAgentEndpoint). */
+export interface AgentEndpoint {
+  cardUrl: string;
+  serviceUrl: string;
+  domain: string;
+  cardName: string;
+  checkedAt: number;
+}
+
 /** What anyone can learn about a live agent key (contractor.getAgentRegistration). */
 export interface AgentCheck {
   agent: string;
@@ -76,6 +87,8 @@ export interface AgentCheck {
   maxQuoteCents: number | null;
   expiresAt: number;
   verifiedBy: { kind: "admin" } | { kind: "license"; licenseNumber: string };
+  /** The agent's checked web address, if its contractor connected one. */
+  endpoint: AgentEndpoint | null;
 }
 
 const TAG: Record<AgentScope, string> = {
@@ -152,7 +165,8 @@ interface Mock {
   links: AgentLink[];
   activity: Record<string, AgentActivity>;
   offersAllowed: boolean;
-  registrations?: Record<string, AgentCheck>;
+  registrations?: Record<string, Omit<AgentCheck, "endpoint"> & { endpoint?: AgentEndpoint | null }>;
+  endpoints?: Record<string, AgentEndpoint>;
 }
 function mock(): Mock | null {
   return typeof window !== "undefined" ? ((window as any).__e2e_agents ?? null) : null;
@@ -229,7 +243,15 @@ export function agentCheckUrl(agent: string, origin: string = window.location.or
   return `${origin}/verify-agent?key=${encodeURIComponent(agent)}`;
 }
 
-function fromRegistration(r: ContractorTypes.AgentRegistration): AgentCheck {
+const fromEndpoint = (e: ContractorTypes.AgentEndpoint): AgentEndpoint => ({
+  cardUrl: e.cardUrl,
+  serviceUrl: e.serviceUrl,
+  domain: e.domain,
+  cardName: e.cardName,
+  checkedAt: ms(e.checkedAt),
+});
+
+function fromRegistration(r: ContractorTypes.AgentRegistration, endpoint: AgentEndpoint | null): AgentCheck {
   const v = r.verifiedBy;
   return {
     agent: r.agent.toText(),
@@ -240,6 +262,7 @@ function fromRegistration(r: ContractorTypes.AgentRegistration): AgentCheck {
     maxQuoteCents: r.maxQuoteCents[0] !== undefined ? Number(r.maxQuoteCents[0]) : null,
     expiresAt: ms(r.expiresAt),
     verifiedBy: "License" in v ? { kind: "license", licenseNumber: v.License } : { kind: "admin" },
+    endpoint,
   };
 }
 
@@ -252,11 +275,64 @@ export async function checkAgent(key: string): Promise<AgentCheck | null> {
   if (!p)
     throw new CanisterError("InvalidInput", "That isn't a valid agent key. Paste the principal the agent gave you.");
   const m = mock();
-  if (m) return m.registrations?.[p.toText()] ?? null;
+  if (m) {
+    const r = m.registrations?.[p.toText()];
+    return r ? { ...r, endpoint: r.endpoint ?? m.endpoints?.[p.toText()] ?? null } : null;
+  }
   if (!CONTRACTOR_CANISTER_ID) return null;
   const a = await contractorActor();
-  const r = await a.getAgentRegistration(p);
-  return r[0] ? fromRegistration(r[0]) : null;
+  const [r, e] = await Promise.all([a.getAgentRegistration(p), a.getAgentEndpoint(p)]);
+  return r[0] ? fromRegistration(r[0], e[0] ? fromEndpoint(e[0]) : null) : null;
+}
+
+/** An agent's checked web address, or null. */
+export async function getAgentEndpoint(agent: string): Promise<AgentEndpoint | null> {
+  const m = mock();
+  if (m) return m.endpoints?.[agent] ?? null;
+  if (!CONTRACTOR_CANISTER_ID) return null;
+  const a = await contractorActor();
+  const r = await a.getAgentEndpoint(Principal.fromText(agent));
+  return r[0] ? fromEndpoint(r[0]) : null;
+}
+
+/**
+ * Connect an agent's web address (its A2A Agent Card). HomeGentic checks that
+ * the domain lists the agent's key in /.well-known/homegentic-agents.json and
+ * that the card is valid, then records it. Throws the reason it can't.
+ */
+export async function connectAgentEndpoint(
+  agent: string,
+  cardUrl: string,
+): Promise<{ domain: string; cardName: string; serviceUrl: string }> {
+  const url = cardUrl.trim();
+  const m = mock();
+  if (m) {
+    const domain = new URL(url).hostname;
+    const e: AgentEndpoint = { cardUrl: url, serviceUrl: url, domain, cardName: "Demo agent", checkedAt: Date.now() };
+    m.endpoints = { ...m.endpoints, [agent]: e };
+    return { domain, cardName: e.cardName, serviceUrl: e.serviceUrl };
+  }
+  const res = await voiceAgentFetch(`${VOICE_AGENT_URL}/api/agents/endpoint`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ agent, cardUrl: url }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new CanisterError("InvalidInput", body.error ?? "Couldn't check that address just now.");
+  return body;
+}
+
+/** Stop listing an agent's web address. */
+export async function removeAgentEndpoint(agent: string): Promise<void> {
+  const m = mock();
+  if (m) {
+    const { [agent]: _gone, ...rest } = m.endpoints ?? {};
+    m.endpoints = rest;
+    return;
+  }
+  const a = await contractorActor();
+  const res = await a.removeAgentEndpoint(Principal.fromText(agent));
+  if ("err" in res) throw canisterError(res.err);
 }
 
 // ── Homeowner side ──────────────────────────────────────────────────────────
