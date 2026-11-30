@@ -8,7 +8,7 @@
     "node": ">=22.6"
   },
   "dependencies": {
-    "@icp-sdk/core": "6.1.1"
+    "@icp-sdk/core": "6.1.2"
   },
   "devDependencies": {
     "@icp-sdk/icp-cli": "1.8.0"
