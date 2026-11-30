@@ -26,7 +26,10 @@ export type Error =
 
 export type UnitResult = { ok: null } | { err: Error };
 
-export type VisitResult = { ok: VisitBooking } | { err: Error };
+export type AgentQuoteView = {
+  visit: [] | [VisitBooking];
+  quote: Quote;
+};
 
 export type VisitBooking = {
   status: VisitStatus;
@@ -43,25 +46,6 @@ export type VisitStatus = { NewTimesRequested: null } | { Booked: null } | { Can
 export type VisitSlot = {
   startsAt: bigint;
   endsAt: bigint;
-};
-
-export type UsageSummary = {
-  asOf: string;
-  series: UsageSeries[];
-};
-
-export type UsageSeries = {
-  unit: [] | [string];
-  category: UsageCategory;
-  months: UsageMonth[];
-};
-
-export type UsageCategory = { Gas: null } | { Water: null } | { Electric: null };
-
-export type UsageMonth = {
-  month: string;
-  amountCents: bigint;
-  usage: [] | [number];
 };
 
 export type QuoteRequest = {
@@ -108,6 +92,39 @@ export type ServiceType =
   | { GeneralHandyman: null };
 
 export type UrgencyLevel = { Low: null } | { High: null } | { Medium: null } | { Emergency: null };
+
+export type VisitResult = { ok: VisitBooking } | { err: Error };
+
+export type UsageSummary = {
+  asOf: string;
+  series: UsageSeries[];
+};
+
+export type UsageSeries = {
+  unit: [] | [string];
+  category: UsageCategory;
+  months: UsageMonth[];
+};
+
+export type UsageCategory = { Gas: null } | { Water: null } | { Electric: null };
+
+export type UsageMonth = {
+  month: string;
+  amountCents: bigint;
+  usage: [] | [number];
+};
+
+export type AgentActivity = {
+  quoteSentBy: [] | [AgentStamp];
+  quoteId: string;
+  visitOfferedBy: [] | [AgentStamp];
+};
+
+export type AgentStamp = {
+  at: bigint;
+  agent: Principal;
+  name: string;
+};
 
 export type JobPayment = {
   status: JobPaymentStatus;
@@ -181,6 +198,10 @@ export type SealedBidReveal = {
 export interface _SERVICE {
   acceptQuote: ActorMethod<[string], { ok: Quote } | { err: Error }>;
   addPaymentRelay: ActorMethod<[Principal], UnitResult>;
+  agentGetMyQuotes: ActorMethod<[], { ok: AgentQuoteView[] } | { err: Error }>;
+  agentGetOpenRequests: ActorMethod<[], { ok: QuoteRequest[] } | { err: Error }>;
+  agentOfferVisitTimes: ActorMethod<[string, VisitSlot[], string], VisitResult>;
+  agentSubmitQuote: ActorMethod<[string, bigint, bigint, bigint], { ok: Quote } | { err: Error }>;
   askForNewVisitTimes: ActorMethod<[string], VisitResult>;
   attachUsageSummary: ActorMethod<[string, UsageSummary], UnitResult>;
   bookVisitTime: ActorMethod<[string, bigint], VisitResult>;
@@ -218,6 +239,8 @@ export interface _SERVICE {
     { ok: QuoteRequest } | { err: Error }
   >;
   deleteMyData: ActorMethod<[], { ok: bigint } | { err: Error }>;
+  getAgentActivity: ActorMethod<[string[]], AgentActivity[]>;
+  getAgentOffersAllowed: ActorMethod<[], boolean>;
   getApiDoc: ActorMethod<[], string>;
   getIbePublicKey: ActorMethod<[], Uint8Array | number[]>;
   getJobPayments: ActorMethod<[string[]], JobPayment[]>;
@@ -264,6 +287,7 @@ export interface _SERVICE {
   removeUsageSummary: ActorMethod<[string], UnitResult>;
   revealBids: ActorMethod<[string], { ok: RevealedBid[] } | { err: Error }>;
   revealBidsEncrypted: ActorMethod<[string, Uint8Array | number[]], { ok: SealedBidReveal } | { err: Error }>;
+  setAgentOffersAllowed: ActorMethod<[boolean], UnitResult>;
   setFeeCanisterId: ActorMethod<[Principal], { ok: null } | { err: Error }>;
   setPropertyCanisterId: ActorMethod<[Principal], { ok: null } | { err: Error }>;
   setQuoteRequestSubtype: ActorMethod<[string, [] | [string]], UnitResult>;

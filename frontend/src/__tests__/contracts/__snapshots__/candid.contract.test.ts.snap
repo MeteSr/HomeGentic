@@ -603,6 +603,17 @@ exports[`contractor IDL factory > full signature snapshot 1`] = `
       "variant {ok:nat; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; AlreadyExists; RateLimited; Unavailable:text}}",
     ],
   },
+  "getAgentRegistration": {
+    "args": [
+      "principal",
+    ],
+    "mode": [
+      "query",
+    ],
+    "rets": [
+      "opt record {expiresAt:int; agent:principal; maxQuoteCents:opt nat; scopes:vec variant {SubmitQuote; OfferVisitTimes; ReadLeads}; name:text; businessName:text; verifiedBy:variant {License:text; Admin}; contractor:principal}",
+    ],
+  },
   "getAll": {
     "args": [],
     "mode": [
@@ -697,6 +708,15 @@ exports[`contractor IDL factory > full signature snapshot 1`] = `
       "opt record {found:bool; status:text; active:bool; expiresOn:text; licenseeName:text; sourceDate:text; dbaName:text; licenseType:text; licenseNumber:text; checkedAt:int; nameMatches:bool}",
     ],
   },
+  "getMyAgents": {
+    "args": [],
+    "mode": [
+      "query",
+    ],
+    "rets": [
+      "vec record {expiresAt:int; agent:principal; maxQuoteCents:opt nat; scopes:vec variant {SubmitQuote; OfferVisitTimes; ReadLeads}; name:text; createdAt:int; contractor:principal}",
+    ],
+  },
   "getMyProfile": {
     "args": [],
     "mode": [
@@ -760,6 +780,15 @@ exports[`contractor IDL factory > full signature snapshot 1`] = `
       "vec record {id:text; createdAt:int; jobId:text; comment:text; rating:nat; reviewer:principal; contractor:principal}",
     ],
   },
+  "linkAgent": {
+    "args": [
+      "record {agent:principal; maxQuoteCents:opt nat; days:nat; scopes:vec variant {SubmitQuote; OfferVisitTimes; ReadLeads}; name:text}",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok:record {expiresAt:int; agent:principal; maxQuoteCents:opt nat; scopes:vec variant {SubmitQuote; OfferVisitTimes; ReadLeads}; name:text; createdAt:int; contractor:principal}; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; AlreadyExists; RateLimited; Unavailable:text}}",
+    ],
+  },
   "recordJobVerified": {
     "args": [
       "principal",
@@ -801,6 +830,15 @@ exports[`contractor IDL factory > full signature snapshot 1`] = `
     ],
   },
   "removeNotifier": {
+    "args": [
+      "principal",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; AlreadyExists; RateLimited; Unavailable:text}}",
+    ],
+  },
+  "revokeAgent": {
     "args": [
       "principal",
     ],
@@ -948,6 +986,17 @@ exports[`contractor IDL factory — notification preferences (#279) > Contractor
       "variant {ok:nat; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; AlreadyExists; RateLimited; Unavailable:text}}",
     ],
   },
+  "getAgentRegistration": {
+    "args": [
+      "principal",
+    ],
+    "mode": [
+      "query",
+    ],
+    "rets": [
+      "opt record {expiresAt:int; agent:principal; maxQuoteCents:opt nat; scopes:vec variant {SubmitQuote; OfferVisitTimes; ReadLeads}; name:text; businessName:text; verifiedBy:variant {License:text; Admin}; contractor:principal}",
+    ],
+  },
   "getAll": {
     "args": [],
     "mode": [
@@ -1042,6 +1091,15 @@ exports[`contractor IDL factory — notification preferences (#279) > Contractor
       "opt record {found:bool; status:text; active:bool; expiresOn:text; licenseeName:text; sourceDate:text; dbaName:text; licenseType:text; licenseNumber:text; checkedAt:int; nameMatches:bool}",
     ],
   },
+  "getMyAgents": {
+    "args": [],
+    "mode": [
+      "query",
+    ],
+    "rets": [
+      "vec record {expiresAt:int; agent:principal; maxQuoteCents:opt nat; scopes:vec variant {SubmitQuote; OfferVisitTimes; ReadLeads}; name:text; createdAt:int; contractor:principal}",
+    ],
+  },
   "getMyProfile": {
     "args": [],
     "mode": [
@@ -1105,6 +1163,15 @@ exports[`contractor IDL factory — notification preferences (#279) > Contractor
       "vec record {id:text; createdAt:int; jobId:text; comment:text; rating:nat; reviewer:principal; contractor:principal}",
     ],
   },
+  "linkAgent": {
+    "args": [
+      "record {agent:principal; maxQuoteCents:opt nat; days:nat; scopes:vec variant {SubmitQuote; OfferVisitTimes; ReadLeads}; name:text}",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok:record {expiresAt:int; agent:principal; maxQuoteCents:opt nat; scopes:vec variant {SubmitQuote; OfferVisitTimes; ReadLeads}; name:text; createdAt:int; contractor:principal}; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; AlreadyExists; RateLimited; Unavailable:text}}",
+    ],
+  },
   "recordJobVerified": {
     "args": [
       "principal",
@@ -1146,6 +1213,15 @@ exports[`contractor IDL factory — notification preferences (#279) > Contractor
     ],
   },
   "removeNotifier": {
+    "args": [
+      "principal",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; AlreadyExists; RateLimited; Unavailable:text}}",
+    ],
+  },
+  "revokeAgent": {
     "args": [
       "principal",
     ],
@@ -4395,6 +4471,45 @@ exports[`quote IDL factory > full signature snapshot 1`] = `
       "variant {ok; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; RateLimited; Unavailable:text}}",
     ],
   },
+  "agentGetMyQuotes": {
+    "args": [],
+    "mode": [
+      "composite_query",
+    ],
+    "rets": [
+      "variant {ok:vec record {visit:opt record {status:variant {NewTimesRequested; Booked; Cancelled; TimesOffered}; requestId:text; note:text; quoteId:text; booked:opt record {startsAt:int; endsAt:int}; updatedAt:int; offered:vec record {startsAt:int; endsAt:int}}; quote:record {id:text; status:variant {Rejected; Accepted; Expired; Pending}; requestId:text; createdAt:int; amount:nat; contractor:principal; validUntil:int; timeline:nat}}; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; RateLimited; Unavailable:text}}",
+    ],
+  },
+  "agentGetOpenRequests": {
+    "args": [],
+    "mode": [],
+    "rets": [
+      "variant {ok:vec record {id:text; status:variant {Quoted; Open; Closed; Accepted; Cancelled}; serviceType:variant {Solar; HVAC; Foundation; Pest; Pool; Plumbing; Painting; Concrete; Fencing; Gutters; Insulation; Landscaping; Drywall; Windows; Electrical; Flooring; Other; BathroomRemodel; Roofing; KitchenRemodel; GeneralHandyman}; urgency:variant {Low; High; Medium; Emergency}; createdAt:int; minTrustScore:opt nat; description:text; propertyId:text; zipCode:opt text; closeAt:opt int; maxBids:opt nat; homeowner:principal; minReviews:opt nat; minJobsCompleted:opt nat}; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; RateLimited; Unavailable:text}}",
+    ],
+  },
+  "agentOfferVisitTimes": {
+    "args": [
+      "text",
+      "vec record {startsAt:int; endsAt:int}",
+      "text",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok:record {status:variant {NewTimesRequested; Booked; Cancelled; TimesOffered}; requestId:text; note:text; quoteId:text; booked:opt record {startsAt:int; endsAt:int}; updatedAt:int; offered:vec record {startsAt:int; endsAt:int}}; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; RateLimited; Unavailable:text}}",
+    ],
+  },
+  "agentSubmitQuote": {
+    "args": [
+      "text",
+      "nat",
+      "nat",
+      "int",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok:record {id:text; status:variant {Rejected; Accepted; Expired; Pending}; requestId:text; createdAt:int; amount:nat; contractor:principal; validUntil:int; timeline:nat}; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; RateLimited; Unavailable:text}}",
+    ],
+  },
   "askForNewVisitTimes": {
     "args": [
       "text",
@@ -4502,6 +4617,26 @@ exports[`quote IDL factory > full signature snapshot 1`] = `
     "mode": [],
     "rets": [
       "variant {ok:nat; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; RateLimited; Unavailable:text}}",
+    ],
+  },
+  "getAgentActivity": {
+    "args": [
+      "vec text",
+    ],
+    "mode": [
+      "query",
+    ],
+    "rets": [
+      "vec record {quoteSentBy:opt record {at:int; agent:principal; name:text}; quoteId:text; visitOfferedBy:opt record {at:int; agent:principal; name:text}}",
+    ],
+  },
+  "getAgentOffersAllowed": {
+    "args": [],
+    "mode": [
+      "query",
+    ],
+    "rets": [
+      "bool",
     ],
   },
   "getApiDoc": {
@@ -4786,6 +4921,15 @@ exports[`quote IDL factory > full signature snapshot 1`] = `
     "mode": [],
     "rets": [
       "variant {ok:record {bids:vec record {id:text; requestId:text; ciphertext:vec nat8; timelineDays:nat; submittedAt:int; contractor:principal}; encryptedKey:vec nat8}; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; RateLimited; Unavailable:text}}",
+    ],
+  },
+  "setAgentOffersAllowed": {
+    "args": [
+      "bool",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; RateLimited; Unavailable:text}}",
     ],
   },
   "setFeeCanisterId": {

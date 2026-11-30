@@ -136,7 +136,7 @@ All 20 canisters use `persistent actor` (Motoko mo:core) — all variables are i
 | **auth** | User profiles, roles (Homeowner / Contractor / Realtor / Builder) |
 | **property** | Registration, ownership verification (Unverified → PendingReview → Basic → Premium), 7-day conflict window; also owns room/fixture CRUD (merged from old `room` canister) |
 | **job** | Maintenance records, dual-signature verification (homeowner + contractor, or DIY homeowner-only) |
-| **contractor** | Profiles, trust scores, rate-limited reviews (10/day/user, composite key deduplication) |
+| **contractor** | Profiles, trust scores, rate-limited reviews (10/day/user, composite key deduplication); AI agent keys a verified contractor links to act for them in `quote` (docs/CONTRACTOR_AGENTS.md) |
 | **quote** | Quote requests & contractor bids, tier-enforced open-request limits; vetKD-sealed bids |
 | **payment** | Subscription tier management & expiry; also owns pricing table queries — `getPricing(tier)` / `getAllPricing()` (merged from old `price` canister) |
 | **photo** | Photo records and access checks, SHA-256 deduplication, tier-based quotas, multi-approval for sensitive records; bytes in Cloudflare R2 via the voice Worker (on-chain bytes for older photos and as a fallback) |

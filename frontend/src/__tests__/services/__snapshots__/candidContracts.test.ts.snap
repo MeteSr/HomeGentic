@@ -71,6 +71,7 @@ exports[`Candid contract snapshots — method arity > contractor 1`] = `
 addNotifier(1) -> (1)
 createOrLinkGuestProfile(7) -> (1)
 deleteMyData(0) -> (1)
+getAgentRegistration(1) -> (1) [query]
 getAll(0) -> (1) [query]
 getApiDoc(0) -> (1) [query]
 getBySpecialty(1) -> (1) [query]
@@ -80,17 +81,20 @@ getCredentials(1) -> (1) [query]
 getLeadAlertTargets(0) -> (1) [query]
 getLeadAlertTargetsPage(2) -> (1) [query]
 getLicenseCheck(1) -> (1) [query]
+getMyAgents(0) -> (1) [query]
 getMyProfile(0) -> (1) [query]
 getMyProfilePrivacy(0) -> (1) [query]
 getPage(2) -> (1) [query]
 getPortfolio(1) -> (1) [query]
 getProfilePrivacies(1) -> (1) [query]
 getReviewsForContractor(1) -> (1) [query]
+linkAgent(1) -> (1)
 recordJobVerified(4) -> (1)
 register(1) -> (1)
 relayRecordLicenseCheck(2) -> (1)
 removeLicenseRelay(1) -> (1)
 removeNotifier(1) -> (1)
+revokeAgent(1) -> (1)
 setJobCanisterId(1) -> (1)
 setLicenseHolder(2) -> (1)
 setPaymentCanisterId(1) -> (1)
@@ -448,6 +452,10 @@ verifyProperty(3) -> (1)"
 exports[`Candid contract snapshots — method arity > quote 1`] = `
 "acceptQuote(1) -> (1)
 addPaymentRelay(1) -> (1)
+agentGetMyQuotes(0) -> (1) [composite_query]
+agentGetOpenRequests(0) -> (1)
+agentOfferVisitTimes(3) -> (1)
+agentSubmitQuote(4) -> (1)
 askForNewVisitTimes(1) -> (1)
 attachUsageSummary(2) -> (1)
 bookVisitTime(2) -> (1)
@@ -458,6 +466,8 @@ closeQuoteRequest(1) -> (1)
 createQuoteRequest(9) -> (1)
 createSealedBidRequest(10) -> (1)
 deleteMyData(0) -> (1)
+getAgentActivity(1) -> (1) [query]
+getAgentOffersAllowed(0) -> (1) [query]
 getApiDoc(0) -> (1) [query]
 getIbePublicKey(0) -> (1)
 getJobPayments(1) -> (1) [query]
@@ -486,6 +496,7 @@ removePaymentRelay(1) -> (1)
 removeUsageSummary(1) -> (1)
 revealBids(1) -> (1)
 revealBidsEncrypted(2) -> (1)
+setAgentOffersAllowed(1) -> (1)
 setFeeCanisterId(1) -> (1)
 setPropertyCanisterId(1) -> (1)
 setQuoteRequestSubtype(2) -> (1)

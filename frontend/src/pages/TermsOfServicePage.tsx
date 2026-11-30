@@ -20,7 +20,7 @@ const F = {
   mono:    "'JetBrains Mono', monospace",
 };
 
-const EFFECTIVE_DATE = "October 26, 2026";
+const EFFECTIVE_DATE = "November 30, 2026";
 
 interface Section {
   id: string;
@@ -105,6 +105,24 @@ const SECTIONS: Section[] = [
         </ul>
         <p><strong>Declined cards.</strong> If a charge is declined we email you an invoice payable within 30 days. While a fee is more than 30 days past that, you cannot send new bids.</p>
         <p><strong>Disputes and waivers.</strong> If you think a fee is wrong, contact <a href="mailto:billing@homegentic.app" style={{ color: C.blue }}>billing@homegentic.app</a>. We can waive a fee that has not been paid; your fee history shows each fee's status and the reason it was charged.</p>
+      </>
+    ),
+  },
+  {
+    id: "contractor-agents",
+    title: "AI Agents Acting for Contractors",
+    body: (
+      <>
+        <p>A verified contractor may link an AI agent (for example an AI receptionist, a bot their office runs, or a connection from their business software) so that it can act for their business in HomeGentic. "Verified" means HomeGentic verified the business, or the Florida DBPR licence record shows the licence active under the business's name. It confirms who controls the agent; it is <strong>not an endorsement</strong> of the agent, its answers or the contractor's work.</p>
+        <p><strong>If you are a contractor:</strong></p>
+        <ul>
+          <li>An agent acts only with the permissions you choose: seeing your leads and quotes, offering visit times, and sending quotes up to the largest amount you set. Each agent key lasts up to 90 days, and you can revoke it at any time in Settings. Revoking takes effect immediately.</li>
+          <li><strong>You are responsible for everything your agent sends</strong> as if you had sent it yourself. Quotes it sends are real bids from you, on the same terms as your own, including the referral fee in the section above.</li>
+          <li>You must keep the agent's key secure and revoke it if it may have been exposed. Your agent must follow these Terms, including Acceptable Use.</li>
+        </ul>
+        <p><strong>What an agent can't do.</strong> An agent cannot accept work, sign jobs, take or make payments, leave reviews, change your profile or licence details, or add other agents. Those stay with you.</p>
+        <p><strong>If you are a homeowner:</strong> quotes and visit times a contractor's agent sends are labelled as sent by that contractor's assistant, and you still decide whether to accept a quote or book a time. You can turn off offers from contractors' assistants in Settings, Privacy; contractors can then still contact you through HomeGentic themselves.</p>
+        <p>HomeGentic may suspend or revoke any agent that appears to be misused, impersonates a business, or breaks these Terms.</p>
       </>
     ),
   },

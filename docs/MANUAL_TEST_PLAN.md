@@ -367,6 +367,20 @@ Run MT-05. Limits: Free 5 photos a job, Pro 30, Contractor Free 5, ContractorPro
 | 2 | Book a visit about 25 hours out | Both get a reminder about 24 hours before |
 | 3 | Cancel before the reminder is due | No reminder |
 
+### QUOTE-06 — Contractor AI agents · P2 · Web + script
+**Preconditions:** a verified contractor (admin-verified, or an active Florida licence check under their name) and an
+agent key made as in docs/CONTRACTOR_AGENTS.md.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | As an unverified contractor, Settings → **AI agents**, add the key | Refused: "Only verified businesses can add agents…" |
+| 2 | As the verified contractor, add it with **Send quotes, up to a limit** at $500 | Listed with "Send quotes up to $500" and "Expires in 30 days" |
+| 3 | From the script, `agentGetOpenRequests()`, then `agentSubmitQuote` for $600 | Leads listed; the $600 quote is refused as above the limit |
+| 4 | `agentSubmitQuote` for $400 | The homeowner sees the bid with "Sent by <business>'s assistant (<name>)" |
+| 5 | Homeowner accepts; script calls `agentOfferVisitTimes` | "Visit times sent by …" above the visit box; the homeowner books as usual |
+| 6 | Homeowner turns off Settings → Privacy → **Offers from contractors' assistants**, opens a new request | The agent doesn't see it and can't quote on it; the contractor can |
+| 7 | Contractor clicks **Revoke** | The script's next call is refused (NotAuthorized) |
+
 ### QUOTE-05 — Mobile quotes · P1 · Mobile
 | # | Step | Expected |
 |---|---|---|

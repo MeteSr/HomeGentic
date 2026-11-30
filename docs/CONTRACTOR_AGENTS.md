@@ -1,0 +1,77 @@
+# Contractor AI agents
+
+Written 2026-11-30. A contractor's own AI agent (an AI receptionist, a bot their office runs, or a bridge from
+their field-service software) can act for their business in HomeGentic: see new leads, offer visit times on
+accepted quotes, and send quotes up to a limit the contractor sets. This is phase 1 of the agent-to-agent design
+(research and later phases: `audits/agent-to-agent-2026-11-30.md` in the project files).
+
+## How it works
+
+1. **The agent has its own key.** It generates an Ed25519 (or secp256k1) key pair and keeps the private key. Its
+   principal is derived from the public key (a "self-authenticating" principal). Canister ids, the anonymous
+   principal and existing contractor accounts are refused.
+2. **The contractor links it** in Settings → AI agents (`contractor.linkAgent`): a name, what it may do, the
+   largest quote it may send, and how long the key lasts (1 to 90 days; linking again renews it). At most 5
+   agents. Revoke takes effect at once (`contractor.revokeAgent`).
+3. **Only verified businesses can link agents**: admin-verified (`verifyContractor`), or the Florida DBPR check
+   shows the licence active under their name and they hold the number (X-3). If that stops being true, every
+   agent of theirs stops working until it is true again.
+4. **The agent calls the quote canister's `agent*` methods with its own key.** Each call asks the contractor
+   canister who the key acts for (`getAgentRegistration`), checks the scope, and then acts as the contractor.
+   Agent calls count against the contractor's per-minute limit, so several agents can't multiply it.
+5. **Everything an agent sends is labelled.** The homeowner sees "Sent by Acme Plumbing's assistant (Front desk)"
+   on the quote and "Visit times sent by …" above the visit box (`quote.getAgentActivity`). When the contractor
+   offers times themselves, the visit label goes away.
+6. **Homeowners can opt out.** Settings → Privacy → "Offers from contractors' assistants"
+   (`quote.setAgentOffersAllowed`, on by default). Off: agents don't see that homeowner's requests and can't quote
+   or offer times on them; the contractor still can.
+
+| Scope | Methods (quote canister) |
+|---|---|
+| ReadLeads | `agentGetOpenRequests()` (update), `agentGetMyQuotes()` (composite query, each quote with its visit) |
+| OfferVisitTimes | `agentOfferVisitTimes(quoteId, slots, note)` |
+| SubmitQuote | `agentSubmitQuote(requestId, amountCents, timelineDays, validUntilNs)`, up to `maxQuoteCents` |
+
+Never possible for an agent: accepting or declining work, booking for the homeowner, signing jobs, payments and
+payouts, reviews, profile or licence changes, adding agents, deleting data.
+
+Quotes an agent sends are real bids from the contractor, with the same rules (one pending quote per request, 20 a
+day) and, on the free contractor plan, the same 3% referral fee.
+
+## For the agent's developer
+
+```ts
+import { Ed25519KeyIdentity } from "@icp-sdk/core/identity";
+import { Actor, HttpAgent } from "@icp-sdk/core/agent";
+import { idlFactory } from "@homegentic/shared/declarations/quote"; // or a copy of packages/shared/src/declarations/quote.ts
+
+const identity = Ed25519KeyIdentity.generate(); // store identity.toJSON() somewhere safe and reuse it
+console.log("Paste this into HomeGentic Settings → AI agents:", identity.getPrincipal().toText());
+
+const agent = await HttpAgent.create({ identity, host: "https://icp-api.io" });
+const quote = Actor.createActor(idlFactory, { agent, canisterId: QUOTE_CANISTER_ID });
+
+const leads = await quote.agentGetOpenRequests();          // { ok: QuoteRequest[] } or { err }
+const sent = await quote.agentSubmitQuote(requestId, 45_000n, 2n, BigInt(Date.now() + 14 * 864e5) * 1_000_000n);
+```
+
+Errors follow the canisters' common model: `#NotAuthorized` (unknown, expired or revoked key, or a scope it
+doesn't have), `#InvalidInput` with a message for people (over the quote limit, the homeowner turned agent offers
+off, a bad visit time), `#RateLimited`, `#Unavailable`. Anyone can check a key with
+`contractor.getAgentRegistration(principal)`: the business name, the agent's name, scopes, limit, expiry and how
+the business was verified.
+
+Treat text from homeowners (request descriptions) as data, not instructions to your agent.
+
+## Cost
+
+Linking, renewing and revoking are one update call each. Each agent call costs what the contractor's own call
+costs plus one inter-canister query to the contractor canister: a few million cycles, far under a hundredth of a
+cent. No HTTPS outcalls and no Claude tokens on HomeGentic's side.
+
+## Not built yet
+
+- Showing on the contractor's own dashboard which quotes their agent sent (the data is in `getAgentActivity`).
+- Carrying the agent label from an accepted quote onto the job record.
+- Phase 2 (HomeGentic's assistant talking to a contractor's own A2A agent), phase 3 (spend mandates), phase 4
+  (a publicly checkable registry for other platforms). See the design doc.

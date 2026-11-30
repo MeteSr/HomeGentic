@@ -40,4 +40,23 @@ describe("TermsOfServicePage", () => {
     renderPage();
     expect(screen.getByText("AI-Generated Content and Recommendations")).toBeInTheDocument();
   });
+
+  it("covers AI agents that act for a contractor, and names what they can't do", () => {
+    renderPage();
+    const heading = screen.getByRole("heading", { name: /AI Agents Acting for Contractors/ });
+    const section = heading.closest("section")!;
+    expect(section).toHaveTextContent(/you are responsible for everything your agent sends/i);
+    expect(section).toHaveTextContent(/real bids from you/i);
+    expect(section).toHaveTextContent(/referral fee/i);
+    expect(section).toHaveTextContent(/labelled/i);
+    expect(section).toHaveTextContent(/cannot accept work, sign jobs, take or make payments/i);
+    expect(section).toHaveTextContent(/revoke/i);
+    expect(section).toHaveTextContent(/not an endorsement/i);
+    expect(section).toHaveTextContent(/turn off offers from contractors' assistants/i);
+  });
+
+  it("shows the effective date of the agent terms", () => {
+    renderPage();
+    expect(screen.getByText(/Effective date: November 30, 2026/)).toBeInTheDocument();
+  });
 });

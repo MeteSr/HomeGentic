@@ -11,6 +11,8 @@ import { NegotiationPanel } from "@/components/NegotiationPanel";
 import { UsageHistory } from "@/components/UsageHistory";
 import { VisitTimesPanel } from "@/components/VisitTimesPanel";
 import { PayJobPanel } from "@/components/JobPaymentPanels";
+import { AgentSentNote } from "@/components/ContractorAgents";
+import { getAgentActivity, type AgentActivity } from "@/services/contractorAgents";
 import type { UsageSummary } from "@/services/quoteUsage";
 import { useAuthStore } from "@/store/authStore";
 import toast from "react-hot-toast";
@@ -41,6 +43,7 @@ export default function QuoteDetailPage() {
   const [contractorScores,   setContractorScores]   = useState<Record<string, number>>({});
   const [contractorVerified, setContractorVerified] = useState<Record<string, boolean>>({});
   const [licenseChecks,      setLicenseChecks]      = useState<Record<string, LicenseCheck>>({});
+  const [agentActivity,      setAgentActivity]      = useState<Record<string, AgentActivity>>({});
   const [loading,            setLoading]            = useState(true);
   const [accepting,          setAccepting]          = useState<string | null>(null);
   const [pendingAccept,      setPendingAccept]      = useState<Quote | null>(null);
@@ -75,6 +78,8 @@ export default function QuoteDetailPage() {
         setContractorScores(scores);
         setContractorVerified(verified);
         setLicenseChecks(checks);
+        // Which quotes or visit offers a contractor's AI agent sent (labelled below).
+        setAgentActivity(await getAgentActivity(qs.map((q) => q.id)).catch(() => ({})));
       })
       .catch((err) => toast.error(errorMessage(err, "Couldn't load this quote request")))
       .finally(() => setLoading(false));
@@ -366,6 +371,9 @@ export default function QuoteDetailPage() {
                             Trust Score: <strong style={{ color: UI.ink }}>{trustScore}/100</strong>
                           </p>
                         )}
+                        {agentActivity[quote.id]?.quoteSentBy && (
+                          <AgentSentNote businessName={contractorNames[quote.contractor]} stamp={agentActivity[quote.id].quoteSentBy!} />
+                        )}
                         {licenseChecks[quote.contractor] && (
                           <div style={{ marginTop: "0.4rem", maxWidth: "28rem" }}><LicenseCheckBadge check={licenseChecks[quote.contractor]} confirmed={isVerified} /></div>
                         )}
@@ -383,6 +391,9 @@ export default function QuoteDetailPage() {
                     ) : null}
                     {quote.status === "accepted" && isOwner && (
                       <>
+                        {agentActivity[quote.id]?.visitOfferedBy && (
+                          <AgentSentNote what="visit" businessName={contractorNames[quote.contractor]} stamp={agentActivity[quote.id].visitOfferedBy!} />
+                        )}
                         <VisitTimesPanel quoteId={quote.id} role="homeowner" otherName={contractorNames[quote.contractor]} />
                         <PayJobPanel
                           quoteId={quote.id}

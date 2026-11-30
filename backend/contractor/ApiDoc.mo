@@ -13,6 +13,10 @@ module {
     "## Changing\n" #
     "- `submitReview(contractor, rating, comment, jobId)`: posts a 1-to-5 review of a contractor for a job. Reviews are visible to everyone and can't be edited afterwards. Only the homeowner of that job can review a contractor who worked on it, one review per job, and up to 10 reviews a day.\n" #
     "- `register(args)`, `updateProfile(args)`, `setPortfolio(entries)`, `setProfilePrivacy(p)`, `updateNotificationPrefs(args)`: for contractors managing their own profile.\n\n" #
+    "## AI agents acting for a contractor\n" #
+    "- `linkAgent({ agent; name; scopes; maxQuoteCents; days })`: a verified contractor (verified by HomeGentic, or with an active Florida licence under their name) lets an AI agent's key act for them in the quote canister. Scopes: ReadLeads (see leads and their quotes), OfferVisitTimes, SubmitQuote (needs `maxQuoteCents`, the largest quote it may send). **Quotes an agent sends are real bids from the contractor, with the same referral fee as the contractor's own.** A key lasts 1 to 90 days; linking it again renews it. At most 5 agents. The key must be a public-key principal, not a canister or another account.\n" #
+    "- `revokeAgent(agent)`: ends the agent's access at once. `getMyAgents()` (query): the caller's agents, expired ones included.\n" #
+    "- `getAgentRegistration(agent)` (query, public): the business a live agent key acts for, its name, scopes, quote limit, expiry and how the business was verified. Null when the key is unknown, expired, revoked, or the business is no longer verified.\n\n" #
     Shared.common()
   };
 };

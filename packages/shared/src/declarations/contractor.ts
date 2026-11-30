@@ -102,8 +102,41 @@ export const idlFactory = ({ IDL }: any) => {
     verifiedAt:   IDL.Int,
     featuredAt:   IDL.Int,
   });
+  // Contractor agent keys (backend/contractor/Agents.mo)
+  const AgentScope = IDL.Variant({ ReadLeads: IDL.Null, OfferVisitTimes: IDL.Null, SubmitQuote: IDL.Null });
+  const AgentLink = IDL.Record({
+    agent:         IDL.Principal,
+    contractor:    IDL.Principal,
+    name:          IDL.Text,
+    scopes:        IDL.Vec(AgentScope),
+    maxQuoteCents: IDL.Opt(IDL.Nat),
+    createdAt:     IDL.Int,
+    expiresAt:     IDL.Int,
+  });
+  const AgentLinkInput = IDL.Record({
+    agent:         IDL.Principal,
+    name:          IDL.Text,
+    scopes:        IDL.Vec(AgentScope),
+    maxQuoteCents: IDL.Opt(IDL.Nat),
+    days:          IDL.Nat,
+  });
+  const AgentVerification = IDL.Variant({ Admin: IDL.Null, License: IDL.Text });
+  const AgentRegistration = IDL.Record({
+    agent:         IDL.Principal,
+    contractor:    IDL.Principal,
+    businessName:  IDL.Text,
+    name:          IDL.Text,
+    scopes:        IDL.Vec(AgentScope),
+    maxQuoteCents: IDL.Opt(IDL.Nat),
+    expiresAt:     IDL.Int,
+    verifiedBy:    AgentVerification,
+  });
   return IDL.Service({
     getApiDoc: IDL.Func([], [IDL.Text], ["query"]),
+    linkAgent: IDL.Func([AgentLinkInput], [IDL.Variant({ ok: AgentLink, err: Error })], []),
+    revokeAgent: IDL.Func([IDL.Principal], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
+    getMyAgents: IDL.Func([], [IDL.Vec(AgentLink)], ["query"]),
+    getAgentRegistration: IDL.Func([IDL.Principal], [IDL.Opt(AgentRegistration)], ["query"]),
     register: IDL.Func(
       [RegisterArgs],
       [IDL.Variant({ ok: ContractorProfile, err: Error })],
