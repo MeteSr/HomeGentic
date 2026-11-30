@@ -20,9 +20,9 @@ import { checkAgent as checkAgentFn, type AgentCheck } from "@/services/contract
 
 const checkAgent = vi.mocked(checkAgentFn);
 
-const KEY = "us466-uw5wk-jq6ob-mnvqz-mwdfl-3d6ru-ktmdr-seaeq-iluja-655mc-aqe";
+const AGENT_PRINCIPAL = "us466-uw5wk-jq6ob-mnvqz-mwdfl-3d6ru-ktmdr-seaeq-iluja-655mc-aqe";
 const REG: AgentCheck = {
-  agent: KEY,
+  agent: AGENT_PRINCIPAL,
   contractor: "aaaaa-aa",
   businessName: "Acme Plumbing",
   name: "Front desk",
@@ -47,10 +47,10 @@ describe("VerifyAgentPage", () => {
   it("shows the business a live key acts for and how it was verified", async () => {
     checkAgent.mockResolvedValue(REG);
     renderAt();
-    fireEvent.change(screen.getByLabelText("Agent key"), { target: { value: KEY } });
+    fireEvent.change(screen.getByLabelText("Agent key"), { target: { value: AGENT_PRINCIPAL } });
     fireEvent.click(screen.getByRole("button", { name: "Check agent" }));
     const result = await screen.findByTestId("agent-check-result");
-    expect(checkAgent).toHaveBeenCalledWith(KEY);
+    expect(checkAgent).toHaveBeenCalledWith(AGENT_PRINCIPAL);
     expect(result.textContent).toMatch(/Front desk acts for Acme Plumbing/);
     expect(result.textContent).toMatch(/Florida licence CGC1234567/);
     expect(result.textContent).toMatch(/Offer visit times/);
@@ -62,21 +62,21 @@ describe("VerifyAgentPage", () => {
 
   it("names admin verification", async () => {
     checkAgent.mockResolvedValue({ ...REG, verifiedBy: { kind: "admin" } });
-    renderAt(`/verify-agent?key=${KEY}`);
+    renderAt(`/verify-agent?key=${AGENT_PRINCIPAL}`);
     const result = await screen.findByTestId("agent-check-result");
     expect(result.textContent).toMatch(/Verified by HomeGentic staff/);
   });
 
   it("checks the key in the link straight away", async () => {
     checkAgent.mockResolvedValue(REG);
-    renderAt(`/verify-agent?key=${KEY}`);
-    await waitFor(() => expect(checkAgent).toHaveBeenCalledWith(KEY));
-    expect((screen.getByLabelText("Agent key") as HTMLInputElement).value).toBe(KEY);
+    renderAt(`/verify-agent?key=${AGENT_PRINCIPAL}`);
+    await waitFor(() => expect(checkAgent).toHaveBeenCalledWith(AGENT_PRINCIPAL));
+    expect((screen.getByLabelText("Agent key") as HTMLInputElement).value).toBe(AGENT_PRINCIPAL);
   });
 
   it("warns when the key isn't a live HomeGentic agent", async () => {
     checkAgent.mockResolvedValue(null);
-    renderAt(`/verify-agent?key=${KEY}`);
+    renderAt(`/verify-agent?key=${AGENT_PRINCIPAL}`);
     const result = await screen.findByTestId("agent-check-result");
     expect(result.textContent).toMatch(/Not a live HomeGentic agent/);
     expect(result.textContent).toMatch(/expired|revoked/);
