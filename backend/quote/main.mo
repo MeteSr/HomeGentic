@@ -185,6 +185,27 @@ persistent actor Quote {
     updatedAt: Int;
   };
 
+  /// Contractor agent keys (2026-11-30). The contractor canister holds the
+  /// registry; quote asks it about each agent call (getAgentRegistration).
+  public type AgentScope = { #ReadLeads; #OfferVisitTimes; #SubmitQuote };
+
+  /// Who sent something on a contractor's behalf: their agent's key and the
+  /// name the contractor gave it.
+  public type AgentStamp = { agent: Principal; name: Text; at: Int };
+
+  /// What a contractor's agent did on a quote, for the homeowner and contractor.
+  public type AgentActivity = {
+    quoteId:        Text;
+    quoteSentBy:    ?AgentStamp;   // the agent sent the quote
+    visitOfferedBy: ?AgentStamp;   // the agent offered the current visit times
+  };
+
+  /// One of the contractor's quotes, with its visit, as an agent sees it.
+  public type AgentQuoteView = { quote: Quote; visit: ?VisitBooking };
+
+  /// The fields of contractor.getAgentRegistration that quote uses.
+  type AgentRegistration = { contractor: Principal; name: Text; scopes: [AgentScope]; maxQuoteCents: ?Nat };
+
   /// A contractor's Stripe Connect account for in-app payments.
   public type PayoutAccount = {
     accountId:       Text;
@@ -293,6 +314,13 @@ persistent actor Quote {
   /// Quote record keeps its stable type. Entries go with the homeowner's
   /// request (deleteMyData).
   private let visitBookings          = Map.empty<Text, VisitBooking>();
+  /// Contractor agent keys (2026-11-30): quoteId → the agent that sent the
+  /// quote, and quoteId → the agent that offered the current visit times.
+  /// Homeowners who turned agent offers off (principal → when). Side maps,
+  /// so no stored type changes; entries go with deleteMyData.
+  private let quoteSentByAgent       = Map.empty<Text, AgentStamp>();
+  private let visitOfferedByAgent    = Map.empty<Text, AgentStamp>();
+  private let agentOffersOff         = Map.empty<Principal, Int>();
 
   // Secondary indexes (transient, rebuilt on every upgrade). Writes to
   // `requests` / `quotes` go through putRequest / putQuote.
@@ -714,14 +742,17 @@ persistent actor Quote {
   public shared(msg) func getOpenRequestsForMe() : async [QuoteRequest] {
     // L8: rate-limit — this makes an inter-canister call per invocation.
     switch (requireActive(msg.caller)) { case (#err(_)) return []; case _ {} };
-    let caller = msg.caller;
+    await* openRequestsFor(msg.caller)
+  };
+
+  private func openRequestsFor(caller: Principal) : async* [QuoteRequest] {
     let allOpen = openRequests().map(func(r) { redactFor(r, caller) }).toArray(
       
     );
 
     if (Text.size(contrCanisterId) == 0) return allOpen;
 
-    let stats = switch (await* contractorStats(msg.caller)) {
+    let stats = switch (await* contractorStats(caller)) {
       case (#ok(st)) st;
       case (#err(_)) return [];  // contractor canister didn't answer: show nothing rather than unfiltered leads
     };
@@ -823,13 +854,22 @@ persistent actor Quote {
     validUntil: Time.Time
   ) : async Result.Result<Quote, Error> {
     switch (requireActive(msg.caller)) { case (#err(e)) return #err(e); case _ {} };
+    await* submitQuoteAs(msg.caller, requestId, amount, timeline, validUntil)
+  };
 
+  private func submitQuoteAs(
+    caller: Principal,
+    requestId: Text,
+    amount: Nat,
+    timeline: Nat,
+    validUntil: Time.Time
+  ) : async* Result.Result<Quote, Error> {
     // M2: registered contractor the request is visible to (never the homeowner).
     switch (requests.get(requestId)) {
       case null { return #err(#NotFound) };
-      case (?r0) { switch (await* canBidOn(r0, msg.caller)) { case (#err(e)) return #err(e); case (#ok(_)) {} } };
+      case (?r0) { switch (await* canBidOn(r0, caller)) { case (#err(e)) return #err(e); case (#ok(_)) {} } };
     };
-    let carriesFee = switch (await* referralGate(msg.caller)) {
+    let carriesFee = switch (await* referralGate(caller)) {
       case (#err(e)) { return #err(e) };
       case (#ok(b))  { b };
     };
@@ -845,7 +885,7 @@ persistent actor Quote {
           ));
         // M2: one live quote per contractor per request.
         if (Option.isSome(quotesFor(requestId).find(func(q: Quote) : Bool {
-          q.contractor == msg.caller and q.status == #Pending
+          q.contractor == caller and q.status == #Pending
         }))) return #err(#InvalidInput("You already have a pending quote on this request"));
         if (amount == 0)    return #err(#InvalidInput("Amount must be greater than 0"));
         if (timeline == 0)  return #err(#InvalidInput("Timeline must be greater than 0"));
@@ -869,7 +909,7 @@ persistent actor Quote {
           };
         };
 
-        if (not tryConsumeSubmissionSlot(msg.caller))
+        if (not tryConsumeSubmissionSlot(caller))
           return #err(#InvalidInput(
             "Daily quote submission limit reached (20/day per contractor). Resets at midnight UTC."
           ));
@@ -878,7 +918,7 @@ persistent actor Quote {
         let q: Quote = {
           id;
           requestId;
-          contractor = msg.caller;
+          contractor = caller;
           amount;
           timeline;
           validUntil;
@@ -1700,8 +1740,15 @@ persistent actor Quote {
   /// reschedule, and the homeowner picks again. The homeowner is notified.
   public shared(msg) func offerVisitTimes(quoteId: Text, slots: [VisitSlot], note: Text) : async Result.Result<VisitBooking, Error> {
     switch (requireActive(msg.caller)) { case (#err(e)) return #err(e); case _ {} };
+    let res = offerVisitTimesAs(msg.caller, quoteId, slots, note);
+    // The contractor's own offer replaces an agent's.
+    switch (res) { case (#ok(_)) visitOfferedByAgent.remove(quoteId); case _ {} };
+    res
+  };
+
+  private func offerVisitTimesAs(caller: Principal, quoteId: Text, slots: [VisitSlot], note: Text) : Result.Result<VisitBooking, Error> {
     let (q, r) = switch (acceptedQuote(quoteId)) { case (#err(e)) return #err(e); case (#ok(x)) x };
-    if (q.contractor != msg.caller) return #err(#NotAuthorized);
+    if (q.contractor != caller) return #err(#NotAuthorized);
     let now = Time.now();
     switch (validSlots(slots, now)) { case (#err(e)) return #err(e); case _ {} };
     if (note.size() > MAX_VISIT_NOTE_CHARS) return #err(#InvalidInput("Keep the note under 300 characters"));
@@ -1786,6 +1833,157 @@ persistent actor Quote {
       };
     };
     out.toArray()
+  };
+
+  // ─── Contractor agents ──────────────────────────────────────────────────────
+
+  private transient let MAX_AGENT_LOOKUP = 100;
+
+  type ActingAgent = { contractor: Principal; stamp: AgentStamp; maxQuoteCents: ?Nat };
+
+  private func scopeIn(scopes: [AgentScope], s: AgentScope) : Bool {
+    Option.isSome(scopes.find(func x = x == s))
+  };
+
+  private func agentRegistration(agent: Principal) : async* Result.Result<?AgentRegistration, Error> {
+    if (contrCanisterId == "") return #err(#Unavailable(Canisters.unavailable("contractor")));
+    let c = actor(contrCanisterId) : actor {
+      getAgentRegistration : shared query (Principal) -> async ?AgentRegistration;
+    };
+    try { #ok(await c.getAgentRegistration(agent)) }
+    catch (_) { #err(#Unavailable(Canisters.unavailable("contractor"))) }
+  };
+
+  /// The contractor `agent` acts for with `scope`, or why it can't. Checked
+  /// on every call, so a revoked or expired key stops at once. Agent calls
+  /// also use up the contractor's own per-minute allowance, so several agents
+  /// can't multiply it.
+  private func asAgent(agent: Principal, scope: AgentScope) : async* Result.Result<ActingAgent, Error> {
+    let reg = switch (await* agentRegistration(agent)) { case (#err(e)) return #err(e); case (#ok(r)) r };
+    switch (reg) {
+      case null { #err(#NotAuthorized) };
+      case (?r) {
+        if (not scopeIn(r.scopes, scope)) return #err(#NotAuthorized);
+        if (not tryConsumeUpdateSlot(r.contractor)) return #err(#RateLimited);
+        #ok({ contractor = r.contractor; stamp = { agent; name = r.name; at = Time.now() }; maxQuoteCents = r.maxQuoteCents })
+      };
+    }
+  };
+
+  private func acceptsAgentOffers(homeowner: Principal) : Bool {
+    Option.isNull(agentOffersOff.get(homeowner))
+  };
+
+  private transient let AGENTS_OFF_MSG = "This homeowner takes quotes and visit times from contractors directly, not from their assistants.";
+
+  /// Open requests the agent's contractor can bid on (as getOpenRequestsForMe
+  /// for the contractor), leaving out homeowners who turned agent offers off.
+  /// Scope ReadLeads.
+  public shared(msg) func agentGetOpenRequests() : async Result.Result<[QuoteRequest], Error> {
+    switch (requireActive(msg.caller)) { case (#err(e)) return #err(e); case _ {} };
+    let a = switch (await* asAgent(msg.caller, #ReadLeads)) { case (#err(e)) return #err(e); case (#ok(a)) a };
+    let open = await* openRequestsFor(a.contractor);
+    #ok(open.filter(func(r: QuoteRequest) : Bool {
+      switch (requests.get(r.id)) { case (?full) acceptsAgentOffers(full.homeowner); case null false }
+    }))
+  };
+
+  /// The agent's contractor's quotes, each with its visit. Scope ReadLeads.
+  public composite query(msg) func agentGetMyQuotes() : async Result.Result<[AgentQuoteView], Error> {
+    if (msg.caller.isAnonymous()) return #err(#NotAuthorized);
+    if (contrCanisterId == "") return #err(#Unavailable(Canisters.unavailable("contractor")));
+    let c = actor(contrCanisterId) : actor {
+      getAgentRegistration : shared query (Principal) -> async ?AgentRegistration;
+    };
+    let reg = try { await c.getAgentRegistration(msg.caller) }
+              catch (_) { return #err(#Unavailable(Canisters.unavailable("contractor"))) };
+    switch (reg) {
+      case null { #err(#NotAuthorized) };
+      case (?r) {
+        if (not scopeIn(r.scopes, #ReadLeads)) return #err(#NotAuthorized);
+        #ok(Index.records(quotesByContractor, r.contractor.toText(), quotes)
+          .map(func(q: Quote) : AgentQuoteView { { quote = q; visit = visitBookings.get(q.id) } })
+          .toArray())
+      };
+    }
+  };
+
+  /// Send a quote as the agent's contractor, as submitQuote does, up to the
+  /// cap the contractor set. The quote is labelled as sent by the agent.
+  /// Scope SubmitQuote.
+  public shared(msg) func agentSubmitQuote(
+    requestId: Text,
+    amount: Nat,
+    timeline: Nat,
+    validUntil: Time.Time
+  ) : async Result.Result<Quote, Error> {
+    switch (requireActive(msg.caller)) { case (#err(e)) return #err(e); case _ {} };
+    let a = switch (await* asAgent(msg.caller, #SubmitQuote)) { case (#err(e)) return #err(e); case (#ok(a)) a };
+    switch (a.maxQuoteCents) {
+      case (?cap) { if (amount > cap) return #err(#InvalidInput("This quote is above the most your contractor lets you send.")) };
+      case null { return #err(#NotAuthorized) };
+    };
+    switch (requests.get(requestId)) {
+      case null { return #err(#NotFound) };
+      case (?r) { if (not acceptsAgentOffers(r.homeowner)) return #err(#InvalidInput(AGENTS_OFF_MSG)) };
+    };
+    let res = await* submitQuoteAs(a.contractor, requestId, amount, timeline, validUntil);
+    switch (res) { case (#ok(q)) quoteSentByAgent.add(q.id, a.stamp); case _ {} };
+    res
+  };
+
+  /// Offer visit times on the contractor's accepted quote, as offerVisitTimes
+  /// does. The offer is labelled as the agent's. Scope OfferVisitTimes.
+  public shared(msg) func agentOfferVisitTimes(quoteId: Text, slots: [VisitSlot], note: Text) : async Result.Result<VisitBooking, Error> {
+    switch (requireActive(msg.caller)) { case (#err(e)) return #err(e); case _ {} };
+    let a = switch (await* asAgent(msg.caller, #OfferVisitTimes)) { case (#err(e)) return #err(e); case (#ok(a)) a };
+    switch (quotes.get(quoteId)) {
+      case null { return #err(#NotFound) };
+      case (?q) {
+        switch (requests.get(q.requestId)) {
+          case (?r) { if (not acceptsAgentOffers(r.homeowner)) return #err(#InvalidInput(AGENTS_OFF_MSG)) };
+          case null { return #err(#NotFound) };
+        };
+      };
+    };
+    let res = offerVisitTimesAs(a.contractor, quoteId, slots, note);
+    switch (res) { case (#ok(_)) visitOfferedByAgent.add(quoteId, a.stamp); case _ {} };
+    res
+  };
+
+  /// What contractors' agents did on these quotes (at most 100), for the
+  /// quote's homeowner, its contractor and admins. Quotes no agent touched
+  /// are left out.
+  public query(msg) func getAgentActivity(quoteIds: [Text]) : async [AgentActivity] {
+    let out = List.empty<AgentActivity>();
+    for (id in quoteIds.sliceToArray(0, Nat.min(quoteIds.size(), MAX_AGENT_LOOKUP)).values()) {
+      switch (quotes.get(id)) {
+        case (?q) {
+          let homeowner = switch (requests.get(q.requestId)) { case (?r) r.homeowner == msg.caller; case null false };
+          if (q.contractor == msg.caller or homeowner or isAdmin(msg.caller)) {
+            let sent = quoteSentByAgent.get(id);
+            let offered = visitOfferedByAgent.get(id);
+            if (Option.isSome(sent) or Option.isSome(offered)) {
+              out.add({ quoteId = id; quoteSentBy = sent; visitOfferedBy = offered });
+            };
+          };
+        };
+        case null {};
+      };
+    };
+    out.toArray()
+  };
+
+  /// Whether contractors' assistants may send the caller quotes and visit
+  /// times (on by default; their offers are always labelled).
+  public shared(msg) func setAgentOffersAllowed(allowed: Bool) : async Result.Result<(), Error> {
+    switch (requireActive(msg.caller)) { case (#err(e)) return #err(e); case _ {} };
+    if (allowed) agentOffersOff.remove(msg.caller) else agentOffersOff.add(msg.caller, Time.now());
+    #ok(())
+  };
+
+  public query(msg) func getAgentOffersAllowed() : async Bool {
+    acceptsAgentOffers(msg.caller)
   };
 
   // ─── In-app payments (Stripe Connect) ────────────────────────────────────────
@@ -2031,6 +2229,7 @@ persistent actor Quote {
     let deletedRefs = Set.empty<Text>();
 
     payoutAccounts.remove(caller);
+    agentOffersOff.remove(caller);
 
     // 1. The caller's own requests and everything on them.
     let myRequestIds = Index.ids(requestsByHomeowner, caller.toText()).toArray();
@@ -2039,6 +2238,8 @@ persistent actor Quote {
       for (qid in quoteIds.values()) {
         Index.delete(quotes, quoteIndexes, qid);
         visitBookings.remove(qid);
+        quoteSentByAgent.remove(qid);
+        visitOfferedByAgent.remove(qid);
         jobPayments.remove(qid);
         deletedRefs.add(qid);
         removed += 1;
@@ -2070,6 +2271,7 @@ persistent actor Quote {
         case null {};
         case (?q) {
           Index.delete(quotes, quoteIndexes, qid);
+          quoteSentByAgent.remove(qid);
           deletedRefs.add(qid);
           removed += 1;
           // A #Quoted request with no quotes left goes back to #Open.

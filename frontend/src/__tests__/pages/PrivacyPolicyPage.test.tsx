@@ -22,6 +22,14 @@ describe("PrivacyPolicyPage", () => {
     expect(screen.getByText(/Effective date:/)).toBeInTheDocument();
   });
 
+  it("says AI agent registrations are public, except the quote limit", () => {
+    renderPage();
+    const p = screen.getByText(/AI agents for contractors/).closest("p")!;
+    expect(p).toHaveTextContent(/anyone can check/i);
+    expect(p).toHaveTextContent(/licence number/i);
+    expect(p).toHaveTextContent(/not the quote limit/i);
+  });
+
   it("renders a numbered heading for every section, in order", () => {
     renderPage();
     const headings = screen.getAllByRole("heading", { level: 2 });

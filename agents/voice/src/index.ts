@@ -55,6 +55,8 @@ import {
 } from "./jobPayments";
 import { handleInbound, addDraftInCanister, checkTokenInCanister, MAX_RAW_BYTES } from "./inbox";
 import { checkLicense } from "./dbpr";
+import { connectAgentEndpoint, recheckAgentEndpoints } from "./agentEndpoint";
+import { handleA2aIdentity } from "./a2aIdentity";
 import { findRecalls } from "./recalls";
 import { hpiForState } from "./homeValueIndex";
 import { lookupFloodZone } from "./floodZone";
@@ -137,6 +139,8 @@ export interface Env {
   CANISTER_ID_PROPERTY?: string;   // records Stripe Identity results (relayMarkIdentityCleared)
   CANISTER_ID_FEE?:      string;   // Contractor Free referral fees (src/referralFees.ts)
   CANISTER_ID_LISTING?:  string;   // files FSBO showing requests (src/showings.ts)
+  /** Ed25519 key (base64 PKCS#8) that signs HomeGentic's requests to contractors' agents and its Agent Card (src/a2aIdentity.ts). Unset → those routes are 503. */
+  A2A_SIGNING_KEY?:      string;
   /** Domain whose mail Email Routing sends to email() (h-<token>@INBOX_DOMAIN). Unset → inbound mail ignored. */
   INBOX_DOMAIN?:         string;
 
@@ -401,6 +405,7 @@ export default {
     ctx.waitUntil(scheduledBidtolist(env));
     ctx.waitUntil(scheduledReferralFees(env));
     ctx.waitUntil(scheduledPhotoMigration(env).then(() => scheduledPhotoSweep(env)));
+    ctx.waitUntil(scheduledAgentEndpointRecheck(env));
   },
 
   /** Forwarded invoices → draft jobs (src/inbox.ts). Never replies or rejects, so forged senders get no backscatter. */
@@ -579,6 +584,14 @@ async function route(
       allow:      async (key, limit, ttl) => (await hitCounter(env, key, limit, ttl)).allowed,
       configured: !!env.CANISTER_ID_JOB,
     });
+  }
+
+  // ── HomeGentic's agent identity (src/a2aIdentity.ts) ──────────────────────
+  // Public: contractors' agents fetch our key directory and signed Agent Card
+  // to check that a request really came from HomeGentic.
+  if (path.startsWith("/.well-known/")) {
+    const res = await handleA2aIdentity(request, env);
+    if (res) return res;
   }
 
   // ── Off-chain photo bytes (R2) ────────────────────────────────────────────
@@ -1373,6 +1386,7 @@ Rules:
       path === "/api/home-value-index"        ? await hpiForState(body, env) :
       path === "/api/risk/flood"              ? await lookupFloodZone(body, p, env, { target: floodTarget, save: saveFloodZone, fetch }) :
       path === "/api/license/check"           ? await checkLicense(p, env) :
+      path === "/api/agents/endpoint"         ? await connectAgentEndpoint(p, body, env) :
       path === "/api/property/details"        ? await lookupPropertyDetails(body, p, env, fetch, sessionTier) :
       path === "/api/permits/import"          ? await importPermits(body, p, env, fetch, sessionTier) :
       path === "/api/email/contractor-invite" ? await sendContractorInvite(body, p, env, getInvitePreview, fetch, sessionTier) :
@@ -2008,6 +2022,7 @@ const OFFCHAIN_OUTCALL_ROUTES = new Set([
   "/api/recalls",   // CPSC recall check (src/recalls.ts); free API, cached per brand
   "/api/home-value-index", // FHFA state house price index (src/homeValueIndex.ts); free public file, cached a week
   "/api/license/check",   // Florida DBPR licence lookup (src/dbpr.ts); public file, throttled per caller
+  "/api/agents/endpoint", // a contractor's AI agent web address (src/agentEndpoint.ts); fetches two small files from their domain, throttled per caller
   "/api/risk/flood",      // #718 FEMA flood zone (src/floodZone.ts); free Census + FEMA APIs, cached per property
 ]);
 
@@ -2039,6 +2054,21 @@ async function stripeClient(sk: string): Promise<any> {
 }
 
 /** Hourly: charge Contractor Free referral fees that are due (src/referralFees.ts). */
+/** Hourly: re-check contractors' agent web addresses last checked over a week ago (src/agentEndpoint.ts). */
+async function scheduledAgentEndpointRecheck(env: Env): Promise<void> {
+  if (!env.CANISTER_ID_CONTRACTOR || !env.DFX_IDENTITY_PEM) return;
+  (process.env as any).DFX_IDENTITY_PEM       = env.DFX_IDENTITY_PEM;
+  (process.env as any).DFX_NETWORK            = env.DFX_NETWORK ?? "ic";
+  (process.env as any).IC_HOST                = env.IC_HOST ?? "";
+  (process.env as any).CANISTER_ID_CONTRACTOR = env.CANISTER_ID_CONTRACTOR;
+  try {
+    const summary = await recheckAgentEndpoints();
+    logger.info("agent-endpoints", "re-check run", { ...summary });
+  } catch (err) {
+    logger.error("agent-endpoints", "re-check run failed", { error: (err as Error)?.message });
+  }
+}
+
 async function scheduledReferralFees(env: Env): Promise<void> {
   if (!env.CANISTER_ID_FEE || !env.STRIPE_SECRET_KEY || !env.DFX_IDENTITY_PEM) return;
   (process.env as any).DFX_IDENTITY_PEM       = env.DFX_IDENTITY_PEM;

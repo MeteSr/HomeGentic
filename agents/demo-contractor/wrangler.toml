@@ -1,0 +1,12 @@
+# Demo contractor agent (agents/demo-contractor). Not deployed by CI: deploy it
+# by hand when you want a contractor agent to demo HomeGentic's assistant against.
+name = "homegentic-demo-contractor-agent"
+main = "src/index.ts"
+compatibility_date = "2024-11-01"
+
+[vars]
+# HomeGentic's agent origin (the voice Worker's URL). Only requests it signed are answered.
+HOMEGENTIC_ORIGIN = "http://localhost:8787"
+BUSINESS_NAME = "Acme Plumbing"
+# AGENT_PRINCIPAL: the agent key linked in HomeGentic (Settings → AI agents).
+# Set with `wrangler deploy --var AGENT_PRINCIPAL:<principal>` or in .dev.vars.

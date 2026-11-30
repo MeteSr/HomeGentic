@@ -105,6 +105,8 @@ bash scripts/ci/check-declarations.sh   # Check packages/shared declarations aga
 bash scripts/ci/check-canister-calls.sh # Check every canister-to-canister actor type against the callee's Candid (needs moc)
 ```
 
+`npm run build` also writes each public page's own HTML (`scripts/prerender.mjs`: `dist/pricing.html` etc., with its title, description, canonical and share tags) and `dist/sitemap.xml`, both from `src/seo/publicRoutes.ts`. Unmatched URLs fall back to `dist/app-shell.html`. A new public page goes in that list and renders `<RouteHead path="/its-path" />`; `publicRoutes.test.ts` fails otherwise. Brand images in `public/` (share image, favicons, touch icons) come from `scripts/gen-brand-images.mjs`, run by hand.
+
 ## Architecture
 
 ### Monorepo Layout
@@ -116,6 +118,7 @@ agents/voice/     Claude voice/AI proxy — Cloudflare Worker (src/index.ts); `n
 agents/email/     Lead-form email relay (Cloudflare Worker → Resend)
 agents/notifications/  Push relay (APNs / FCM / VAPID web push)
 agents/iot-gateway/    Smart-home webhook ingestion → sensor canister
+agents/demo-contractor/ Demo contractor A2A agent for trying HomeGentic's assistant against (docs/CONTRACTOR_AGENTS.md); not deployed by CI
 dashboard/        Standalone monitoring SPA (admin use)
 mobile/           Expo React Native app
 packages/shared/  Dependency-free TypeScript shared by frontend, mobile, dashboard and agents: Candid declarations, service types, agent-session helpers, logger
@@ -134,7 +137,7 @@ All 20 canisters use `persistent actor` (Motoko mo:core) — all variables are i
 | **auth** | User profiles, roles (Homeowner / Contractor / Realtor / Builder) |
 | **property** | Registration, ownership verification (Unverified → PendingReview → Basic → Premium), 7-day conflict window; also owns room/fixture CRUD (merged from old `room` canister) |
 | **job** | Maintenance records, dual-signature verification (homeowner + contractor, or DIY homeowner-only) |
-| **contractor** | Profiles, trust scores, rate-limited reviews (10/day/user, composite key deduplication) |
+| **contractor** | Profiles, trust scores, rate-limited reviews (10/day/user, composite key deduplication); AI agent keys a verified contractor links to act for them in `quote` (docs/CONTRACTOR_AGENTS.md) |
 | **quote** | Quote requests & contractor bids, tier-enforced open-request limits; vetKD-sealed bids |
 | **payment** | Subscription tier management & expiry; also owns pricing table queries — `getPricing(tier)` / `getAllPricing()` (merged from old `price` canister) |
 | **photo** | Photo records and access checks, SHA-256 deduplication, tier-based quotas, multi-approval for sensitive records; bytes in Cloudflare R2 via the voice Worker (on-chain bytes for older photos and as a fallback) |

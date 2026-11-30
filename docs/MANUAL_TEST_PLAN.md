@@ -367,6 +367,23 @@ Run MT-05. Limits: Free 5 photos a job, Pro 30, Contractor Free 5, ContractorPro
 | 2 | Book a visit about 25 hours out | Both get a reminder about 24 hours before |
 | 3 | Cancel before the reminder is due | No reminder |
 
+### QUOTE-06 — Contractor AI agents · P2 · Web + script
+**Preconditions:** a verified contractor (admin-verified, or an active Florida licence check under their name) and an
+agent key made as in docs/CONTRACTOR_AGENTS.md.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | As an unverified contractor, Settings → **AI agents**, add the key | Refused: "Only verified businesses can add agents…" |
+| 2 | As the verified contractor, add it with **Send quotes, up to a limit** at $500 | Listed with "Send quotes up to $500" and "Expires in 30 days" |
+| 3 | From the script, `agentGetOpenRequests()`, then `agentSubmitQuote` for $600 | Leads listed; the $600 quote is refused as above the limit |
+| 4 | `agentSubmitQuote` for $400 | The homeowner sees the bid with "Sent by <business>'s assistant (<name>)" |
+| 5 | Homeowner accepts; script calls `agentOfferVisitTimes` | "Visit times sent by …" above the visit box; the homeowner books as usual |
+| 6 | Homeowner turns off Settings → Privacy → **Offers from contractors' assistants**, opens a new request | The agent doesn't see it and can't quote on it; the contractor can |
+| 7 | Signed out, open the agent's **Public check link** from Settings → AI agents | /verify-agent shows "<name> acts for <business>", how it was verified, what it may do and the expiry; no quote limit |
+| 8 | Publish `/.well-known/homegentic-agents.json` listing the key and an Agent Card on a test domain; **Connect its web address** with the card URL | "Web address: <domain>" on the agent; the public check shows it |
+| 9 | Remove the key from the JSON file, then **Connect** again | Refused with the instructions to publish the file |
+| 10 | Contractor clicks **Revoke**, then reload the check link | The script's next call is refused (NotAuthorized); the check page says "Not a live HomeGentic agent" |
+
 ### QUOTE-05 — Mobile quotes · P1 · Mobile
 | # | Step | Expected |
 |---|---|---|
@@ -692,6 +709,9 @@ Run MT-06 with a real microphone.
 | 1 | Tap a task chip above the ask bar (for example storm prep) | One review card listing the planned steps |
 | 2 | Untick a step and run it | Only the ticked steps run; results are in the app (tasks scheduled, quote requested) |
 | 3 | As a contractor | No task chips |
+| 4 | Tap "Insurance renewal prep" on a Florida home with a policy on file and no inspection report saved | The answer names the renewal date and gaps; the card offers a wind mitigation inspection request; nothing says what the premium will be |
+| 5 | Tap "Find a contractor", say "plumbing, the kitchen sink drain leaks" | The answer names directory matches (as a listing, not a recommendation) and a price range with its basis; the card holds one plumbing quote request |
+| 6 | Run step 5 again while that request is open | No new request is offered; the answer points to the open one |
 
 ### AI-04 — Limits and human check · P1 · Web
 | # | Step | Expected |
@@ -814,6 +834,15 @@ covering inputs, and the back gesture.
 ### X-05 — Public free tools · P2 · Web
 Open `/check`, `/prices`, `/instant-forecast` (see MT-07), `/home-systems`, `/truth-kit` and `/sample-report`
 signed out. Each loads without sign-in and without console errors.
+
+### X-06 — Link previews and search files · P2 · Deployed site
+| # | Step | Expected |
+|---|---|---|
+| 1 | `curl -s https://<site>/pricing \| grep -E '<title>\|canonical'` | "Pricing — HomeGentic" and a canonical of `https://homegentic.app/pricing`, in the raw HTML |
+| 2 | `curl -s https://<site>/for-sale/anything \| grep -c canonical` | `0`: other URLs get the generic shell, with no canonical claiming they are the homepage |
+| 3 | Open `/sitemap.xml` and `/robots.txt` | One URL per public page (src/seo/publicRoutes.ts), no `/login` or `/register`; robots.txt points at the sitemap |
+| 4 | Paste `https://homegentic.app/pricing` into Slack or iMessage (or LinkedIn's Post Inspector) | Pricing title and description, with the blue "Your house keeps receipts." image |
+| 5 | Look at the browser tab; on iPhone, Add to Home Screen | HomeGentic house icon on the tab and on the home screen |
 
 ---
 

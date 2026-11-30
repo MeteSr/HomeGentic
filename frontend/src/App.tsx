@@ -69,6 +69,7 @@ const ReportPage                 = React.lazy(() => import("@/pages/ReportPage")
 const BadgePage                  = React.lazy(() => import("@/pages/BadgePage"));
 const ScoreCertPage              = React.lazy(() => import("@/pages/ScoreCertPage"));
 const VerifyRecordPage           = React.lazy(() => import("@/pages/VerifyRecordPage"));
+const VerifyAgentPage            = React.lazy(() => import("@/pages/VerifyAgentPage"));
 const SharedHouseGuidePage       = React.lazy(() => import("@/pages/SharedHouseGuidePage"));
 const EmergencyCardPage          = React.lazy(() => import("@/pages/EmergencyCardPage"));
 const ProblemHelpPage            = React.lazy(() => import("@/pages/ProblemHelpPage"));
@@ -287,6 +288,7 @@ export default function App() {
           <Route path="/badge/:token"          element={<BadgePage />} />
           <Route path="/cert/:token"           element={<ScoreCertPage />} />
           <Route path="/verify-record"         element={<VerifyRecordPage />} />
+          <Route path="/verify-agent"          element={<VerifyAgentPage />} />
           <Route path="/guide/:token"          element={<SharedHouseGuidePage />} />
           {/* /neighborhood/:zipCode removed — NeighborhoodHealthPage kept in codebase for future re-enable */}
               <Route path="*" element={<NotFoundPage />} />

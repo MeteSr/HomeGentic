@@ -50,6 +50,12 @@ vi.mock("@/services/contractor", () => ({
   contractorService: { getContractor: mockGetContractor },
 }));
 
+const { mockGetAgentActivity } = vi.hoisted(() => ({ mockGetAgentActivity: vi.fn() }));
+vi.mock("@/services/contractorAgents", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/contractorAgents")>()),
+  getAgentActivity: mockGetAgentActivity,
+}));
+
 vi.mock("@/store/authStore", () => ({
   useAuthStore: () => ({ principal: "p-owner" }),
 }));
@@ -102,6 +108,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockGetContractor.mockResolvedValue(null);
   mockGetUsage.mockResolvedValue(null);
+  mockGetAgentActivity.mockResolvedValue({});
 });
 
 describe("QuoteDetailPage — Best Value composite scoring", () => {
@@ -268,5 +275,25 @@ describe("QuoteDetailPage — visit times", () => {
     renderPage();
     await waitFor(() => expect(screen.getByText("Accepted")).toBeInTheDocument());
     expect(screen.queryByTestId("visit-panel")).toBeNull();
+  });
+});
+
+describe("QuoteDetailPage — contractors' agents", () => {
+  it("labels a quote and a visit offer a contractor's agent sent", async () => {
+    mockGetRequest.mockResolvedValue(REQUEST);
+    mockGetQuotesForRequest.mockResolvedValue([
+      makeQuote({ id: "q1", contractor: "c1", status: "accepted" }),
+      makeQuote({ id: "q2", contractor: "c2", amount: 60000 }),
+    ]);
+    mockGetContractor.mockImplementation((p: string) =>
+      Promise.resolve({ name: p === "c1" ? "Acme Plumbing" : "Other Co", trustScore: 50, isVerified: true }),
+    );
+    const stamp = { agent: "k", name: "Front desk", at: 0 };
+    mockGetAgentActivity.mockResolvedValue({ q1: { quoteSentBy: stamp, visitOfferedBy: { ...stamp, name: "Night desk" } } });
+    renderPage();
+    expect(await screen.findByText("Sent by Acme Plumbing's assistant (Front desk)")).toBeInTheDocument();
+    expect(screen.getByText("Visit times sent by Acme Plumbing's assistant (Night desk)")).toBeInTheDocument();
+    expect(mockGetAgentActivity).toHaveBeenCalledWith(["q1", "q2"]);
+    expect(screen.queryByText(/Other Co's assistant/)).not.toBeInTheDocument();
   });
 });

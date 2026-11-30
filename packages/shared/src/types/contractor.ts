@@ -12,6 +12,31 @@ export type Error =
   | { RateLimited: null }
   | { Unavailable: string };
 
+export type AgentEndpoint = {
+  agent: Principal;
+  domain: string;
+  cardName: string;
+  serviceUrl: string;
+  checkedAt: bigint;
+  cardUrl: string;
+  contractor: Principal;
+};
+
+export type AgentRegistration = {
+  expiresAt: bigint;
+  agent: Principal;
+  maxQuoteCents: [] | [bigint];
+  scopes: AgentScope[];
+  name: string;
+  businessName: string;
+  verifiedBy: AgentVerification;
+  contractor: Principal;
+};
+
+export type AgentScope = { SubmitQuote: null } | { OfferVisitTimes: null } | { ReadLeads: null };
+
+export type AgentVerification = { License: string } | { Admin: null };
+
 export type ContractorProfile = {
   id: Principal;
   bio: [] | [string];
@@ -82,6 +107,16 @@ export type LicenseCheck = {
   nameMatches: boolean;
 };
 
+export type AgentLink = {
+  expiresAt: bigint;
+  agent: Principal;
+  maxQuoteCents: [] | [bigint];
+  scopes: AgentScope[];
+  name: string;
+  createdAt: bigint;
+  contractor: Principal;
+};
+
 export type ProfilePrivacy = {
   showJobsCompleted: boolean;
   showTrustScore: boolean;
@@ -107,11 +142,27 @@ export type Review = {
   contractor: Principal;
 };
 
+export type AgentLinkInput = {
+  agent: Principal;
+  maxQuoteCents: [] | [bigint];
+  days: bigint;
+  scopes: AgentScope[];
+  name: string;
+};
+
 export type RegisterArgs = {
   name: string;
   email: string;
   specialties: ServiceType[];
   phone: string;
+};
+
+export type AgentEndpointInput = {
+  agent: Principal;
+  domain: string;
+  cardName: string;
+  serviceUrl: string;
+  cardUrl: string;
 };
 
 export type LicenseCheckInput = {
@@ -159,6 +210,8 @@ export interface _SERVICE {
     { ok: null } | { err: Error }
   >;
   deleteMyData: ActorMethod<[], { ok: bigint } | { err: Error }>;
+  getAgentEndpoint: ActorMethod<[Principal], [] | [AgentEndpoint]>;
+  getAgentRegistration: ActorMethod<[Principal], [] | [AgentRegistration]>;
   getAll: ActorMethod<[], ContractorProfile[]>;
   getApiDoc: ActorMethod<[], string>;
   getBySpecialty: ActorMethod<[ServiceType], ContractorProfile[]>;
@@ -178,17 +231,24 @@ export interface _SERVICE {
   getLeadAlertTargets: ActorMethod<[], LeadAlertTarget[]>;
   getLeadAlertTargetsPage: ActorMethod<[[] | [Principal], bigint], LeadAlertTarget[]>;
   getLicenseCheck: ActorMethod<[Principal], [] | [LicenseCheck]>;
+  getMyAgents: ActorMethod<[], AgentLink[]>;
   getMyProfile: ActorMethod<[], { ok: ContractorProfile } | { err: Error }>;
   getMyProfilePrivacy: ActorMethod<[], ProfilePrivacy>;
   getPage: ActorMethod<[bigint, bigint], ContractorProfile[]>;
   getPortfolio: ActorMethod<[Principal], PortfolioItem[]>;
   getProfilePrivacies: ActorMethod<[Principal[]], ProfilePrivacy[]>;
   getReviewsForContractor: ActorMethod<[Principal], Review[]>;
+  linkAgent: ActorMethod<[AgentLinkInput], { ok: AgentLink } | { err: Error }>;
   recordJobVerified: ActorMethod<[Principal, string, string, Principal], { ok: null } | { err: Error }>;
   register: ActorMethod<[RegisterArgs], { ok: ContractorProfile } | { err: Error }>;
+  relayDropAgentEndpoint: ActorMethod<[Principal], { ok: null } | { err: Error }>;
+  relayListAgentEndpoints: ActorMethod<[bigint], { ok: AgentEndpoint[] } | { err: Error }>;
+  relayRecordAgentEndpoint: ActorMethod<[Principal, AgentEndpointInput], { ok: AgentEndpoint } | { err: Error }>;
   relayRecordLicenseCheck: ActorMethod<[Principal, LicenseCheckInput], { ok: LicenseCheck } | { err: Error }>;
+  removeAgentEndpoint: ActorMethod<[Principal], { ok: null } | { err: Error }>;
   removeLicenseRelay: ActorMethod<[Principal], { ok: null } | { err: Error }>;
   removeNotifier: ActorMethod<[Principal], { ok: null } | { err: Error }>;
+  revokeAgent: ActorMethod<[Principal], { ok: null } | { err: Error }>;
   setJobCanisterId: ActorMethod<[string], { ok: null } | { err: Error }>;
   setLicenseHolder: ActorMethod<[string, [] | [Principal]], { ok: null } | { err: Error }>;
   setPaymentCanisterId: ActorMethod<[Principal], { ok: null } | { err: Error }>;

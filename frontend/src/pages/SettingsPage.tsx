@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { MobileAccountPage } from "@/pages/MobileAccountPage";
-import { User, CreditCard, Bell, Lock, CheckCircle, Download, Sparkles } from "lucide-react";
+import { User, CreditCard, Bell, Lock, CheckCircle, Download, Sparkles, Bot } from "lucide-react";
 import { Layout } from "@/components/Layout";
 import { Button } from "@/components/Button";
 import { Badge } from "@/components/Badge";
@@ -31,8 +31,9 @@ import { isValidEmail, isValidPhone } from "@/utils/validators";
 import { errorMessage } from "@/services/candid";
 import { connectorsLive } from "@/services/aiConnectors";
 import { AiAssistantsSettings } from "@/components/AiAssistantsSettings";
+import { AgentOffersSetting, ContractorAgentsSettings } from "@/components/ContractorAgents";
 
-type Tab = "account" | "subscription" | "notifications" | "privacy" | "assistants";
+type Tab = "account" | "subscription" | "notifications" | "privacy" | "assistants" | "agents";
 
 const TABS: { key: Tab; label: string; icon: React.ReactNode }[] = [
   { key: "account",       label: "Account",       icon: <User size={14} /> },
@@ -40,10 +41,16 @@ const TABS: { key: Tab; label: string; icon: React.ReactNode }[] = [
   { key: "notifications", label: "Notifications", icon: <Bell size={14} /> },
   { key: "privacy",       label: "Privacy",       icon: <Lock size={14} /> },
   { key: "assistants",    label: "AI assistants", icon: <Sparkles size={14} /> },
+  { key: "agents",        label: "AI agents",     icon: <Bot size={14} /> },
 ];
 
-/** The tabs this build shows: "AI assistants" waits for the connector flag (docs/AI_CONNECTORS.md). */
-const visibleTabs = () => TABS.filter((t) => t.key !== "assistants" || connectorsLive());
+/**
+ * The tabs this build shows: "AI assistants" waits for the connector flag
+ * (docs/AI_CONNECTORS.md); "AI agents" (agents acting for a business,
+ * docs/CONTRACTOR_AGENTS.md) is for contractors only.
+ */
+const visibleTabs = (role?: string) =>
+  TABS.filter((t) => (t.key !== "assistants" || connectorsLive()) && (t.key !== "agents" || role === "Contractor"));
 
 // ── Shared section primitives ─────────────────────────────────────────────────
 
@@ -72,9 +79,9 @@ function FieldLabel({ children }: { children: React.ReactNode }) {
 export default function SettingsPage() {
   const [searchParams] = useSearchParams();
   const initialTab = (searchParams.get("tab") as Tab | null) ?? "account";
-  const tabs = visibleTabs();
-  const [tab, setTab] = useState<Tab>(tabs.some((t) => t.key === initialTab) ? initialTab : "account");
   const { profile, setProfile } = useAuthStore();
+  const tabs = visibleTabs(profile?.role);
+  const [tab, setTab] = useState<Tab>(tabs.some((t) => t.key === initialTab) ? initialTab : "account");
   const { isMobile } = useBreakpoint();
 
   if (isMobile) {
@@ -126,6 +133,7 @@ export default function SettingsPage() {
             {tab === "notifications" && (profile?.role === "Contractor" ? <ContractorNotificationsTab /> : <NotificationsTab />)}
             {tab === "privacy"       && (profile?.role === "Contractor" ? <ContractorPrivacyTab />      : <PrivacyTab />)}
             {tab === "assistants"    && <AiAssistantsSettings />}
+            {tab === "agents"        && profile?.role === "Contractor" && <ContractorAgentsSettings />}
           </div>
         </div>
       </div>
@@ -937,6 +945,10 @@ function PrivacyTab() {
         last
       />
       {loadFailed && <PrivacyLoadError />}
+
+      <SectionDivider />
+      <SectionHeading>Contractors' assistants</SectionHeading>
+      <AgentOffersSetting />
 
       <SectionDivider />
       <CostSharingSettings />
