@@ -118,6 +118,7 @@ agents/voice/     Claude voice/AI proxy — Cloudflare Worker (src/index.ts); `n
 agents/email/     Lead-form email relay (Cloudflare Worker → Resend)
 agents/notifications/  Push relay (APNs / FCM / VAPID web push)
 agents/iot-gateway/    Smart-home webhook ingestion → sensor canister
+agents/demo-contractor/ Demo contractor A2A agent for trying HomeGentic's assistant against (docs/CONTRACTOR_AGENTS.md); not deployed by CI
 dashboard/        Standalone monitoring SPA (admin use)
 mobile/           Expo React Native app
 packages/shared/  Dependency-free TypeScript shared by frontend, mobile, dashboard and agents: Candid declarations, service types, agent-session helpers, logger

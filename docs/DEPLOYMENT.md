@@ -145,6 +145,7 @@ deadline reminders.
 | `CANISTER_ID_LISTING` | Listing canister ID — files buyers' FSBO showing requests (`/api/fsbo/showing-request`, rate-limited per IP). The Worker's identity must be added with `listing.addShowingRelay` (`scripts/deploy.sh` does it); without both, the "Request a showing" form fails |
 | `RESEND_API_KEY`, `RESEND_FROM` | Transactional email (moved off `ai_proxy`, whose memory node operators can read) |
 | `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile secret for the one-time human check free accounts pass before any AI call (`POST /api/human/verify`). Put the widget's site key in `TURNSTILE_SITE_KEY` in `wrangler.toml`, and allow both the frontend's hostname and the Worker's hostname on the widget (the mobile app shows the check on the Worker's `/human-check` page). Without the secret, free accounts get no AI in production |
+| `A2A_SIGNING_KEY` | Optional — HomeGentic's own Ed25519 key (base64 PKCS#8) that signs its requests to contractors' AI agents (Web Bot Auth) and its Agent Card. Make one with `openssl genpkey -algorithm ed25519 -outform DER \| base64 -w0`. The Worker publishes the public half at `/.well-known/http-message-signatures-directory` and the signed card at `/.well-known/agent-card.json` (docs/CONTRACTOR_AGENTS.md). Unset, both are 503 |
 | `ATTOM_API_KEY` | Property-record lookups |
 | `OPENPERMIT_API_KEY` | Permit imports |
 | `LOCAL_BROKER_EMAIL` | Recipient of broker-lead emails |

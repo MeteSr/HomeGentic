@@ -102,6 +102,10 @@ crons = ["0 * * * *"]   # every hour — scheduledBidtolist (deadline reminders)
 # Optional:
 #   ADMIN_API_KEY                 real secret for GET /admin/cycle-status (header x-admin-key);
 #                                 the route is disabled (404) when unset
+#   A2A_SIGNING_KEY               Ed25519 key, base64 PKCS#8, that signs HomeGentic's requests to
+#                                 contractors' agents and its Agent Card (src/a2aIdentity.ts). Make one with
+#                                 `openssl genpkey -algorithm ed25519 -outform DER | base64 -w0`
+#                                 Unset, /.well-known/agent-card.json and the key directory are 503.
 #   DBPR_LICENSE_FILE_URL         overrides DBPR's construction licensee file URL
 #   DBPR_DAILY_DOWNLOADS          DBPR file downloads (cache misses) per day across all users (default 200)
 #   RENTCAST_API_KEY              Add Property prefill (/api/rentcast/properties)

@@ -522,6 +522,29 @@ jobs:
       - name: Unit tests
         run: cd agents/email && npm test
 
+  test-demo-contractor:
+    # Demo contractor A2A agent (agents/demo-contractor): Node's test runner.
+    # It checks requests with the voice Worker's a2aIdentity.ts and reads
+    # packages/shared, so changes there run it too.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: agents/demo-contractor/package-lock.json
+
+      - name: Install dependencies
+        run: cd agents/demo-contractor && npm ci
+
+      - name: Typecheck
+        run: cd agents/demo-contractor && npm run type-check
+
+      - name: Unit tests
+        run: cd agents/demo-contractor && npm test
+
   test-mobile:
     runs-on: ubuntu-latest
     steps:
