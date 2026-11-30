@@ -10,7 +10,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { injectTestAuth } from "./helpers/auth";
 import { injectSubscription } from "./helpers/testData";
 
-const AGENT_KEY = "us466-uw5wk-jq6ob-mnvqz-mwdfl-3d6ru-ktmdr-seaeq-iluja-655mc-aqe";
+const AGENT_PRINCIPAL = "us466-uw5wk-jq6ob-mnvqz-mwdfl-3d6ru-ktmdr-seaeq-iluja-655mc-aqe";
 
 async function asRole(page: Page, role: "Contractor" | "Homeowner") {
   await injectTestAuth(page);
@@ -40,13 +40,13 @@ test.describe("Contractor AI agents", () => {
     await expect(page.getByRole("heading", { name: "AI agents" })).toBeVisible();
     await expect(page.getByText("No agents yet.")).toBeVisible();
 
-    await page.getByLabel("Agent key (principal)").fill(AGENT_KEY);
+    await page.getByLabel("Agent key (principal)").fill(AGENT_PRINCIPAL);
     await page.getByLabel("Name").fill("Front desk");
     await page.getByLabel("Send quotes, up to a limit").check();
     await page.getByLabel("Largest quote it may send ($)").fill("2500");
     await page.getByRole("button", { name: "Add agent" }).click();
 
-    const row = page.getByTestId(`agent-${AGENT_KEY}`);
+    const row = page.getByTestId(`agent-${AGENT_PRINCIPAL}`);
     await expect(row).toContainText("Front desk");
     await expect(row).toContainText("Send quotes up to $2,500");
     await expect(row).toContainText("Expires in 30 days");
