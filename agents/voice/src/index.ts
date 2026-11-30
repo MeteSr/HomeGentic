@@ -57,6 +57,7 @@ import { handleInbound, addDraftInCanister, checkTokenInCanister, MAX_RAW_BYTES 
 import { checkLicense } from "./dbpr";
 import { connectAgentEndpoint, recheckAgentEndpoints } from "./agentEndpoint";
 import { handleA2aIdentity } from "./a2aIdentity";
+import { askContractorAgent } from "./contractorAgentAsk";
 import { findRecalls } from "./recalls";
 import { hpiForState } from "./homeValueIndex";
 import { lookupFloodZone } from "./floodZone";
@@ -1387,6 +1388,7 @@ Rules:
       path === "/api/risk/flood"              ? await lookupFloodZone(body, p, env, { target: floodTarget, save: saveFloodZone, fetch }) :
       path === "/api/license/check"           ? await checkLicense(p, env) :
       path === "/api/agents/endpoint"         ? await connectAgentEndpoint(p, body, env) :
+      path === "/api/agents/ask"              ? await askContractorAgent(p, body, env, new URL(request.url).origin) :
       path === "/api/property/details"        ? await lookupPropertyDetails(body, p, env, fetch, sessionTier) :
       path === "/api/permits/import"          ? await importPermits(body, p, env, fetch, sessionTier) :
       path === "/api/email/contractor-invite" ? await sendContractorInvite(body, p, env, getInvitePreview, fetch, sessionTier) :
@@ -2023,6 +2025,7 @@ const OFFCHAIN_OUTCALL_ROUTES = new Set([
   "/api/home-value-index", // FHFA state house price index (src/homeValueIndex.ts); free public file, cached a week
   "/api/license/check",   // Florida DBPR licence lookup (src/dbpr.ts); public file, throttled per caller
   "/api/agents/endpoint", // a contractor's AI agent web address (src/agentEndpoint.ts); fetches two small files from their domain, throttled per caller
+  "/api/agents/ask",      // the assistant asks a contractor's agent about times or an estimate (src/contractorAgentAsk.ts); one signed call, throttled per caller
   "/api/risk/flood",      // #718 FEMA flood zone (src/floodZone.ts); free Census + FEMA APIs, cached per property
 ]);
 

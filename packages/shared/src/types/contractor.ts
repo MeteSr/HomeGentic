@@ -216,6 +216,7 @@ export interface _SERVICE {
   getApiDoc: ActorMethod<[], string>;
   getBySpecialty: ActorMethod<[ServiceType], ContractorProfile[]>;
   getContractor: ActorMethod<[Principal], { ok: ContractorProfile } | { err: Error }>;
+  getContractorAgentEndpoints: ActorMethod<[Principal], AgentEndpoint[]>;
   getContractorEmail: ActorMethod<[Principal], { ok: string } | { err: Error }>;
   getCredentials: ActorMethod<
     [Principal],

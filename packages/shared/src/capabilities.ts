@@ -49,6 +49,9 @@ export const ASSISTANT_TOOL_SCOPES: Readonly<Record<string, AssistantScope>> = {
   share_report: "plan",
   // Everything else asks first, every time
   propose_plan: "ask",
+  // Shares the approved details with a contractor's own agent (another business)
+  ask_contractor_agent_availability: "ask",
+  ask_contractor_agent_estimate: "ask",
   get_score: "ask",
   create_maintenance_job: "ask",
   propose_job: "ask",
@@ -215,7 +218,13 @@ export const CAPABILITIES: readonly Capability[] = [
     canister: "contractor",
     manifestTerms: ["contractor profiles", "trust scores", "reviews"],
     oql: [],
-    tools: ["search_contractors", "submit_contractor_review", "prepare_home_task"],
+    tools: [
+      "search_contractors",
+      "submit_contractor_review",
+      "prepare_home_task",
+      "ask_contractor_agent_availability",
+      "ask_contractor_agent_estimate",
+    ],
     appOnly: [],
   },
   {

@@ -30,6 +30,8 @@ import { queryHomeRecords } from "./homeRecords";
 import { prepareHomeTask } from "./assistantTasks";
 import { getHomeCheckup } from "./homeCheckups";
 import { insuranceClaimService, validateClaim, EMPTY_CLAIM, type ClaimInput } from "./insuranceClaims";
+import { askContractorAgent, getContractorAgents, type AgentAnswer } from "./contractorAgents";
+import { serviceTypeKey } from "@homegentic/shared/serviceTypes";
 
 export type ToolName =
   | "classify_home_issue"
@@ -60,7 +62,9 @@ export type ToolName =
   | "get_home_checkup"
   | "prepare_home_task"
   | "propose_plan"
-  | "create_insurance_claim";
+  | "create_insurance_claim"
+  | "ask_contractor_agent_availability"
+  | "ask_contractor_agent_estimate";
 
 export interface ToolCallResult {
   success: boolean;
@@ -204,15 +208,23 @@ export async function executeTool(
           };
         }
 
+        // Contractors that connected their own AI agent can be asked directly.
+        const agents = await Promise.all(
+          top3.map((c) => getContractorAgents(c.id).then((l) => l[0], () => undefined)),
+        );
+
         const list = top3.map((c, i) =>
-          `${i + 1}. ${c.name} — Trust Score ${c.trustScore}/100, ${c.jobsCompleted} jobs completed${c.isVerified ? " ✓ Verified" : ""}${c.serviceArea ? `, ${c.serviceArea}` : ""}`
+          `${i + 1}. ${c.name} — Trust Score ${c.trustScore}/100, ${c.jobsCompleted} jobs completed${c.isVerified ? " ✓ Verified" : ""}${c.serviceArea ? `, ${c.serviceArea}` : ""}${agents[i] ? ` · has its own AI agent (${agents[i]!.domain})` : ""}`
         ).join("\n");
 
         return {
           success: true,
           data: {
             found: top3.length,
-            contractors: top3.map(c => ({ id: c.id, name: c.name, trustScore: c.trustScore })),
+            contractors: top3.map((c, i) => ({
+              id: c.id, name: c.name, trustScore: c.trustScore,
+              ...(agents[i] ? { agent: { name: agents[i]!.cardName, domain: agents[i]!.domain } } : {}),
+            })),
             summary: `Found ${top3.length} ${serviceType} contractor${top3.length > 1 ? "s" : ""}:\n${list}`,
           },
         };
@@ -860,6 +872,24 @@ export async function executeTool(
         };
       }
 
+      // ── Ask a contractor's own agent (Phase 2) ─────────────────────────────
+      // "ask" scope: the user approved exactly these fields before this ran.
+      case "ask_contractor_agent_availability":
+      case "ask_contractor_agent_estimate": {
+        const label = String(input.service_type ?? "");
+        const answer = await askContractorAgent({
+          contractorId: String(input.contractor_id ?? ""),
+          skill: name === "ask_contractor_agent_estimate" ? "estimate" : "availability",
+          serviceType: serviceTypeKey(label) ?? label,
+          zip: String(input.zip_code ?? ""),
+          description: String(input.description ?? ""),
+          ...(name === "ask_contractor_agent_availability" && Array.isArray(input.preferred_windows)
+            ? { preferredWindows: input.preferred_windows as { start: string; end: string }[] }
+            : {}),
+        });
+        return { success: true, data: { ...answer, summary: agentAnswerSummary(answer) } };
+      }
+
       default:
         return { success: false, error: `Unknown tool: ${name}` };
     }
@@ -869,6 +899,18 @@ export async function executeTool(
       error: err instanceof Error ? err.message : "Tool execution failed",
     };
   }
+}
+
+function agentAnswerSummary(a: AgentAnswer): string {
+  const who = `${a.agentName} (${a.domain}), the contractor's own agent, not HomeGentic`;
+  const said = a.agentMessage ? ` Its message: "${a.agentMessage}"` : "";
+  if (a.kind === "not_offered") return `${who}, says the contractor doesn't do that kind of work.${said}`;
+  if (a.kind === "estimate") {
+    const usd = (c?: number) => "$" + Math.round((c ?? 0) / 100).toLocaleString("en-US");
+    return `${who}, estimates ${usd(a.lowCents)}–${usd(a.highCents)}. ${a.note ?? "An estimate, not a quote or a bid."}${said}`;
+  }
+  const n = a.windows?.length ?? 0;
+  return `${who}, offered ${n} open time${n === 1 ? "" : "s"}. They're not booked: to book, request a quote from this contractor in the app.${said}`;
 }
 
 /** Returns a short, user-facing label for what the agent is doing. */
@@ -903,6 +945,8 @@ export function toolActionLabel(name: ToolName): string {
     prepare_home_task:         "gathering what the task needs",
     propose_plan:              "preparing a plan for your review",
     create_insurance_claim:    "starting a claim record",
+    ask_contractor_agent_availability: "asking the contractor's agent for open times",
+    ask_contractor_agent_estimate:     "asking the contractor's agent for an estimate",
   };
   return labels[name] ?? name;
 }

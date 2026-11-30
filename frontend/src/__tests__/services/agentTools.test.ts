@@ -44,6 +44,11 @@ vi.mock("@/services/assistantTasks", () => ({
   prepareHomeTask: vi.fn(),
 }));
 
+vi.mock("@/services/contractorAgents", () => ({
+  getContractorAgents: vi.fn().mockResolvedValue([]),
+  askContractorAgent: vi.fn(),
+}));
+
 vi.mock("@/services/insuranceClaims", async (orig) => ({
   ...(await orig<typeof import("@/services/insuranceClaims")>()),
   insuranceClaimService: { create: vi.fn() },
@@ -58,6 +63,7 @@ import { jobService }          from "@/services/job";
 import { quoteService }        from "@/services/quote";
 import { contractorService }   from "@/services/contractor";
 import { maintenanceService }  from "@/services/maintenance";
+import { getContractorAgents, askContractorAgent } from "@/services/contractorAgents";
 
 // ─── Shared fixtures ──────────────────────────────────────────────────────────
 
@@ -336,6 +342,23 @@ describe("executeTool — search_contractors", () => {
     expect(String(result.data?.summary)).toMatch(/88/);
   });
 
+  it("marks contractors whose own AI agent the assistant can ask", async () => {
+    vi.mocked(contractorService.search).mockResolvedValue([mockContractor]);
+    vi.mocked(getContractorAgents).mockResolvedValueOnce([{ cardName: "CoolAir desk", domain: "coolair.example" }]);
+    const result = await executeTool("search_contractors", { service_type: "HVAC" });
+    const [c] = result.data!.contractors as Array<{ agent?: { name: string; domain: string } }>;
+    expect(c.agent).toEqual({ name: "CoolAir desk", domain: "coolair.example" });
+    expect(String(result.data?.summary)).toMatch(/has its own AI agent \(coolair\.example\)/);
+  });
+
+  it("still lists contractors when the agent lookup fails", async () => {
+    vi.mocked(contractorService.search).mockResolvedValue([mockContractor]);
+    vi.mocked(getContractorAgents).mockRejectedValueOnce(new Error("down"));
+    const result = await executeTool("search_contractors", { service_type: "HVAC" });
+    expect(result.success).toBe(true);
+    expect((result.data!.contractors as Array<{ agent?: unknown }>)[0].agent).toBeUndefined();
+  });
+
   it("returns success:false when contractorService.search throws", async () => {
     vi.mocked(contractorService.search).mockRejectedValue(new Error("Network error"));
     const result = await executeTool("search_contractors", { service_type: "HVAC" });
@@ -592,5 +615,70 @@ describe("executeTool — propose_plan", () => {
     expect(r.success).toBe(false);
     expect(quoteService.createRequest).not.toHaveBeenCalled();
     expect(maintenanceService.createScheduleEntry).not.toHaveBeenCalled();
+  });
+});
+
+// ──────────────────────────────────────────────────────────────────────────────
+// ask_contractor_agent_* (Phase 2, piece 3)
+// ──────────────────────────────────────────────────────────────────────────────
+
+describe("executeTool — asking a contractor's agent", () => {
+  const ASK = { contractor_id: "aaaaa-aa", service_type: "General Handyman", zip_code: "32801", description: "Loose railing" };
+
+  it("asks for open times, sending only the approved fields", async () => {
+    vi.mocked(askContractorAgent).mockResolvedValue({
+      kind: "availability",
+      agentName: "Acme desk",
+      domain: "acme.example",
+      agentMessage: "We have 2 times.",
+      windows: [{ start: "2026-12-02T13:00:00.000Z", end: "2026-12-02T15:00:00.000Z" }],
+    });
+    const windows = [{ start: "2026-12-02T00:00:00Z", end: "2026-12-03T00:00:00Z" }];
+    const result = await executeTool("ask_contractor_agent_availability", { ...ASK, preferred_windows: windows });
+    expect(askContractorAgent).toHaveBeenCalledWith({
+      contractorId: "aaaaa-aa",
+      skill: "availability",
+      serviceType: "GeneralHandyman",
+      zip: "32801",
+      description: "Loose railing",
+      preferredWindows: windows,
+    });
+    expect(result.success).toBe(true);
+    expect(result.data?.windows).toHaveLength(1);
+    expect(String(result.data?.summary)).toMatch(/Acme desk \(acme\.example\), the contractor's own agent/);
+    expect(String(result.data?.summary)).toMatch(/not booked/i);
+  });
+
+  it("asks for an estimate and labels it as not a quote", async () => {
+    vi.mocked(askContractorAgent).mockResolvedValue({
+      kind: "estimate",
+      agentName: "Acme desk",
+      domain: "acme.example",
+      lowCents: 15_000,
+      highCents: 45_000,
+      note: "An estimate from Acme desk, not a quote or a bid.",
+    });
+    const result = await executeTool("ask_contractor_agent_estimate", ASK);
+    expect(vi.mocked(askContractorAgent).mock.lastCall![0]).toMatchObject({ skill: "estimate" });
+    expect(String(result.data?.summary)).toMatch(/\$150–\$450/);
+    expect(String(result.data?.summary)).toMatch(/not a quote or a bid/);
+  });
+
+  it("says when the contractor doesn't do that work", async () => {
+    vi.mocked(askContractorAgent).mockResolvedValue({ kind: "not_offered", agentName: "Acme desk", domain: "acme.example" });
+    const result = await executeTool("ask_contractor_agent_estimate", ASK);
+    expect(String(result.data?.summary)).toMatch(/doesn't do/);
+  });
+
+  it("returns the reason when the agent can't be asked", async () => {
+    vi.mocked(askContractorAgent).mockRejectedValue(new Error("This contractor hasn't connected an agent HomeGentic can ask."));
+    const result = await executeTool("ask_contractor_agent_availability", ASK);
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/hasn't connected an agent/);
+  });
+
+  it("labels what the assistant is doing", () => {
+    expect(toolActionLabel("ask_contractor_agent_availability")).toBe("asking the contractor's agent for open times");
+    expect(toolActionLabel("ask_contractor_agent_estimate")).toBe("asking the contractor's agent for an estimate");
   });
 });

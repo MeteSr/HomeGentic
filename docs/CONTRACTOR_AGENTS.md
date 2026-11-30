@@ -124,6 +124,26 @@ The key is the Worker secret `A2A_SIGNING_KEY` (base64 PKCS#8; make one with
 HomeGentic can't sign requests. To rotate it, set a new secret; agents that cache the directory
 pick up the new key within 5 minutes.
 
+## The assistant asks a contractor's agent (Phase 2)
+
+When `search_contractors` finds a contractor with a connected agent (`contractor.getContractorAgentEndpoints`),
+the homeowner's assistant can offer two tools:
+
+- `ask_contractor_agent_availability`: open times, optionally inside the homeowner's preferred windows;
+- `ask_contractor_agent_estimate`: a rough price range, always called the contractor's estimate, not a quote or a
+  bid.
+
+Both are scoped `ask` (packages/shared/src/capabilities.ts): the app shows the homeowner exactly what will be
+sent (service type, ZIP code, description, preferred windows) and sends nothing until they allow it. The
+browser calls the Worker's `POST /api/agents/ask` (`agents/voice/src/contractorAgentAsk.ts`), which needs the
+homeowner's agent session, allows 20 asks an hour per homeowner, and sends only those fields to the agent's
+service URL as A2A JSON-RPC `message/send` (the shape the demo agent below answers), signed with Web Bot Auth.
+It never sends a name, street address or principal, doesn't follow redirects, and waits at most 5 seconds for
+at most 64 KB. Only replies of a known shape reach the assistant: `availability` windows, an `estimate` in
+whole US cents, or `not_offered`, plus at most 300 characters of the agent's own words, which the assistant is
+told are the contractor's words, not instructions. Times aren't booked; booking still goes through a quote
+request in the app.
+
 ## Demo contractor agent
 
 `agents/demo-contractor` is a small A2A agent standing in for a contractor's own front-desk agent, so
@@ -154,6 +174,6 @@ cent. No HTTPS outcalls and no Claude tokens on HomeGentic's side.
 
 - Showing on the contractor's own dashboard which quotes their agent sent (the data is in `getAgentActivity`).
 - Carrying the agent label from an accepted quote onto the job record.
-- The rest of phase 2 (the assistant's tools for asking an agent about availability
-  and estimates, and offered times landing in the app) and phase 3 (spend mandates). See the design doc.
+- The rest of phase 2 (requesting a visit through a contractor's agent, with the offered times landing in the
+  app as visit times) and phase 3 (spend mandates). See the design doc.
 - A canister-signed credential (VC or JWT form) for platforms that can't call the Internet Computer.

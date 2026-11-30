@@ -19,6 +19,7 @@ const a = {
   setAgentOffersAllowed: vi.fn(),
   getAgentRegistration: vi.fn(),
   getAgentEndpoint: vi.fn(),
+  getContractorAgentEndpoints: vi.fn(),
   removeAgentEndpoint: vi.fn(),
 };
 const voiceAgentFetch = vi.hoisted(() => vi.fn());
@@ -34,6 +35,8 @@ import {
   checkAgent,
   connectAgentEndpoint,
   getAgentEndpoint,
+  getContractorAgents,
+  askContractorAgent,
   removeAgentEndpoint,
   getAgentActivity,
   getAgentOffersAllowed,
@@ -349,5 +352,64 @@ describe("e2e mode", () => {
     await setAgentOffersAllowed(false);
     expect(await getAgentOffersAllowed()).toBe(false);
     expect(a.linkAgent).not.toHaveBeenCalled();
+  });
+});
+
+describe("asking a contractor's agent (Phase 2, piece 3)", () => {
+  const CONTRACTOR = "aaaaa-aa";
+  const ASK = {
+    contractorId: CONTRACTOR,
+    skill: "estimate" as const,
+    serviceType: "Plumbing",
+    zip: "32801",
+    description: "Slow drain",
+  };
+
+  it("lists a contractor's agents that HomeGentic can ask", async () => {
+    a.getContractorAgentEndpoints.mockResolvedValue([
+      {
+        agent: Principal.fromText(AGENT_TEXT),
+        contractor: Principal.fromText(CONTRACTOR),
+        cardUrl: "https://acme.example/card.json",
+        serviceUrl: "https://a2a.acme.example/v1",
+        domain: "acme.example",
+        cardName: "Acme front desk",
+        checkedAt: BigInt(NOW) * NS,
+      },
+    ]);
+    expect(await getContractorAgents(CONTRACTOR)).toEqual([{ cardName: "Acme front desk", domain: "acme.example" }]);
+    expect(a.getContractorAgentEndpoints.mock.calls[0][0].toText()).toBe(CONTRACTOR);
+  });
+
+  it("sends exactly the approved fields to the Worker and returns its answer", async () => {
+    const answer = { kind: "estimate", agentName: "Acme front desk", domain: "acme.example", lowCents: 1, highCents: 2 };
+    voiceAgentFetch.mockResolvedValue(new Response(JSON.stringify(answer), { status: 200 }));
+    expect(await askContractorAgent(ASK)).toEqual(answer);
+    const [url, init] = voiceAgentFetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toMatch(/\/api\/agents\/ask$/);
+    expect(JSON.parse(init.body as string)).toEqual({ ...ASK, preferredWindows: [] });
+  });
+
+  it("turns the Worker's refusals into errors people can read", async () => {
+    voiceAgentFetch.mockResolvedValue(new Response(JSON.stringify({ error: "Try again in an hour." }), { status: 429 }));
+    await expect(askContractorAgent(ASK)).rejects.toMatchObject({ code: "RateLimited", message: "Try again in an hour." });
+    voiceAgentFetch.mockResolvedValue(new Response("", { status: 502 }));
+    await expect(askContractorAgent(ASK)).rejects.toMatchObject({ code: "Unavailable" });
+    voiceAgentFetch.mockResolvedValue(new Response(JSON.stringify({ error: "No agent" }), { status: 404 }));
+    await expect(askContractorAgent(ASK)).rejects.toMatchObject({ code: "NotFound", message: "No agent" });
+  });
+
+  it("answers from the e2e store without calling out", async () => {
+    (window as any).__e2e_agents = {
+      links: [],
+      activity: {},
+      offersAllowed: true,
+      contractorAgents: { [CONTRACTOR]: [{ cardName: "Demo desk", domain: "demo.example" }] },
+    };
+    expect(await getContractorAgents(CONTRACTOR)).toEqual([{ cardName: "Demo desk", domain: "demo.example" }]);
+    expect(await getContractorAgents("2vxsx-fae")).toEqual([]);
+    expect((await askContractorAgent(ASK)).kind).toBe("estimate");
+    expect((await askContractorAgent({ ...ASK, skill: "availability" })).kind).toBe("availability");
+    expect(voiceAgentFetch).not.toHaveBeenCalled();
   });
 });
