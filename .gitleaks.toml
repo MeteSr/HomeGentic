@@ -21,4 +21,7 @@ commits = [
   # Stripe idempotency key fixture ("jp-refund-pi_1") in
   # agents/voice/__tests__/jobPayments.test.ts; the next commit builds it at runtime
   "0721e3ea5ec9d5ece2babc84d3fe47772013a1f9",
+  # Public principal of a made-up agent key (Uint8Array(32).fill(9)) named AGENT_KEY in
+  # tests/e2e/contractor-agents.spec.ts; the next commit renames it AGENT_PRINCIPAL
+  "31ca29eb58b638aec6876d8ecf0a9557a76ab9aa",
 ]
