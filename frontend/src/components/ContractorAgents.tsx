@@ -6,6 +6,7 @@ import { errorMessage } from "@/services/candid";
 import {
   AGENT_SCOPES,
   MAX_AGENT_DAYS,
+  agentCheckUrl,
   agentSentLabel,
   getAgentOffersAllowed,
   getMyAgents,
@@ -157,9 +158,14 @@ export function ContractorAgentsSettings() {
         by your assistant, and it can't accept work, sign jobs, take payments or change your profile. Only verified
         businesses can add agents.
       </p>
-      <p style={{ ...text, marginBottom: "1rem" }}>
+      <p style={{ ...text, marginBottom: "0.5rem" }}>
         Quotes your agent sends are real bids from you, with the same terms and referral fee as your own. Set a limit
         you're comfortable with.
+      </p>
+      <p style={{ ...text, marginBottom: "1rem" }}>
+        Anyone can check an agent's key on HomeGentic's public check page. They see your business name, how HomeGentic
+        verified you (your licence number, if that's how), the agent's name, what it may do and when its key expires,
+        but not your quote limit. Share the link so homeowners and other businesses can tell your agent is really yours.
       </p>
 
       {agents === null ? null : agents.length === 0 ? (
@@ -192,6 +198,15 @@ export function ContractorAgentsSettings() {
                   >
                     {l.agent}
                   </p>
+                  <a
+                    href={agentCheckUrl(l.agent)}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`Public check for ${l.name}`}
+                    style={{ ...text, fontSize: "0.8125rem", color: V2_COLORS.blue }}
+                  >
+                    Public check link
+                  </a>
                 </div>
                 <div style={{ display: "flex", gap: "0.5rem", flexShrink: 0 }}>
                   <Button

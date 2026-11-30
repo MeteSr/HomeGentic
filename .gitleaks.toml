@@ -24,4 +24,7 @@ commits = [
   # Public principal of a made-up agent key (Uint8Array(32).fill(9)) named AGENT_KEY in
   # tests/e2e/contractor-agents.spec.ts; the next commit renames it AGENT_PRINCIPAL
   "31ca29eb58b638aec6876d8ecf0a9557a76ab9aa",
+  # The same public test principal, named KEY in frontend/src/__tests__/pages/VerifyAgentPage.test.tsx;
+  # the next commit renames it AGENT_PRINCIPAL
+  "4bd3ac0f09169780886f1b7cac7dd3d51d46b2ab",
 ]

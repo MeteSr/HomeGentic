@@ -1386,16 +1386,20 @@ persistent actor Contractor {
   /// Who an agent key acts for, if it is live: not expired, and its contractor
   /// is still a verified business. Public: anyone can check that an agent
   /// really represents a business (the quote canister checks every agent call
-  /// with it).
-  public query func getAgentRegistration(agent: Principal) : async ?AgentRegistration {
+  /// with it). The quote limit is shown only to the contractor, the agent
+  /// itself, admins and the quote canister; everyone else gets null there.
+  public query(msg) func getAgentRegistration(agent: Principal) : async ?AgentRegistration {
     let l = switch (agentLinks.get(agent)) { case null { return null }; case (?l) l };
+    let seesCap = msg.caller == l.contractor or msg.caller == l.agent or isAdmin(msg.caller)
+      or (quoteCanisterId != "" and msg.caller.toText() == quoteCanisterId);
     if (l.expiresAt <= Time.now()) return null;
     let p = switch (contractors.get(l.contractor)) { case null { return null }; case (?p) p };
     switch (agentVerification(l.contractor)) {
       case null null;
       case (?v) {
         ?{ agent = l.agent; contractor = l.contractor; businessName = p.name; name = l.name;
-           scopes = l.scopes; maxQuoteCents = l.maxQuoteCents; expiresAt = l.expiresAt; verifiedBy = v }
+           scopes = l.scopes; maxQuoteCents = if seesCap l.maxQuoteCents else null;
+           expiresAt = l.expiresAt; verifiedBy = v }
       };
     }
   };

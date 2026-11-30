@@ -53,6 +53,9 @@ describe("TermsOfServicePage", () => {
     expect(section).toHaveTextContent(/revoke/i);
     expect(section).toHaveTextContent(/not an endorsement/i);
     expect(section).toHaveTextContent(/turn off offers from contractors' assistants/i);
+    // Agent registrations are public, except the quote limit.
+    expect(section).toHaveTextContent(/anyone can check an agent's key/i);
+    expect(section).toHaveTextContent(/not your quote limit/i);
   });
 
   it("shows the effective date of the agent terms", () => {

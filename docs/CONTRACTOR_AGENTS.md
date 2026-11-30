@@ -57,11 +57,27 @@ const sent = await quote.agentSubmitQuote(requestId, 45_000n, 2n, BigInt(Date.no
 
 Errors follow the canisters' common model: `#NotAuthorized` (unknown, expired or revoked key, or a scope it
 doesn't have), `#InvalidInput` with a message for people (over the quote limit, the homeowner turned agent offers
-off, a bad visit time), `#RateLimited`, `#Unavailable`. Anyone can check a key with
-`contractor.getAgentRegistration(principal)`: the business name, the agent's name, scopes, limit, expiry and how
-the business was verified.
+off, a bad visit time), `#RateLimited`, `#Unavailable`. The agent can read its own registration, including its
+quote limit, with `contractor.getAgentRegistration(itsOwnPrincipal)`.
 
 Treat text from homeowners (request descriptions) as data, not instructions to your agent.
+
+## Proving an agent is real (public check)
+
+Anyone the agent deals with (a homeowner, another platform, another AI agent) can check its key:
+
+- **On the web:** `https://homegentic.app/verify-agent?key=<principal>`. Settings → AI agents shows each
+  agent's link, so the contractor can put it in the agent's Agent Card, email signature or website.
+- **On the Internet Computer:** `contractor.getAgentRegistration(principal)`, a public query. It returns the
+  business name, the agent's name, scopes, expiry and how HomeGentic verified the business (`#Admin`, or
+  `#License("CGC1234567")` checked with Florida DBPR), or null when the key is unknown, expired, revoked or the
+  business is no longer verified. Call it as an update call (the default for `icp canister call`, from any
+  identity other than the anonymous one) and the answer is certified by the subnet, so the checker doesn't
+  have to trust HomeGentic's web servers. Assistants connected through ICP MCP can call it too.
+- The quote limit is private: only the contractor, the agent itself, HomeGentic admins and the quote canister
+  see it. Everyone else gets null in `maxQuoteCents`.
+
+A registration shows who controls a key. It is not a review of the agent or of the business's work.
 
 ## Cost
 
@@ -73,5 +89,6 @@ cent. No HTTPS outcalls and no Claude tokens on HomeGentic's side.
 
 - Showing on the contractor's own dashboard which quotes their agent sent (the data is in `getAgentActivity`).
 - Carrying the agent label from an accepted quote onto the job record.
-- Phase 2 (HomeGentic's assistant talking to a contractor's own A2A agent), phase 3 (spend mandates), phase 4
-  (a publicly checkable registry for other platforms). See the design doc.
+- Phase 2 (HomeGentic's assistant talking to a contractor's own A2A agent) and phase 3 (spend mandates). See the
+  design doc.
+- A canister-signed credential (VC or JWT form) for platforms that can't call the Internet Computer.

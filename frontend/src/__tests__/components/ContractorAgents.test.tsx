@@ -70,6 +70,17 @@ describe("ContractorAgentsSettings", () => {
     expect(screen.getByTestId("agent-old-key")).toHaveTextContent("Expired");
   });
 
+  it("says anyone can check an agent, and links each one to its public check", async () => {
+    svc.getMyAgents.mockResolvedValue([LINK]);
+    render(<ContractorAgentsSettings />);
+    const row = await screen.findByTestId("agent-abcde-key");
+    expect(screen.getByText(/Anyone can check/)).toHaveTextContent(/business name/);
+    expect(screen.getByText(/Anyone can check/)).toHaveTextContent(/not your quote limit/);
+    const check = screen.getByRole("link", { name: "Public check for Front desk" });
+    expect(row).toContainElement(check);
+    expect(check.getAttribute("href")).toBe(`${window.location.origin}/verify-agent?key=abcde-key`);
+  });
+
   it("adds an agent with the chosen scopes, limit and length", async () => {
     svc.linkAgent.mockResolvedValue(LINK);
     render(<ContractorAgentsSettings />);

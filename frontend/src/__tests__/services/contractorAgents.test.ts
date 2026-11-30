@@ -17,6 +17,7 @@ const a = {
   getAgentActivity: vi.fn(),
   getAgentOffersAllowed: vi.fn(),
   setAgentOffersAllowed: vi.fn(),
+  getAgentRegistration: vi.fn(),
 };
 vi.mock("@/services/actor", () => ({ getAgent: vi.fn().mockResolvedValue({}) }));
 vi.mock("@icp-sdk/core/agent", () => ({ Actor: { createActor: vi.fn(() => a) }, HttpAgent: vi.fn() }));
@@ -25,6 +26,8 @@ import { Principal } from "@icp-sdk/core/principal";
 import {
   agentLinkProblem,
   agentSentLabel,
+  agentCheckUrl,
+  checkAgent,
   getAgentActivity,
   getAgentOffersAllowed,
   getMyAgents,
@@ -158,6 +161,76 @@ describe("contractor agent service", () => {
     expect(a.setAgentOffersAllowed).toHaveBeenCalledWith(true);
     a.setAgentOffersAllowed.mockResolvedValue({ err: { RateLimited: null } });
     await expect(setAgentOffersAllowed(true)).rejects.toThrow();
+  });
+});
+
+describe("checkAgent (public)", () => {
+  const rawReg = (over: Record<string, unknown> = {}) => ({
+    agent: Principal.fromText(AGENT_TEXT),
+    contractor: Principal.fromText("aaaaa-aa"),
+    businessName: "Acme Plumbing",
+    name: "Front desk",
+    scopes: [{ ReadLeads: null }, { SubmitQuote: null }],
+    maxQuoteCents: [],
+    expiresAt: BigInt(NOW + 30 * DAY) * NS,
+    verifiedBy: { License: "CGC1234567" },
+    ...over,
+  });
+
+  it("decodes a live registration", async () => {
+    a.getAgentRegistration.mockResolvedValue([rawReg()]);
+    const r = await checkAgent(` ${AGENT_TEXT} `);
+    expect(a.getAgentRegistration.mock.calls[0][0].toText()).toBe(AGENT_TEXT);
+    expect(r).toEqual({
+      agent: AGENT_TEXT,
+      contractor: "aaaaa-aa",
+      businessName: "Acme Plumbing",
+      name: "Front desk",
+      scopes: ["readLeads", "submitQuote"],
+      maxQuoteCents: null,
+      expiresAt: NOW + 30 * DAY,
+      verifiedBy: { kind: "license", licenseNumber: "CGC1234567" },
+    });
+    a.getAgentRegistration.mockResolvedValue([rawReg({ verifiedBy: { Admin: null }, maxQuoteCents: [900n] })]);
+    const admin = await checkAgent(AGENT_TEXT);
+    expect(admin?.verifiedBy).toEqual({ kind: "admin" });
+    expect(admin?.maxQuoteCents).toBe(900);
+  });
+
+  it("returns null for an unknown, expired or revoked key, and refuses text that isn't a key", async () => {
+    a.getAgentRegistration.mockResolvedValue([]);
+    expect(await checkAgent(AGENT_TEXT)).toBeNull();
+    await expect(checkAgent("not a key")).rejects.toThrow(/isn't a valid agent key/);
+    expect(a.getAgentRegistration).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads registrations from the e2e store", async () => {
+    (window as any).__e2e_agents = {
+      links: [],
+      activity: {},
+      offersAllowed: true,
+      registrations: {
+        [AGENT_TEXT]: {
+          agent: AGENT_TEXT,
+          contractor: "aaaaa-aa",
+          businessName: "Acme Plumbing",
+          name: "Front desk",
+          scopes: ["readLeads"],
+          maxQuoteCents: null,
+          expiresAt: NOW,
+          verifiedBy: { kind: "admin" },
+        },
+      },
+    };
+    expect((await checkAgent(AGENT_TEXT))?.businessName).toBe("Acme Plumbing");
+    expect(await checkAgent(Principal.selfAuthenticating(new Uint8Array(32).fill(9)).toText())).toBeNull();
+    expect(a.getAgentRegistration).not.toHaveBeenCalled();
+  });
+
+  it("builds the public check link for a key", () => {
+    expect(agentCheckUrl(AGENT_TEXT, "https://homegentic.app")).toBe(
+      `https://homegentic.app/verify-agent?key=${AGENT_TEXT}`,
+    );
   });
 });
 
