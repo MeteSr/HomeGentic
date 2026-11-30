@@ -67,3 +67,19 @@ describe("A2AID.5 Worker routes", () => {
     expect((await get(makeEnv(), "/.well-known/agent-card.json")).status).toBe(503);
   });
 });
+
+describe("ASK.5 /api/agents/ask needs a signed-in homeowner", () => {
+  it("is 401 without an agent session", async () => {
+    const res = await worker.fetch(
+      new Request("https://worker.test/api/agents/ask", {
+        method: "POST",
+        headers: { "CF-Connecting-IP": "1.2.3.4", "x-api-key": "pubkey", "content-type": "application/json" },
+        body: JSON.stringify({ contractorId: "aaaaa-aa", skill: "availability", serviceType: "Plumbing", zip: "32801" }),
+      }),
+      makeEnv(),
+      ctx,
+    );
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "session_required" });
+  });
+});

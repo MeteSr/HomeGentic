@@ -351,3 +351,30 @@ describe("get_home_checkup — read-only checks for one home", () => {
     expect(desc).toMatch(/Florida/);
   });
 });
+
+// ── Asking a contractor's agent (Phase 2, piece 3) ──────────────────────────
+
+describe("ask_contractor_agent_* tools", () => {
+  const ASK_TOOLS = ["ask_contractor_agent_availability", "ask_contractor_agent_estimate"];
+
+  it("asks the user every time, since they share details with another business", () => {
+    for (const t of ASK_TOOLS) expect(ASSISTANT_TOOL_SCOPES[t]).toBe("ask");
+  });
+
+  it("take only what the homeowner approves sending: service, ZIP, description, windows", () => {
+    for (const t of ASK_TOOLS) {
+      expect(getRequired(t).sort()).toEqual(["contractor_id", "description", "service_type", "zip_code"]);
+      const props = Object.keys(getProperties(t));
+      expect(props.some((p) => /address|name|email|phone/.test(p))).toBe(false);
+    }
+    expect(Object.keys(getProperties("ask_contractor_agent_estimate"))).not.toContain("preferred_windows");
+    const w = getProperties("ask_contractor_agent_availability").preferred_windows;
+    expect(w.maxItems).toBe(5);
+    expect(w.items.required).toEqual(["start", "end"]);
+  });
+
+  it("say an estimate isn't a quote, and that only contractors with a connected agent can be asked", () => {
+    expect(getTool("ask_contractor_agent_estimate").description).toMatch(/not a quote/i);
+    for (const t of ASK_TOOLS) expect(getTool(t).description).toMatch(/search_contractors/);
+  });
+});

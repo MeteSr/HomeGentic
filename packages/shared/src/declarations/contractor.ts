@@ -162,6 +162,7 @@ export const idlFactory = ({ IDL }: any) => {
     relayListAgentEndpoints: IDL.Func([IDL.Nat], [IDL.Variant({ ok: IDL.Vec(AgentEndpoint), err: Error })], ["query"]),
     removeAgentEndpoint: IDL.Func([IDL.Principal], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
     getAgentEndpoint: IDL.Func([IDL.Principal], [IDL.Opt(AgentEndpoint)], ["query"]),
+    getContractorAgentEndpoints: IDL.Func([IDL.Principal], [IDL.Vec(AgentEndpoint)], ["query"]),
     register: IDL.Func(
       [RegisterArgs],
       [IDL.Variant({ ok: ContractorProfile, err: Error })],

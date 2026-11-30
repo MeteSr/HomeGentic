@@ -1495,6 +1495,19 @@ persistent actor Contractor {
     }
   };
 
+  /// A contractor's live agents that have a checked web address, so the
+  /// homeowner's assistant can offer to ask them. Public, like getAgentEndpoint.
+  public query func getContractorAgentEndpoints(contractor: Principal) : async [AgentEndpoint] {
+    let now = Time.now();
+    if (agentVerification(contractor) == null) return [];
+    agentEndpoints.values().filter(func e =
+      e.contractor == contractor and (switch (agentLinks.get(e.agent)) {
+        case (?l) l.contractor == contractor and l.expiresAt > now;
+        case null false;
+      })
+    ).toArray()
+  };
+
   public query func getApiDoc() : async Text { ApiDoc.text() };
 
   // ─── Sibling canister IDs (M-5) ─────────────────────────────────────────────

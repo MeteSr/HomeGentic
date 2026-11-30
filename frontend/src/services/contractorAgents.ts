@@ -167,6 +167,8 @@ interface Mock {
   offersAllowed: boolean;
   registrations?: Record<string, Omit<AgentCheck, "endpoint"> & { endpoint?: AgentEndpoint | null }>;
   endpoints?: Record<string, AgentEndpoint>;
+  /** Contractor id → agents the homeowner's assistant can ask. */
+  contractorAgents?: Record<string, ContractorAgent[]>;
 }
 function mock(): Mock | null {
   return typeof window !== "undefined" ? ((window as any).__e2e_agents ?? null) : null;
@@ -293,6 +295,82 @@ export async function getAgentEndpoint(agent: string): Promise<AgentEndpoint | n
   const a = await contractorActor();
   const r = await a.getAgentEndpoint(Principal.fromText(agent));
   return r[0] ? fromEndpoint(r[0]) : null;
+}
+
+// ── Homeowner side: asking a contractor's agent (Phase 2, piece 3) ───────────
+
+/** A contractor's agent the assistant can ask, by its Agent Card name and checked domain. */
+export interface ContractorAgent {
+  cardName: string;
+  domain: string;
+}
+
+/** The contractor's live agents with a checked web address. */
+export async function getContractorAgents(contractorId: string): Promise<ContractorAgent[]> {
+  const m = mock();
+  if (m) return m.contractorAgents?.[contractorId] ?? [];
+  if (!CONTRACTOR_CANISTER_ID) return [];
+  const a = await contractorActor();
+  const list = await a.getContractorAgentEndpoints(Principal.fromText(contractorId));
+  return list.map((e) => ({ cardName: e.cardName, domain: e.domain }));
+}
+
+export interface AgentAsk {
+  contractorId: string;
+  skill: "availability" | "estimate";
+  /** Service type key, e.g. "Plumbing" or "GeneralHandyman". */
+  serviceType: string;
+  zip: string;
+  description: string;
+  preferredWindows?: { start: string; end: string }[];
+}
+
+/** What the Worker returns: only checked fields from the contractor's agent. */
+export interface AgentAnswer {
+  kind: "availability" | "estimate" | "not_offered";
+  agentName: string;
+  domain: string;
+  agentMessage?: string;
+  windows?: { start: string; end: string }[];
+  lowCents?: number;
+  highCents?: number;
+  note?: string;
+}
+
+const ASK_ERROR_CODE: Record<number, string> = { 400: "InvalidInput", 404: "NotFound", 429: "RateLimited" };
+
+/**
+ * Ask a contractor's agent about open times or an estimate. Sends only these
+ * fields, which the homeowner approved; HomeGentic signs the request.
+ */
+export async function askContractorAgent(ask: AgentAsk): Promise<AgentAnswer> {
+  const body = { ...ask, preferredWindows: ask.preferredWindows ?? [] };
+  const m = mock();
+  if (m) {
+    const agentName = m.contractorAgents?.[ask.contractorId]?.[0]?.cardName ?? "Demo desk";
+    const base = { agentName, domain: "demo.example", agentMessage: "" };
+    if (ask.skill === "estimate")
+      return { ...base, kind: "estimate", lowCents: 15_000, highCents: 45_000, note: `An estimate from ${agentName}, not a quote or a bid.` };
+    const start = new Date(Date.now() + 86_400_000);
+    return {
+      ...base,
+      kind: "availability",
+      windows: [{ start: start.toISOString(), end: new Date(start.getTime() + 7_200_000).toISOString() }],
+    };
+  }
+  const res = await voiceAgentFetch(`${VOICE_AGENT_URL}/api/agents/ask`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new CanisterError(
+      ASK_ERROR_CODE[res.status] ?? "Unavailable",
+      out.error ?? "The contractor's agent couldn't be reached just now.",
+    );
+  }
+  return out as AgentAnswer;
 }
 
 /**

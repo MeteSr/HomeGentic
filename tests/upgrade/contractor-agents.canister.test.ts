@@ -423,6 +423,15 @@ describe("contractor agent keys", () => {
     );
   });
 
+  it("CA.13 anyone can find a contractor's agents that have a checked web address", async () => {
+    const domains = async (c: Identity) =>
+      ((await as("contractor", stranger).getContractorAgentEndpoints(c.getPrincipal())) as any[])
+        .map((e) => e.domain)
+        .sort();
+    expect(await domains(pro)).toEqual(["acme.example", "bot.acme-ro.example"]);
+    expect(await domains(stranger)).toEqual([]);
+  });
+
   it("CA.10 links and stamps survive upgrades of both canisters", async () => {
     for (const name of CANISTERS) {
       await pic.upgradeCanister({ canisterId: ids[name], wasm: readFileSync(wasmPath(name)) });
@@ -438,6 +447,8 @@ describe("contractor agent keys", () => {
     expect(errKey(await as("quote", readOnlyAgent).agentGetOpenRequests())).toBe("NotAuthorized");
     expect(errKey(await as("quote", readOnlyAgent).agentGetMyQuotes())).toBe("NotAuthorized");
     expect(await as("contractor", stranger).getAgentEndpoint(readOnlyAgent.getPrincipal())).toEqual([]);
+    const left = (await as("contractor", stranger).getContractorAgentEndpoints(pro.getPrincipal())) as any[];
+    expect(left.map((e) => e.domain)).toEqual(["acme.example"]);
   });
 
   it("CA.11 the contractor's deleteMyData drops their agents", async () => {
@@ -445,6 +456,7 @@ describe("contractor agent keys", () => {
     expect(await as("contractor", stranger).getAgentRegistration(agent.getPrincipal())).toEqual([]);
     expect(await as("contractor", pro).getMyAgents()).toEqual([]);
     expect(await as("contractor", stranger).getAgentEndpoint(agent.getPrincipal())).toEqual([]);
+    expect(await as("contractor", stranger).getContractorAgentEndpoints(pro.getPrincipal())).toEqual([]);
     // The key is free again for its real owner to use elsewhere.
     expect(errKey(await as("contractor", unverified).linkAgent(link(agent.getPrincipal())))).toBe("ok");
   });

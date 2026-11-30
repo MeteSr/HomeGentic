@@ -382,6 +382,8 @@ agent key made as in docs/CONTRACTOR_AGENTS.md.
 | 7 | Signed out, open the agent's **Public check link** from Settings → AI agents | /verify-agent shows "<name> acts for <business>", how it was verified, what it may do and the expiry; no quote limit |
 | 8 | Publish `/.well-known/homegentic-agents.json` listing the key and an Agent Card on a test domain; **Connect its web address** with the card URL | "Web address: <domain>" on the agent; the public check shows it |
 | 9 | Remove the key from the JSON file, then **Connect** again | Refused with the instructions to publish the file |
+| 9a | Run the demo contractor agent (`agents/demo-contractor`) on the test domain with `HOMEGENTIC_ORIGIN` set to the voice Worker's URL. As a homeowner, ask the assistant to find a plumber, then ask that contractor's agent when it could come | The search says the contractor has its own AI agent. Before asking, the app shows exactly the service type, ZIP, description and windows to be sent; nothing goes until you allow it. The answer names the agent and its domain, and says times aren't booked |
+| 9b | Ask the same agent for an estimate | The assistant gives the range and calls it the contractor's estimate, not a quote or a bid |
 | 10 | Contractor clicks **Revoke**, then reload the check link | The script's next call is refused (NotAuthorized); the check page says "Not a live HomeGentic agent" |
 
 ### QUOTE-05 — Mobile quotes · P1 · Mobile
