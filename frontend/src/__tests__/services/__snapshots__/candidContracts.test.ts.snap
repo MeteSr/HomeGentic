@@ -71,6 +71,7 @@ exports[`Candid contract snapshots — method arity > contractor 1`] = `
 addNotifier(1) -> (1)
 createOrLinkGuestProfile(7) -> (1)
 deleteMyData(0) -> (1)
+getAgentEndpoint(1) -> (1) [query]
 getAgentRegistration(1) -> (1) [query]
 getAll(0) -> (1) [query]
 getApiDoc(0) -> (1) [query]
@@ -91,7 +92,11 @@ getReviewsForContractor(1) -> (1) [query]
 linkAgent(1) -> (1)
 recordJobVerified(4) -> (1)
 register(1) -> (1)
+relayDropAgentEndpoint(1) -> (1)
+relayListAgentEndpoints(1) -> (1) [query]
+relayRecordAgentEndpoint(2) -> (1)
 relayRecordLicenseCheck(2) -> (1)
+removeAgentEndpoint(1) -> (1)
 removeLicenseRelay(1) -> (1)
 removeNotifier(1) -> (1)
 revokeAgent(1) -> (1)

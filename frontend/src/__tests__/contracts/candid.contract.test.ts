@@ -755,6 +755,7 @@ describe("contractor IDL factory", () => {
       "addNotifier",
       "createOrLinkGuestProfile",
       "deleteMyData",
+      "getAgentEndpoint",
       "getAgentRegistration",
       "getAll",
       "getApiDoc",
@@ -775,7 +776,11 @@ describe("contractor IDL factory", () => {
       "linkAgent",
       "recordJobVerified",
       "register",
+      "relayDropAgentEndpoint",
+      "relayListAgentEndpoints",
+      "relayRecordAgentEndpoint",
       "relayRecordLicenseCheck",
+      "removeAgentEndpoint",
       "removeLicenseRelay",
       "removeNotifier",
       "revokeAgent",
@@ -799,6 +804,7 @@ describe("contractor IDL factory", () => {
       .map(([name]) => name)
       .sort();
     expect(queries).toEqual([
+      "getAgentEndpoint",
       "getAgentRegistration",
       "getAll",
       "getApiDoc",
@@ -815,6 +821,7 @@ describe("contractor IDL factory", () => {
       "getPortfolio",
       "getProfilePrivacies",
       "getReviewsForContractor",
+      "relayListAgentEndpoints",
     ]);
   });
 

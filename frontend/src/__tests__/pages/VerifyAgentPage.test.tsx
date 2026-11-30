@@ -30,6 +30,7 @@ const REG: AgentCheck = {
   maxQuoteCents: null,
   expiresAt: Date.UTC(2027, 0, 15),
   verifiedBy: { kind: "license", licenseNumber: "CGC1234567" },
+  endpoint: null,
 };
 
 const renderAt = (url = "/verify-agent") =>
@@ -58,6 +59,26 @@ describe("VerifyAgentPage", () => {
     expect(result.textContent).toMatch(/2027/);
     // Not an endorsement.
     expect(result.textContent).toMatch(/isn't a review/i);
+  });
+
+  it("shows the agent's checked web address", async () => {
+    checkAgent.mockResolvedValue({
+      ...REG,
+      endpoint: {
+        cardUrl: "https://acme.example/card.json",
+        serviceUrl: "https://a2a.acme.example/v1",
+        domain: "acme.example",
+        cardName: "Acme front desk",
+        checkedAt: Date.UTC(2026, 10, 30),
+      },
+    });
+    renderAt(`/verify-agent?key=${AGENT_PRINCIPAL}`);
+    const result = await screen.findByTestId("agent-check-result");
+    expect(result.textContent).toMatch(/Web address/);
+    expect(result.textContent).toMatch(/acme\.example/);
+    expect(screen.getByRole("link", { name: "acme.example" }).getAttribute("href")).toBe(
+      "https://acme.example/card.json",
+    );
   });
 
   it("names admin verification", async () => {

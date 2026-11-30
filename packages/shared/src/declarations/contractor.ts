@@ -131,12 +131,37 @@ export const idlFactory = ({ IDL }: any) => {
     expiresAt:     IDL.Int,
     verifiedBy:    AgentVerification,
   });
+  const AgentEndpointInput = IDL.Record({
+    agent:      IDL.Principal,
+    cardUrl:    IDL.Text,
+    serviceUrl: IDL.Text,
+    domain:     IDL.Text,
+    cardName:   IDL.Text,
+  });
+  const AgentEndpoint = IDL.Record({
+    agent:      IDL.Principal,
+    contractor: IDL.Principal,
+    cardUrl:    IDL.Text,
+    serviceUrl: IDL.Text,
+    domain:     IDL.Text,
+    cardName:   IDL.Text,
+    checkedAt:  IDL.Int,
+  });
   return IDL.Service({
     getApiDoc: IDL.Func([], [IDL.Text], ["query"]),
     linkAgent: IDL.Func([AgentLinkInput], [IDL.Variant({ ok: AgentLink, err: Error })], []),
     revokeAgent: IDL.Func([IDL.Principal], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
     getMyAgents: IDL.Func([], [IDL.Vec(AgentLink)], ["query"]),
     getAgentRegistration: IDL.Func([IDL.Principal], [IDL.Opt(AgentRegistration)], ["query"]),
+    relayRecordAgentEndpoint: IDL.Func(
+      [IDL.Principal, AgentEndpointInput],
+      [IDL.Variant({ ok: AgentEndpoint, err: Error })],
+      []
+    ),
+    relayDropAgentEndpoint: IDL.Func([IDL.Principal], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
+    relayListAgentEndpoints: IDL.Func([IDL.Nat], [IDL.Variant({ ok: IDL.Vec(AgentEndpoint), err: Error })], ["query"]),
+    removeAgentEndpoint: IDL.Func([IDL.Principal], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
+    getAgentEndpoint: IDL.Func([IDL.Principal], [IDL.Opt(AgentEndpoint)], ["query"]),
     register: IDL.Func(
       [RegisterArgs],
       [IDL.Variant({ ok: ContractorProfile, err: Error })],

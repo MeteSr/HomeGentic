@@ -18,7 +18,11 @@ const a = {
   getAgentOffersAllowed: vi.fn(),
   setAgentOffersAllowed: vi.fn(),
   getAgentRegistration: vi.fn(),
+  getAgentEndpoint: vi.fn(),
+  removeAgentEndpoint: vi.fn(),
 };
+const voiceAgentFetch = vi.hoisted(() => vi.fn());
+vi.mock("@/services/voiceAgentHeaders", () => ({ voiceAgentFetch }));
 vi.mock("@/services/actor", () => ({ getAgent: vi.fn().mockResolvedValue({}) }));
 vi.mock("@icp-sdk/core/agent", () => ({ Actor: { createActor: vi.fn(() => a) }, HttpAgent: vi.fn() }));
 
@@ -28,6 +32,9 @@ import {
   agentSentLabel,
   agentCheckUrl,
   checkAgent,
+  connectAgentEndpoint,
+  getAgentEndpoint,
+  removeAgentEndpoint,
   getAgentActivity,
   getAgentOffersAllowed,
   getMyAgents,
@@ -66,6 +73,8 @@ const rawLink = (over: Record<string, unknown> = {}) => ({
 
 beforeEach(() => {
   Object.values(a).forEach((f) => f.mockReset());
+  voiceAgentFetch.mockReset();
+  a.getAgentEndpoint.mockResolvedValue([]);
   delete (window as any).__e2e_agents;
 });
 afterEach(() => {
@@ -190,6 +199,7 @@ describe("checkAgent (public)", () => {
       maxQuoteCents: null,
       expiresAt: NOW + 30 * DAY,
       verifiedBy: { kind: "license", licenseNumber: "CGC1234567" },
+      endpoint: null,
     });
     a.getAgentRegistration.mockResolvedValue([rawReg({ verifiedBy: { Admin: null }, maxQuoteCents: [900n] })]);
     const admin = await checkAgent(AGENT_TEXT);
@@ -231,6 +241,86 @@ describe("checkAgent (public)", () => {
     expect(agentCheckUrl(AGENT_TEXT, "https://homegentic.app")).toBe(
       `https://homegentic.app/verify-agent?key=${AGENT_TEXT}`,
     );
+  });
+});
+
+describe("agent web address (Phase 2)", () => {
+  const rawEp = {
+    agent: Principal.fromText(AGENT_TEXT),
+    contractor: Principal.fromText("aaaaa-aa"),
+    cardUrl: "https://acme.example/.well-known/agent-card.json",
+    serviceUrl: "https://a2a.acme.example/v1",
+    domain: "acme.example",
+    cardName: "Acme front desk",
+    checkedAt: BigInt(NOW) * NS,
+  };
+  const EP = {
+    cardUrl: rawEp.cardUrl,
+    serviceUrl: rawEp.serviceUrl,
+    domain: "acme.example",
+    cardName: "Acme front desk",
+    checkedAt: NOW,
+  };
+
+  it("reads an agent's checked address", async () => {
+    a.getAgentEndpoint.mockResolvedValue([rawEp]);
+    expect(await getAgentEndpoint(AGENT_TEXT)).toEqual(EP);
+    expect(a.getAgentEndpoint.mock.calls[0][0].toText()).toBe(AGENT_TEXT);
+    a.getAgentEndpoint.mockResolvedValue([]);
+    expect(await getAgentEndpoint(AGENT_TEXT)).toBeNull();
+  });
+
+  it("includes the address in the public check", async () => {
+    a.getAgentRegistration.mockResolvedValue([
+      {
+        agent: Principal.fromText(AGENT_TEXT),
+        contractor: Principal.fromText("aaaaa-aa"),
+        businessName: "Acme Plumbing",
+        name: "Front desk",
+        scopes: [{ ReadLeads: null }],
+        maxQuoteCents: [],
+        expiresAt: BigInt(NOW) * NS,
+        verifiedBy: { Admin: null },
+      },
+    ]);
+    a.getAgentEndpoint.mockResolvedValue([rawEp]);
+    expect((await checkAgent(AGENT_TEXT))?.endpoint).toEqual(EP);
+  });
+
+  it("asks the Worker to check and record an address, and shows its refusal", async () => {
+    voiceAgentFetch.mockResolvedValue(
+      new Response(JSON.stringify({ domain: "acme.example", cardName: "Acme front desk", serviceUrl: EP.serviceUrl }), {
+        status: 200,
+      }),
+    );
+    expect(await connectAgentEndpoint(AGENT_TEXT, ` ${EP.cardUrl} `)).toEqual({
+      domain: "acme.example",
+      cardName: "Acme front desk",
+      serviceUrl: EP.serviceUrl,
+    });
+    const [url, init] = voiceAgentFetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toMatch(/\/api\/agents\/endpoint$/);
+    expect(JSON.parse(init.body as string)).toEqual({ agent: AGENT_TEXT, cardUrl: EP.cardUrl });
+
+    voiceAgentFetch.mockResolvedValue(new Response(JSON.stringify({ error: "Publish the file" }), { status: 422 }));
+    await expect(connectAgentEndpoint(AGENT_TEXT, EP.cardUrl)).rejects.toThrow("Publish the file");
+  });
+
+  it("removes an address", async () => {
+    a.removeAgentEndpoint.mockResolvedValue({ ok: null });
+    await removeAgentEndpoint(AGENT_TEXT);
+    expect(a.removeAgentEndpoint.mock.calls[0][0].toText()).toBe(AGENT_TEXT);
+    a.removeAgentEndpoint.mockResolvedValue({ err: { NotFound: null } });
+    await expect(removeAgentEndpoint(AGENT_TEXT)).rejects.toThrow();
+  });
+
+  it("keeps addresses in the e2e store", async () => {
+    (window as any).__e2e_agents = { links: [], activity: {}, offersAllowed: true, endpoints: {} };
+    expect(await connectAgentEndpoint(AGENT_TEXT, EP.cardUrl)).toMatchObject({ domain: "acme.example" });
+    expect((await getAgentEndpoint(AGENT_TEXT))?.domain).toBe("acme.example");
+    await removeAgentEndpoint(AGENT_TEXT);
+    expect(await getAgentEndpoint(AGENT_TEXT)).toBeNull();
+    expect(voiceAgentFetch).not.toHaveBeenCalled();
   });
 });
 

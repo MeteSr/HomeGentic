@@ -380,7 +380,9 @@ agent key made as in docs/CONTRACTOR_AGENTS.md.
 | 5 | Homeowner accepts; script calls `agentOfferVisitTimes` | "Visit times sent by …" above the visit box; the homeowner books as usual |
 | 6 | Homeowner turns off Settings → Privacy → **Offers from contractors' assistants**, opens a new request | The agent doesn't see it and can't quote on it; the contractor can |
 | 7 | Signed out, open the agent's **Public check link** from Settings → AI agents | /verify-agent shows "<name> acts for <business>", how it was verified, what it may do and the expiry; no quote limit |
-| 8 | Contractor clicks **Revoke**, then reload the check link | The script's next call is refused (NotAuthorized); the check page says "Not a live HomeGentic agent" |
+| 8 | Publish `/.well-known/homegentic-agents.json` listing the key and an Agent Card on a test domain; **Connect its web address** with the card URL | "Web address: <domain>" on the agent; the public check shows it |
+| 9 | Remove the key from the JSON file, then **Connect** again | Refused with the instructions to publish the file |
+| 10 | Contractor clicks **Revoke**, then reload the check link | The script's next call is refused (NotAuthorized); the check page says "Not a live HomeGentic agent" |
 
 ### QUOTE-05 — Mobile quotes · P1 · Mobile
 | # | Step | Expected |
