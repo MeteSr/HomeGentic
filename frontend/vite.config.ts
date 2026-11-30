@@ -204,7 +204,6 @@ export default defineConfig(({ mode, command }) => {
         ],
         exclude: [
           "src/services/actor.ts",       // ICP transport layer — not unit-testable
-          "src/services/agentTools.ts",  // Claude API schema definitions — not unit-testable
           "src/services/index.ts",       // Re-export barrel — no logic to test
           "../packages/shared/src/declarations/**",
           "../packages/shared/src/types/**",
