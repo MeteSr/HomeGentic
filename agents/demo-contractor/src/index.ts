@@ -11,8 +11,12 @@
  *  - POST /a2a  JSON-RPC 2.0 `message/send`, one data part with a `skill`:
  *      availability   open two-hour slots, inside any preferred windows
  *      estimate       a price range, labelled as an estimate, not a quote
- *      request_visit  up to three proposed times; the homeowner picks one in
- *                     HomeGentic, and the street address is shared only then
+ *      request_visit  up to three times. With a `quoteId` (a quote the
+ *                     homeowner accepted) and a HomeGentic agent key set, it
+ *                     offers them on that quote itself (quote.agentOfferVisitTimes),
+ *                     so they appear in the homeowner's app to book; otherwise it
+ *                     only proposes them. The street address is shared only
+ *                     once a time is booked, inside HomeGentic
  *
  * It answers only requests HomeGentic signed (Web Bot Auth), checked against
  * the key directory at HOMEGENTIC_ORIGIN. Nothing is stored. The slots and
@@ -20,6 +24,7 @@
  */
 import { verifyRequest, DIRECTORY_PATH, type PublicJwk } from "../../voice/src/a2aIdentity.ts";
 import { SERVICE_TYPES } from "../../../packages/shared/src/serviceTypes.ts";
+import { icOfferVisitTimes } from "./ic.ts";
 
 export interface Env {
   /** HomeGentic's agent origin, e.g. the voice Worker's URL. Only its signed requests are answered. */
@@ -28,11 +33,20 @@ export interface Env {
   AGENT_PRINCIPAL: string;
   /** Shown on the Agent Card. Defaults to "Demo Contractor". */
   BUSINESS_NAME?: string;
+  /** The agent key's Ed25519 secret (64 hex characters). With QUOTE_CANISTER_ID, lets it offer visit times in HomeGentic. */
+  AGENT_SECRET_KEY?: string;
+  QUOTE_CANISTER_ID?: string;
+  /** Defaults to https://icp-api.io. */
+  IC_HOST?: string;
+  /** Hex root key, for a local replica only. */
+  ICP_ROOT_KEY?: string;
 }
 
 export interface Deps {
   fetch: typeof fetch;
   now: () => number;
+  /** Offers times on an accepted quote in HomeGentic with the agent's key. Throws with the reason it can't. */
+  offerVisitTimes?: (quoteId: string, windows: Window[], note: string) => Promise<void>;
 }
 
 interface Window {
@@ -95,6 +109,7 @@ interface Ask {
   skill: "availability" | "estimate" | "request_visit";
   serviceType: string;
   zip: string;
+  quoteId?: string;
   description: string;
   preferredWindows: { start: number; end: number }[];
 }
@@ -105,9 +120,15 @@ function parseAsk(data: unknown): Ask {
   const d = (data ?? {}) as Record<string, unknown>;
   if (d.skill !== "availability" && d.skill !== "estimate" && d.skill !== "request_visit")
     throw new BadParams("skill must be availability, estimate or request_visit");
-  if (typeof d.serviceType !== "string" || !SERVICE_KEYS.has(d.serviceType))
-    throw new BadParams("serviceType isn't a HomeGentic service type");
-  if (typeof d.zip !== "string" || !/^\d{5}$/.test(d.zip)) throw new BadParams("zip must be 5 digits");
+  // A visit on an accepted quote names the quote; the agent already knows its details.
+  const quoteId = d.skill === "request_visit" && d.quoteId !== undefined ? d.quoteId : undefined;
+  if (quoteId !== undefined && (typeof quoteId !== "string" || !/^[A-Za-z0-9_-]{1,100}$/.test(quoteId)))
+    throw new BadParams("quoteId isn't a HomeGentic quote id");
+  if (quoteId === undefined) {
+    if (typeof d.serviceType !== "string" || !SERVICE_KEYS.has(d.serviceType))
+      throw new BadParams("serviceType isn't a HomeGentic service type");
+    if (typeof d.zip !== "string" || !/^\d{5}$/.test(d.zip)) throw new BadParams("zip must be 5 digits");
+  }
   const description = d.description ?? "";
   if (typeof description !== "string" || description.length > MAX_DESCRIPTION)
     throw new BadParams(`description must be text of at most ${MAX_DESCRIPTION} characters`);
@@ -121,7 +142,14 @@ function parseAsk(data: unknown): Ask {
       throw new BadParams("each preferred window needs an ISO start before its end");
     return { start, end };
   });
-  return { skill: d.skill, serviceType: d.serviceType, zip: d.zip, description, preferredWindows };
+  return {
+    skill: d.skill,
+    serviceType: String(d.serviceType ?? ""),
+    zip: String(d.zip ?? ""),
+    quoteId: quoteId as string | undefined,
+    description,
+    preferredWindows,
+  };
 }
 
 /** Weekday slots after `now`, inside the preferred windows when there are any. */
@@ -144,7 +172,8 @@ function openSlots(now: number, preferred: Ask["preferredWindows"], max: number)
   return out;
 }
 
-function answer(ask: Ask, env: Env, now: number): { text: string; data: Record<string, unknown> } {
+async function answer(ask: Ask, env: Env, deps: Deps): Promise<{ text: string; data: Record<string, unknown> }> {
+  const now = deps.now();
   const business = env.BUSINESS_NAME ?? "Demo Contractor";
   switch (ask.skill) {
     case "availability": {
@@ -172,6 +201,20 @@ function answer(ask: Ask, env: Env, now: number): { text: string; data: Record<s
     }
     case "request_visit": {
       const windows = openSlots(now, ask.preferredWindows, 3);
+      if (ask.quoteId && deps.offerVisitTimes && windows.length) {
+        try {
+          await deps.offerVisitTimes(ask.quoteId, windows, `Times from ${business}'s front desk.`);
+        } catch (e) {
+          return {
+            text: `${business} couldn't offer times on that quote: ${e instanceof Error ? e.message : "unknown error"}`,
+            data: { kind: "declined" },
+          };
+        }
+        return {
+          text: `${business} offered ${windows.length} times on your accepted quote. Pick one in HomeGentic.`,
+          data: { kind: "visit_times_offered", windows },
+        };
+      }
       return {
         text: windows.length
           ? `${business} can come at any of these times. Pick one in HomeGentic.`
@@ -207,7 +250,7 @@ async function a2a(request: Request, env: Env, deps: Deps): Promise<Response> {
     if (e instanceof BadParams) return fail(-32602, e.message);
     throw e;
   }
-  const { text: reply, data } = answer(ask, env, deps.now());
+  const { text: reply, data } = await answer(ask, env, deps);
   return json({
     jsonrpc: "2.0",
     id,
@@ -246,7 +289,11 @@ function agentCard(origin: string, env: Env) {
     skills: [
       skill("availability", "Open times", "Open two-hour visit slots, inside the homeowner's preferred windows."),
       skill("estimate", "Estimate", "A price range for the work. An estimate, not a quote."),
-      skill("request_visit", "Request a visit", "Up to three proposed times; the homeowner picks one in HomeGentic."),
+      skill(
+        "request_visit",
+        "Request a visit",
+        "Up to three times. On a quote the homeowner accepted, they're offered in HomeGentic to book there.",
+      ),
     ],
   };
 }
@@ -263,6 +310,10 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
 
 export default {
   fetch(request: Request, env: Env): Promise<Response> {
-    return handle(request, env, { fetch: (...a) => fetch(...a), now: () => Date.now() });
+    return handle(request, env, {
+      fetch: (...a) => fetch(...a),
+      now: () => Date.now(),
+      offerVisitTimes: env.AGENT_SECRET_KEY && env.QUOTE_CANISTER_ID ? icOfferVisitTimes(env) : undefined,
+    });
   },
 };

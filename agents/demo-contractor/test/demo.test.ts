@@ -9,12 +9,13 @@
  * DCA.4 estimate: a range labelled as an estimate, not a quote
  * DCA.5 request_visit: proposes times; never asks for the street address
  * DCA.6 rejects bad input and other JSON-RPC methods
+ * DCA.7 request_visit on an accepted quote: offers times in HomeGentic with the agent's own key
  *
  * Run: cd agents/demo-contractor && npm test  (Node's test runner)
  */
 import { describe, it, before } from "node:test";
 import assert from "node:assert/strict";
-import demo, { handle, type Env } from "../src/index.ts";
+import demo, { handle, type Env, type Deps } from "../src/index.ts";
 import {
   generateSigningKeyPkcs8,
   importSigningKey,
@@ -43,13 +44,16 @@ const fakeFetch = async (url: string | URL | Request) => {
   }
   return new Response("not found", { status: 404 });
 };
-const deps = () => ({ fetch: fakeFetch as typeof fetch, now: () => NOW_MS });
+const deps = (over: Partial<Deps> = {}): Deps => ({ fetch: fakeFetch as typeof fetch, now: () => NOW_MS, ...over });
 
 before(async () => {
   hgKey = await importSigningKey(await generateSigningKeyPkcs8());
 });
 
-async function rpc(data: unknown, o: { key?: SigningKey; agent?: string; method?: string; host?: string } = {}) {
+async function rpc(
+  data: unknown,
+  o: { key?: SigningKey; agent?: string; method?: string; host?: string; deps?: Partial<Deps> } = {},
+) {
   const sig = await signRequest(o.key ?? hgKey, {
     authority: o.host ?? HOST,
     signatureAgent: o.agent ?? HG,
@@ -68,7 +72,7 @@ async function rpc(data: unknown, o: { key?: SigningKey; agent?: string; method?
       body: JSON.stringify(body),
     }),
     env,
-    deps(),
+    deps(o.deps),
   );
 }
 
@@ -217,5 +221,39 @@ describe("DCA.6 input checks", () => {
   it("rejects other methods", async () => {
     const e = await errorOf(await rpc({ skill: "availability", ...BASE }, { method: "tasks/cancel" }));
     assert.equal(e.code, -32601);
+  });
+});
+
+describe("DCA.7 request_visit on an accepted quote", () => {
+  it("offers up to three times on the quote with the agent's own key", async () => {
+    const calls: any[] = [];
+    const offerVisitTimes = async (quoteId: string, windows: { start: string; end: string }[], note: string) => {
+      calls.push({ quoteId, windows, note });
+    };
+    const d = await dataOf(await rpc({ skill: "request_visit", quoteId: "QUOTE_7" }, { deps: { offerVisitTimes } }));
+    assert.equal(d.kind, "visit_times_offered");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].quoteId, "QUOTE_7");
+    assert.ok(calls[0].windows.length > 0 && calls[0].windows.length <= 3);
+    assert.deepEqual(d.windows, calls[0].windows);
+    assert.match(calls[0].note, /Acme Plumbing/);
+  });
+
+  it("declines, saying why, when HomeGentic refuses the offer", async () => {
+    const offerVisitTimes = async () => {
+      throw new Error("That quote isn't accepted");
+    };
+    const d = await dataOf(await rpc({ skill: "request_visit", quoteId: "QUOTE_7" }, { deps: { offerVisitTimes } }));
+    assert.equal(d.kind, "declined");
+  });
+
+  it("only proposes times when it has no HomeGentic key configured", async () => {
+    const d = await dataOf(await rpc({ skill: "request_visit", quoteId: "QUOTE_7" }));
+    assert.equal(d.kind, "visit_proposed");
+  });
+
+  it("needs no service or ZIP for a quote, and rejects a bad quote id", async () => {
+    const e = await errorOf(await rpc({ skill: "request_visit", quoteId: "x y" }));
+    assert.equal(e.code, -32602);
   });
 });

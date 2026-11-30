@@ -52,6 +52,7 @@ export const ASSISTANT_TOOL_SCOPES: Readonly<Record<string, AssistantScope>> = {
   // Shares the approved details with a contractor's own agent (another business)
   ask_contractor_agent_availability: "ask",
   ask_contractor_agent_estimate: "ask",
+  request_visit_through_agent: "ask",
   get_score: "ask",
   create_maintenance_job: "ask",
   propose_job: "ask",
@@ -224,6 +225,7 @@ export const CAPABILITIES: readonly Capability[] = [
       "prepare_home_task",
       "ask_contractor_agent_availability",
       "ask_contractor_agent_estimate",
+      "request_visit_through_agent",
     ],
     appOnly: [],
   },

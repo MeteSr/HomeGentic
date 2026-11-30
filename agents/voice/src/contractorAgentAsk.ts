@@ -1,6 +1,7 @@
 /**
  * POST /api/agents/ask — the homeowner's assistant asks a contractor's own AI
- * agent about open times or an estimate (Phase 2, piece 3;
+ * agent about open times or an estimate, or to offer visit times on a quote
+ * the homeowner accepted (Phase 2, pieces 3 and 4;
  * docs/CONTRACTOR_AGENTS.md).
  *
  * The browser asks the homeowner before the tool runs and shows what it will
@@ -101,10 +102,14 @@ function readReply(json: any, agentName: string, domain: string): Result {
     agentMessage: (text ?? "").trim().slice(0, MAX_AGENT_MESSAGE),
   };
   switch (data?.kind) {
-    case "availability": {
+    case "availability":
+    case "visit_proposed":
+    case "visit_times_offered": {
+      // visit_times_offered: the agent offered them on the quote in HomeGentic
+      // (quote.agentOfferVisitTimes), so the homeowner books them in the app.
       const windows = parseWindows(data.windows, MAX_WINDOWS_BACK);
       if (!windows) return bad;
-      return { status: 200, body: { ...base, kind: "availability", windows } };
+      return { status: 200, body: { ...base, kind: data.kind, windows } };
     }
     case "estimate": {
       const { lowCents: lo, highCents: hi, currency } = data;
@@ -123,7 +128,8 @@ function readReply(json: any, agentName: string, domain: string): Result {
       };
     }
     case "not_offered":
-      return { status: 200, body: { ...base, kind: "not_offered" } };
+    case "declined":
+      return { status: 200, body: { ...base, kind: data.kind } };
     default:
       return bad;
   }
@@ -145,9 +151,19 @@ export async function askContractorAgent(
   } catch {
     return err(400, "Choose a contractor.");
   }
-  if (b.skill !== "availability" && b.skill !== "estimate") return err(400, "Ask about availability or an estimate.");
-  if (typeof b.serviceType !== "string" || !SERVICE_KEYS.has(b.serviceType)) return err(400, "Choose a service type.");
-  if (typeof b.zip !== "string" || !/^\d{5}$/.test(b.zip)) return err(400, "Use a 5-digit ZIP code.");
+  if (b.skill !== "availability" && b.skill !== "estimate" && b.skill !== "request_visit")
+    return err(400, "Ask about availability, an estimate or a visit.");
+  // A visit is on a quote the homeowner accepted: the agent already has its
+  // details through its own key, so only the quote id goes, no service or ZIP.
+  const visit = b.skill === "request_visit";
+  if (visit) {
+    if (typeof b.quoteId !== "string" || !/^[A-Za-z0-9_-]{1,100}$/.test(b.quoteId))
+      return err(400, "Choose the accepted quote to book a visit on.");
+  } else {
+    if (typeof b.serviceType !== "string" || !SERVICE_KEYS.has(b.serviceType))
+      return err(400, "Choose a service type.");
+    if (typeof b.zip !== "string" || !/^\d{5}$/.test(b.zip)) return err(400, "Use a 5-digit ZIP code.");
+  }
   const description = b.description ?? "";
   if (typeof description !== "string" || description.length > MAX_DESCRIPTION)
     return err(400, `Keep the description under ${MAX_DESCRIPTION} characters.`);
@@ -175,7 +191,9 @@ export async function askContractorAgent(
         parts: [
           {
             kind: "data",
-            data: { skill: b.skill, serviceType: b.serviceType, zip: b.zip, description, preferredWindows },
+            data: visit
+              ? { skill: b.skill, quoteId: b.quoteId, description, preferredWindows }
+              : { skill: b.skill, serviceType: b.serviceType, zip: b.zip, description, preferredWindows },
           },
         ],
       },

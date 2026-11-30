@@ -317,17 +317,19 @@ export async function getContractorAgents(contractorId: string): Promise<Contrac
 
 export interface AgentAsk {
   contractorId: string;
-  skill: "availability" | "estimate";
-  /** Service type key, e.g. "Plumbing" or "GeneralHandyman". */
-  serviceType: string;
-  zip: string;
+  skill: "availability" | "estimate" | "request_visit";
+  /** Service type key, e.g. "Plumbing" or "GeneralHandyman". Not for request_visit. */
+  serviceType?: string;
+  zip?: string;
+  /** request_visit: the quote the homeowner accepted. */
+  quoteId?: string;
   description: string;
   preferredWindows?: { start: string; end: string }[];
 }
 
 /** What the Worker returns: only checked fields from the contractor's agent. */
 export interface AgentAnswer {
-  kind: "availability" | "estimate" | "not_offered";
+  kind: "availability" | "estimate" | "not_offered" | "visit_proposed" | "visit_times_offered" | "declined";
   agentName: string;
   domain: string;
   agentMessage?: string;
