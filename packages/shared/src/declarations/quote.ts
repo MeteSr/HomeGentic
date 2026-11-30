@@ -135,8 +135,24 @@ export const idlFactory = ({ IDL }: any) => {
   });
   const PaymentUpdate = IDL.Record({ payment: JobPayment, refundCents: IDL.Nat });
 
+  // Contractor agents (an agent's key acts for its contractor; see contractor.linkAgent)
+  const AgentStamp = IDL.Record({ agent: IDL.Principal, name: IDL.Text, at: IDL.Int });
+  const AgentActivity = IDL.Record({
+    quoteId:        IDL.Text,
+    quoteSentBy:    IDL.Opt(AgentStamp),
+    visitOfferedBy: IDL.Opt(AgentStamp),
+  });
+  const AgentQuoteView = IDL.Record({ quote: Quote, visit: IDL.Opt(VisitBooking) });
+
   return IDL.Service({
     getApiDoc: IDL.Func([], [IDL.Text], ["query"]),
+    getAgentActivity:      IDL.Func([IDL.Vec(IDL.Text)], [IDL.Vec(AgentActivity)], ["query"]),
+    setAgentOffersAllowed: IDL.Func([IDL.Bool], [UnitResult], []),
+    getAgentOffersAllowed: IDL.Func([], [IDL.Bool], ["query"]),
+    agentGetOpenRequests:  IDL.Func([], [IDL.Variant({ ok: IDL.Vec(QuoteRequest), err: Error })], []),
+    agentGetMyQuotes:      IDL.Func([], [IDL.Variant({ ok: IDL.Vec(AgentQuoteView), err: Error })], ["composite_query"]),
+    agentSubmitQuote:      IDL.Func([IDL.Text, IDL.Nat, IDL.Nat, IDL.Int], [IDL.Variant({ ok: Quote, err: Error })], []),
+    agentOfferVisitTimes:  IDL.Func([IDL.Text, IDL.Vec(VisitSlot), IDL.Text], [VisitResult], []),
     attachUsageSummary: IDL.Func([IDL.Text, UsageSummary], [UnitResult], []),
     removeUsageSummary: IDL.Func([IDL.Text], [UnitResult], []),
     getUsageSummary:    IDL.Func([IDL.Text], [IDL.Variant({ ok: IDL.Opt(UsageSummary), err: Error })], []),

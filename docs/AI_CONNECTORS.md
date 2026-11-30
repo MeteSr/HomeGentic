@@ -92,6 +92,12 @@ it honest:
 Owner: the registry request (recommendation 1) is drafted for mcp@dfinity.org; send it after the first mainnet
 deploy. Not built yet: the onboarding card and email (6), in-context prompts on other pages (7), mobile (9).
 
+## Contractors' own agents (2026-11-30)
+
+A verified contractor can link their own AI agent's key so it reads leads, offers visit times and sends quotes for
+them through the quote canister's `agent*` methods, labelled on the record. See
+[CONTRACTOR_AGENTS.md](CONTRACTOR_AGENTS.md).
+
 ## Why it's worth doing
 
 A question asked through a connector costs us about $0.0001 in canister update calls. The same question costs

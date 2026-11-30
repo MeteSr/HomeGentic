@@ -126,6 +126,7 @@
     "stranger": [
       "deleteMyData",
       "getOpenRequestsForMe?",
+      "setAgentOffersAllowed",
       "setBootstrapNonce?"
     ],
     "anonymous": []

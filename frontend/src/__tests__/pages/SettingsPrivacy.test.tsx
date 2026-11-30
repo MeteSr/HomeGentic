@@ -62,6 +62,10 @@ vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: mockToas
 vi.mock("@/components/Layout", () => ({ Layout: ({ children }: any) => <>{children}</> }));
 vi.mock("@/components/DeleteAccountSection", () => ({ DeleteAccountSection: () => null }));
 vi.mock("@/components/CostSharingSettings", () => ({ CostSharingSettings: () => null }));
+vi.mock("@/components/ContractorAgents", () => ({
+  AgentOffersSetting: () => <div data-testid="agent-offers-setting" />,
+  ContractorAgentsSettings: () => <div data-testid="contractor-agents-settings" />,
+}));
 
 import SettingsPage from "@/pages/SettingsPage";
 import { DEFAULT_PROFILE_PRIVACY } from "@/services/contractor";
@@ -123,6 +127,27 @@ describe("Privacy tab — homeowner", () => {
     expect(screen.queryByRole("switch", { name: "Share Analytics" })).not.toBeInTheDocument();
     expect(screen.queryByRole("switch", { name: "Contractor Visibility" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /save privacy settings/i })).not.toBeInTheDocument();
+  });
+});
+
+describe("contractor agents in Settings", () => {
+  it("homeowners get the agent-offers switch on Privacy and no AI agents tab", async () => {
+    report.getAllowPublicReports.mockResolvedValue(true);
+    renderPrivacyTab();
+    expect(await screen.findByTestId("agent-offers-setting")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "AI agents" })).not.toBeInTheDocument();
+  });
+
+  it("contractors get an AI agents tab with their agents", async () => {
+    role.current = "Contractor";
+    contractor.getMyProfile.mockResolvedValue(null);
+    render(
+      <MemoryRouter initialEntries={["/settings?tab=agents"]}>
+        <SettingsPage />
+      </MemoryRouter>
+    );
+    expect(await screen.findByTestId("contractor-agents-settings")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "AI agents" })).toBeInTheDocument();
   });
 });
 

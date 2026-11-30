@@ -83,7 +83,7 @@ rewiring screens.
 | `/successor-claims` | SuccessorClaimsPage | Successor claims the user sent, and the final step |
 | `/jobs/new` | JobCreatePage | Log a maintenance job |
 | `/quotes/new` | QuoteRequestPage | Post a quote request |
-| `/quotes/:id` | QuoteDetailPage | View bids, accept a quote |
+| `/quotes/:id` | QuoteDetailPage | View bids, accept a quote; bids and visit offers a contractor's AI agent sent are labelled "Sent by …'s assistant" (docs/CONTRACTOR_AGENTS.md) |
 | `/maintenance` | PredictiveMaintenancePage | 5-year calendar + system life bars |
 | `/market` | MarketIntelligencePage | Competitive analysis + project ROI |
 | `/warranties` | WarrantyWalletPage | Warranty tracker |

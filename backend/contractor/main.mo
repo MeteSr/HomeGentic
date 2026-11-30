@@ -26,12 +26,18 @@ import Canisters "../shared/Canisters";
 import Inspect "../shared/Inspect";
 import Errors "../shared/Errors";
 import ApiDoc "ApiDoc";
+import Agents "Agents";
 
 persistent actor Contractor {
 
   // ─── Types ──────────────────────────────────────────────────────────────────
 
   public type ServiceType = ServiceTypes.ServiceType;
+  public type AgentScope = Agents.AgentScope;
+  public type AgentLink = Agents.AgentLink;
+  public type AgentLinkInput = Agents.AgentLinkInput;
+  public type AgentVerification = Agents.AgentVerification;
+  public type AgentRegistration = Agents.AgentRegistration;
 
   /// Provenance of a profile — did the contractor self-register, or was this
   /// profile auto-created from a guest countersignature (#518)? Purely
@@ -247,6 +253,11 @@ persistent actor Contractor {
   /// Payment canister — set via setPaymentCanisterId(). setPortfolio() reads
   /// the caller's tier from it; unset means nobody is Pro (fail closed).
   private var payCanisterId : Text = "";
+  /// Agent keys (2026-11-30): AI agents a verified contractor lets act for
+  /// them in the quote canister, keyed by the agent's principal, and each
+  /// contractor's agents. New side maps, so no stored type changes.
+  private let agentLinks = Map.empty<Principal, AgentLink>();
+  private let agentsByContractor = Map.empty<Principal, [Principal]>();
 
   // ─── Private Helpers ──────────────────────────────────────────────────────────
 
@@ -978,6 +989,10 @@ persistent actor Contractor {
   /// licence status is a public record. Null when never checked, or when the
   /// number has changed since the last check.
   public query func getLicenseCheck(contractor: Principal) : async ?LicenseCheck {
+    currentLicenseCheck(contractor)
+  };
+
+  private func currentLicenseCheck(contractor: Principal) : ?LicenseCheck {
     switch (contractors.get(contractor), licenseChecks.get(contractor)) {
       case (?p, ?c) {
         let current = switch (p.licenseNumber) { case (?l) normLicense(l); case null "" };
@@ -1096,6 +1111,10 @@ persistent actor Contractor {
     if (profilePrivacy.get(caller) != null) { profilePrivacy.remove(caller); removed += 1 };
     if (licenseChecks.get(caller) != null) { licenseChecks.remove(caller); removed += 1 };
     if (portfolios.get(caller) != null) { portfolios.remove(caller); removed += 1 };
+    for (a in (agentsByContractor.get(caller) ?? []).values()) {
+      if (agentLinks.get(a) != null) { agentLinks.remove(a); removed += 1 };
+    };
+    agentsByContractor.remove(caller);
 
     #ok(removed)
   };
@@ -1296,6 +1315,91 @@ persistent actor Contractor {
   /// A guide for AI assistants and other integrators to how this canister
   /// behaves: units, auth, what can't be undone, fees (service-discoverability
   /// skill, Layer 3; read through ICP MCP). Text in ./ApiDoc.mo.
+  // ─── Agent keys ────────────────────────────────────────────────────────────
+
+  /// Why the contractor counts as a verified business, or null.
+  private func agentVerification(c: Principal) : ?AgentVerification {
+    switch (contractors.get(c)) {
+      case null null;
+      case (?p) {
+        if (p.isVerified) return ?#Admin;
+        switch (currentLicenseCheck(c)) {
+          case (?lc) { if (lc.active and lc.nameMatches) ?#License(lc.licenseNumber) else null };
+          case null null;
+        }
+      };
+    }
+  };
+
+  /// Let an AI agent act for the caller in the quote canister: read leads,
+  /// offer visit times and send quotes up to a cap, as the scopes allow. The
+  /// caller must be a verified business (admin-verified, or an active Florida
+  /// licence under their name). Linking a key the caller already linked
+  /// renews it with the new name, scopes and length. Every action the agent
+  /// takes is labelled as the agent's on the record. Revoke with revokeAgent.
+  public shared(msg) func linkAgent(input: AgentLinkInput) : async Result.Result<AgentLink, Error> {
+    switch (requireActive(msg.caller)) { case (#err e) return #err e; case _ {} };
+    let caller = msg.caller;
+    if (contractors.get(caller) == null) return #err(#NotFound);
+    if (agentVerification(caller) == null) return #err(#NotAuthorized);
+    switch (Agents.validate(input, caller)) { case (?m) return #err(#InvalidInput(m)); case null {} };
+    if (contractors.get(input.agent) != null)
+      return #err(#InvalidInput("That key belongs to a contractor account. Generate a separate key for the agent."));
+    let mine = agentsByContractor.get(caller) ?? [];
+    switch (agentLinks.get(input.agent)) {
+      case (?l) { if (l.contractor != caller) return #err(#AlreadyExists) };
+      case null {
+        if (mine.size() >= Agents.MAX_AGENTS_PER_CONTRACTOR)
+          return #err(#InvalidInput("You can have at most 5 agents. Revoke one first."));
+      };
+    };
+    let now = Time.now();
+    let l : AgentLink = {
+      agent = input.agent; contractor = caller; name = input.name;
+      scopes = Agents.normalizeScopes(input.scopes);
+      maxQuoteCents = if (Agents.hasScope(input.scopes, #SubmitQuote)) input.maxQuoteCents else null;
+      createdAt = now; expiresAt = now + input.days * oneDayNs;
+    };
+    agentLinks.add(input.agent, l);
+    if (Option.isNull(mine.find(func a = a == input.agent))) {
+      agentsByContractor.add(caller, mine.concat([input.agent]));
+    };
+    #ok(l)
+  };
+
+  /// End an agent's access at once. Its contractor or an admin.
+  public shared(msg) func revokeAgent(agent: Principal) : async Result.Result<(), Error> {
+    switch (requireActive(msg.caller)) { case (#err e) return #err e; case _ {} };
+    let l = switch (agentLinks.get(agent)) { case null { return #err(#NotFound) }; case (?l) l };
+    if (l.contractor != msg.caller and not isAdmin(msg.caller)) return #err(#NotAuthorized);
+    agentLinks.remove(agent);
+    let rest = (agentsByContractor.get(l.contractor) ?? []).filter(func a = a != agent);
+    if (rest.size() == 0) agentsByContractor.remove(l.contractor) else agentsByContractor.add(l.contractor, rest);
+    #ok(())
+  };
+
+  /// The caller's agents, expired ones included (so they can be renewed).
+  public query(msg) func getMyAgents() : async [AgentLink] {
+    (agentsByContractor.get(msg.caller) ?? []).filterMap(func a = agentLinks.get(a))
+  };
+
+  /// Who an agent key acts for, if it is live: not expired, and its contractor
+  /// is still a verified business. Public: anyone can check that an agent
+  /// really represents a business (the quote canister checks every agent call
+  /// with it).
+  public query func getAgentRegistration(agent: Principal) : async ?AgentRegistration {
+    let l = switch (agentLinks.get(agent)) { case null { return null }; case (?l) l };
+    if (l.expiresAt <= Time.now()) return null;
+    let p = switch (contractors.get(l.contractor)) { case null { return null }; case (?p) p };
+    switch (agentVerification(l.contractor)) {
+      case null null;
+      case (?v) {
+        ?{ agent = l.agent; contractor = l.contractor; businessName = p.name; name = l.name;
+           scopes = l.scopes; maxQuoteCents = l.maxQuoteCents; expiresAt = l.expiresAt; verifiedBy = v }
+      };
+    }
+  };
+
   public query func getApiDoc() : async Text { ApiDoc.text() };
 
   // ─── Sibling canister IDs (M-5) ─────────────────────────────────────────────
