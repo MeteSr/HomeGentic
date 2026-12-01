@@ -8,8 +8,11 @@
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
-    "resolveJsonModule": true
+    "resolveJsonModule": true,
+    "paths": {
+      "@icp-sdk/core/*": ["./node_modules/@icp-sdk/core/lib/cjs/*/index.d.ts"]
+    }
   },
-  "include": ["*.ts", "../maintenance/*.ts", "evals/*.ts"],
+  "include": ["*.ts", "../maintenance/*.ts", "evals/*.ts", "src/mcp/*.ts"],
   "exclude": ["node_modules", "dist", "__tests__"]
 }

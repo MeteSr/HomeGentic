@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import toast from "react-hot-toast";
 import { V2_COLORS, V2_FONTS, V2_RADIUS } from "@/theme";
 import {
   APP_HOST,
@@ -9,6 +10,7 @@ import {
   isConnectorConnected,
   setConnectorConnected,
 } from "@/services/aiConnectors";
+import { disconnectAssistant, listConnectedAssistants, type ConnectedAssistant } from "@/services/mcpConnect";
 
 /**
  * Settings → AI assistants: how to use HomeGentic from ChatGPT or Claude
@@ -97,6 +99,8 @@ export function AiAssistantsSettings() {
         I've connected it (shows "Ask in ChatGPT / Claude" links on your dashboard)
       </label>
 
+      <ConnectedAssistants h3={h3} p={p} />
+
       <h3 style={h3}>Things to ask</h3>
       <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
         {SAMPLE_PROMPTS.map((q) => (
@@ -122,5 +126,92 @@ export function AiAssistantsSettings() {
         ))}
       </ul>
     </div>
+  );
+}
+
+const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+
+/**
+ * Assistants connected to HomeGentic itself (the /connect sign-in), each with Disconnect. Hidden when
+ * there are none, or when the list can't load.
+ */
+function ConnectedAssistants({ h3, p }: { h3: React.CSSProperties; p: React.CSSProperties }) {
+  const [grants, setGrants] = useState<ConnectedAssistant[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    listConnectedAssistants()
+      .then((g) => live && setGrants(g))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  if (grants.length === 0) return null;
+
+  const disconnect = async (g: ConnectedAssistant) => {
+    setBusy(g.id);
+    try {
+      await disconnectAssistant(g.id);
+      setGrants((all) => all.filter((x) => x.id !== g.id));
+    } catch {
+      toast.error(`Couldn't disconnect ${g.clientName}. Try again.`);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <>
+      <h3 style={h3}>Connected assistants</h3>
+      <p style={p}>These can read your records and open quote requests as you until they're disconnected or expire.</p>
+      <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
+        {grants.map((g) => (
+          <li
+            key={g.id}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "1rem",
+              border: `1px solid ${V2_COLORS.border}`,
+              borderRadius: V2_RADIUS.sm,
+              padding: "0.75rem 1rem",
+              marginBottom: "0.5rem",
+            }}
+          >
+            <div style={{ ...p, margin: 0 }}>
+              <strong>{g.clientName}</strong>
+              <div style={{ fontSize: "0.8125rem", color: V2_COLORS.muted }}>
+                Connected {day(g.createdAt)}
+                {g.expiresAt ? ` · ends ${day(g.expiresAt)}` : ""}
+              </div>
+            </div>
+            <button
+              type="button"
+              aria-label={`Disconnect ${g.clientName}`}
+              disabled={busy === g.id}
+              onClick={() => disconnect(g)}
+              style={{
+                fontFamily: V2_FONTS.body,
+                fontWeight: 600,
+                fontSize: "0.875rem",
+                color: V2_COLORS.ink,
+                background: "transparent",
+                border: `1px solid ${V2_COLORS.border}`,
+                borderRadius: V2_RADIUS.pill,
+                padding: "0.5rem 1rem",
+                minHeight: 40,
+                cursor: "pointer",
+              }}
+            >
+              {busy === g.id ? "Disconnecting…" : "Disconnect"}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }

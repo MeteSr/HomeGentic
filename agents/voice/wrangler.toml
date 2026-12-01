@@ -1,7 +1,9 @@
 name = "homegentic-voice-agent"
 main = "src/index.ts"
 compatibility_date = "2024-11-01"
-compatibility_flags = ["nodejs_compat"]
+# global_fetch_strictly_public + cache_option_enabled: the HomeGentic app's OAuth server fetches
+# ChatGPT's and Claude's client metadata documents (CIMD), safely and cached (src/mcp/oauth.ts).
+compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public", "cache_option_enabled"]
 
 [vars]
 AI_MODEL = "claude-sonnet-5-5"
@@ -34,6 +36,12 @@ enabled = true
 # `npx wrangler kv namespace list`.
 [[kv_namespaces]]
 binding     = "RATE_LIMIT"
+
+# The HomeGentic app for ChatGPT and Claude (src/mcp/oauth.ts): OAuth clients, grants and tokens.
+# Tokens and secrets are stored hashed; each grant's Internet Identity delegation and key are encrypted
+# with a key only its token holder can unwrap.
+[[kv_namespaces]]
+binding     = "OAUTH_KV"
 
 # Durable Object for atomic rate-limit counters and email dedupe (F-10):
 # one RateLimiterDO instance per limiter key (src/rateLimiterDO.ts). KV above
@@ -106,6 +114,10 @@ crons = ["0 * * * *"]   # every hour — scheduledBidtolist (deadline reminders)
 #                                 contractors' agents and its Agent Card (src/a2aIdentity.ts). Make one with
 #                                 `openssl genpkey -algorithm ed25519 -outform DER | base64 -w0`
 #                                 Unset, /.well-known/agent-card.json and the key directory are 503.
+#   MCP_ORIGIN                    the HomeGentic app for ChatGPT and Claude (src/mcp/): this Worker's public
+#                                 https origin, e.g. https://agent.homegentic.app. Unset, /mcp, /authorize and
+#                                 the OAuth routes are 404. Its tools also need CANISTER_ID_QUOTE, _BILLS,
+#                                 _MAINTENANCE, _RECURRING and _SENSOR (plus _JOB and _PROPERTY above).
 #   DBPR_LICENSE_FILE_URL         overrides DBPR's construction licensee file URL
 #   DBPR_DAILY_DOWNLOADS          DBPR file downloads (cache misses) per day across all users (default 200)
 #   RENTCAST_API_KEY              Add Property prefill (/api/rentcast/properties)
@@ -144,6 +156,9 @@ NEW_ACCOUNT_AUX_DAILY_LIMIT = "3"
 
 [[env.testnet.kv_namespaces]]
 binding = "RATE_LIMIT"
+
+[[env.testnet.kv_namespaces]]
+binding = "OAUTH_KV"
 
 # Durable Objects are not inherited by environments either.
 [[env.testnet.durable_objects.bindings]]
