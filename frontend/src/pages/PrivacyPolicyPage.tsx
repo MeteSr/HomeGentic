@@ -20,7 +20,7 @@ const F = {
   mono:    "'JetBrains Mono', monospace",
 };
 
-const EFFECTIVE_DATE = "November 30, 2026";
+const EFFECTIVE_DATE = "December 1, 2026";
 
 interface Section {
   id: string;
@@ -134,6 +134,7 @@ const SECTIONS: Section[] = [
           </table>
         </div>
         <p><strong>AI assistants you connect.</strong> HomeGentic is available through ICP MCP, a connector run by the DFINITY Foundation that lets AI assistants such as ChatGPT and Claude work with Internet Computer apps. If you connect one and sign in with Internet Identity, the assistant can read your HomeGentic records and, if you allow actions, make changes as you, with the same access you have in the app. What it reads goes to that assistant's provider and is handled under their privacy policy and ICP MCP's. You can revoke the connection at any time in Internet Identity's settings. We don't connect any assistant for you.</p>
+        <p><strong>The HomeGentic app in ChatGPT and Claude.</strong> You can also add HomeGentic itself to ChatGPT or Claude. When you connect it, you approve the connection on homegentic.app and sign in with Internet Identity, and the assistant can then read your records and open quote requests as you, with the same access you have in the app; it can't accept bids, pay, delete or share anything. To make those calls for you, our server keeps the sign-in key for that connection, encrypted so that it can be unlocked only with the access token the assistant holds, for at most 30 days. What a request returns (for example your home's address, jobs and planned tasks) goes to that assistant's provider and is handled under their privacy policy. HomeGentic doesn't read your chats, the assistant's memory or files you give it; we see only the requests the assistant sends us. You can disconnect an assistant at any time in Settings, AI assistants, which ends its access at once.</p>
         <p>Each company handles this data under its own privacy policy. Public map and permit services receive only an address. We may also disclose information when required by law, to protect the safety of our users or the public, or as part of a merger or acquisition, in which case we will tell you before your data becomes subject to a different privacy policy.</p>
       </>
     ),

@@ -102,7 +102,7 @@ describe("MCP.2 tools/list", () => {
     const { client } = await connect();
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
-      ["create_quote_request", "get_price_range", "list_my_homes", "query_home_records"].sort(),
+      ["create_quote_request", "get_home_summary", "get_price_range", "list_my_homes", "query_home_records"].sort(),
     );
     for (const t of tools) {
       expect(t.title).toBeTruthy();
@@ -240,7 +240,7 @@ describe("MCP.5 transport", () => {
   });
 
   it("an unknown method is method-not-found; an unknown tool is an error", async () => {
-    const r = await rpc({ jsonrpc: "2.0", id: 2, method: "resources/subscribe", params: {} });
+    const r = await rpc({ jsonrpc: "2.0", id: 2, method: "resources/subscribe", params: {} }); // screens are static: no subscriptions
     expect(((await r.json()) as any).error.code).toBe(-32601);
     const t = await rpc({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "accept_bid", arguments: {} } });
     expect(((await t.json()) as any).error.code).toBe(-32602);

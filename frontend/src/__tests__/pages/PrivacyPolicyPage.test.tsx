@@ -30,6 +30,16 @@ describe("PrivacyPolicyPage", () => {
     expect(p).toHaveTextContent(/not the quote limit/i);
   });
 
+  it("describes the HomeGentic app for ChatGPT and Claude: what it reads, what it holds, how to disconnect", () => {
+    renderPage();
+    const p = screen.getByText(/The HomeGentic app in ChatGPT and Claude/).closest("p")!;
+    expect(p).toHaveTextContent(/read your records and open quote requests/i);
+    expect(p).toHaveTextContent(/encrypted/i);
+    expect(p).toHaveTextContent(/30 days/);
+    expect(p).toHaveTextContent(/Settings, AI assistants/);
+    expect(p).toHaveTextContent(/doesn't read your chats/i);
+  });
+
   it("renders a numbered heading for every section, in order", () => {
     renderPage();
     const headings = screen.getAllByRole("heading", { level: 2 });

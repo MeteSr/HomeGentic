@@ -80,7 +80,8 @@ HomeGentic's own MCP server). Scope v1, the owner's choice: read records and ope
 3. In Claude: Settings → Connectors → Add custom connector → `${MCP_ORIGIN}/mcp`. In ChatGPT: developer mode,
    same address. Directory listings (Anthropic's and OpenAI's) come after a test period.
 
-Next: MCP Apps screens (records and quote cards drawn in the chat).
+In-chat screens (MCP Apps): a home summary card (`get_home_summary`) and a quote request card. Directory
+listings: docs/MCP_DIRECTORY_SUBMISSION.md (what each directory asks for, the text to paste, owner actions).
 
 ## Capabilities and what an assistant may do (2026-11-26)
 
