@@ -459,6 +459,14 @@ export default function ContractorDashboardPage() {
             >
               <UserCog size={12} /> {profile ? "Edit Profile" : "Set Up Profile"}
             </button>
+            {profile && (
+              <Link
+                to="/contractor/jobber"
+                style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", padding: "0.5rem 0.875rem", border: `1px solid ${UI.rule}`, background: V2_COLORS.paper, fontFamily: UI.mono, fontSize: "0.6rem", letterSpacing: "0.1em", textTransform: "uppercase", color: UI.inkLight, textDecoration: "none" }}
+              >
+                Import from Jobber
+              </Link>
+            )}
             {newLeadsCount > 0 && (
               <div style={{ display: "inline-flex", alignItems: "center", gap: "0.375rem", padding: "0.5rem 1rem", border: `1px solid ${UI.rust}`, fontFamily: UI.mono, fontSize: "0.65rem", letterSpacing: "0.1em", textTransform: "uppercase", color: UI.rust, background: V2_COLORS.lblue }}>
                 <Zap size={12} /> {newLeadsCount} open lead{newLeadsCount !== 1 ? "s" : ""}

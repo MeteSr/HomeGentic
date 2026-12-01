@@ -39,6 +39,7 @@ const SampleReportPage           = React.lazy(() => publicPages().then((m) => ({
 const RegisterPage               = React.lazy(() => import("@/pages/RegisterPage"));
 const MobileAuthPage             = React.lazy(() => import("@/pages/MobileAuthPage"));
 const McpConnectPage             = React.lazy(() => import("@/pages/McpConnectPage"));
+const JobberImportPage           = React.lazy(() => import("@/pages/JobberImportPage"));
 const DashboardPage              = React.lazy(() => import("@/pages/DashboardPage"));
 const PropertyDetailPage         = React.lazy(() => import("@/pages/PropertyDetailPage"));
 const VerifyLayout              = React.lazy(() => import("@/pages/PropertyVerify/VerifyLayout"));
@@ -217,6 +218,7 @@ export default function App() {
           <Route path="/contractors"  element={<ProtectedRoute><ContractorBrowsePage /></ProtectedRoute>} />
           <Route path="/contractor/:id" element={<ProtectedRoute><ContractorPublicPage /></ProtectedRoute>} />
           <Route path="/contractor/profile" element={<ProtectedRoute><ContractorProfilePage /></ProtectedRoute>} />
+          <Route path="/contractor/jobber" element={<ProtectedRoute><JobberImportPage /></ProtectedRoute>} />
           <Route path="/properties/new" element={<Navigate to="/dashboard" replace />} />
           <Route path="/properties/:id" element={<ProtectedRoute><PropertyDetailPage /></ProtectedRoute>} />
           <Route path="/properties/:id/verify" element={<ProtectedRoute><VerifyLayout /></ProtectedRoute>}>

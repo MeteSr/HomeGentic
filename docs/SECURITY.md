@@ -132,6 +132,15 @@ the user. Decided by the owner 2026-12-01: encrypted, at most 30 days, disconnec
   can cancel.
 - Incident switch: unset `MCP_ORIGIN` (all routes 404) or delete the `OAUTH_KV` namespace (all grants gone).
 
+## Jobber import tokens
+
+Contractors' Jobber access and refresh tokens (`agents/voice/src/jobber.ts`) are stored in `JOBBER_KV`
+AES-GCM encrypted, under a key derived (HKDF) from `JOBBER_CLIENT_SECRET`, with the principal as associated
+data, so a KV row can't be read or moved to another account. Jobber returns the browser to the app, which posts
+the code and state with the contractor's session; the Worker accepts a state only from the principal that
+started it, and only once, so nobody can attach their Jobber account to someone else's. Only reads are made in
+Jobber. Rotating the client secret disconnects everyone (they connect again).
+
 ## In-app assistant: outside text and evals
 
 Text other people write reaches HomeGentic's own assistant in four places: job descriptions and contractor

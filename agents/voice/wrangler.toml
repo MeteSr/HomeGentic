@@ -43,6 +43,11 @@ binding     = "RATE_LIMIT"
 [[kv_namespaces]]
 binding     = "OAUTH_KV"
 
+# Jobber import (src/jobber.ts): contractors' Jobber tokens, AES-GCM encrypted under a key derived from
+# JOBBER_CLIENT_SECRET, and one-time connect states.
+[[kv_namespaces]]
+binding     = "JOBBER_KV"
+
 # Durable Object for atomic rate-limit counters and email dedupe (F-10):
 # one RateLimiterDO instance per limiter key (src/rateLimiterDO.ts). KV above
 # stays bound for the Stripe-webhook dedupe and as the limiter's fallback.
@@ -118,6 +123,10 @@ crons = ["0 * * * *"]   # every hour — scheduledBidtolist (deadline reminders)
 #                                 https origin, e.g. https://agent.homegentic.app. Unset, /mcp, /authorize and
 #                                 the OAuth routes are 404. Its tools also need CANISTER_ID_QUOTE, _BILLS,
 #                                 _MAINTENANCE, _RECURRING and _SENSOR (plus _JOB and _PROPERTY above).
+#   JOBBER_CLIENT_ID              Jobber import for contractors (src/jobber.ts): the app's Client ID and
+#   JOBBER_CLIENT_SECRET          Client Secret from Jobber's Developer Center. Its callback URL there is
+#                                 FRONTEND_ORIGIN + /contractor/jobber. Unset, the import page says it isn't
+#                                 available yet.
 #   DBPR_LICENSE_FILE_URL         overrides DBPR's construction licensee file URL
 #   DBPR_DAILY_DOWNLOADS          DBPR file downloads (cache misses) per day across all users (default 200)
 #   RENTCAST_API_KEY              Add Property prefill (/api/rentcast/properties)
@@ -159,6 +168,9 @@ binding = "RATE_LIMIT"
 
 [[env.testnet.kv_namespaces]]
 binding = "OAUTH_KV"
+
+[[env.testnet.kv_namespaces]]
+binding = "JOBBER_KV"
 
 # Durable Objects are not inherited by environments either.
 [[env.testnet.durable_objects.bindings]]
