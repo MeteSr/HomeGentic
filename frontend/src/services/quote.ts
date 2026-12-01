@@ -234,7 +234,9 @@ function createQuoteService() {
   },
 
   async getOpenRequests(): Promise<QuoteRequest[]> {
-    if (!QUOTE_CANISTER_ID) return [];
+    if (!QUOTE_CANISTER_ID) {
+      return (e2eMock<QuoteRequest[]>("quote_requests") ?? []).filter((r) => r.status === "open");
+    }
     const a = await getActor();
     return withSubtypes(a, (await a.getOpenRequests() as any[]).map(fromRequest));
   },

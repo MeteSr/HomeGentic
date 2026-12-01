@@ -133,16 +133,18 @@ function SubmitQuoteModal({ request, onSubmit, onClose }: SubmitModalProps) {
         <div style={{ display: "flex", flexDirection: "column", gap: "0.875rem" }}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
             <div>
-              <label className="form-label">Your Price ($) *</label>
+              <label className="form-label" htmlFor="quote-price">Your Price ($) *</label>
               <input
+                id="quote-price"
                 type="number" min="1" step="0.01" placeholder="e.g. 850"
                 value={amount} onChange={(e) => setAmount(e.target.value)}
                 className="form-input"
               />
             </div>
             <div>
-              <label className="form-label">Timeline (days) *</label>
+              <label className="form-label" htmlFor="quote-timeline">Timeline (days) *</label>
               <input
+                id="quote-timeline"
                 type="number" min="1" placeholder="e.g. 3"
                 value={timeline} onChange={(e) => setTimeline(e.target.value)}
                 className="form-input"
@@ -151,8 +153,8 @@ function SubmitQuoteModal({ request, onSubmit, onClose }: SubmitModalProps) {
           </div>
 
           <div>
-            <label className="form-label">Quote valid for</label>
-            <select value={validDays} onChange={(e) => setValidDays(e.target.value)} className="form-input">
+            <label className="form-label" htmlFor="quote-valid-for">Quote valid for</label>
+            <select id="quote-valid-for" value={validDays} onChange={(e) => setValidDays(e.target.value)} className="form-input">
               <option value="7">7 days</option>
               <option value="14">14 days</option>
               <option value="30">30 days</option>
