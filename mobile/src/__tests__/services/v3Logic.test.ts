@@ -12,6 +12,7 @@ import type { Job } from "../../services/jobService";
 import type { Property } from "../../services/propertyService";
 import { computeBreakdown, computeScore, getAtRisk, rawScore, scoreHint, SCORE_DECAY_FLOOR } from "../../services/scoreService";
 import { scoreBreakdown } from "@homegentic/shared/score";
+import { systemAgeDecays, SCORE_DECAY_FLOOR as SHARED_FLOOR } from "@homegentic/shared/scoreDecay";
 import { buildUpkeep, isOverdue, nextDue, summariseSensors, type RecurringService } from "../../services/upkeepService";
 import { PLAN_LIMITS, referralFeeCents, isFeeFloored, tierForRole, tierName } from "../../services/planService";
 import { buildLedger } from "../../services/contractorService";
@@ -74,6 +75,22 @@ describe("SCORE — rubric and decay", () => {
     const tiny = { ...prop, verificationLevel: "Unverified" as const };
     const j = job({ completedDate: "2024-01-01", warrantyMonths: 1, amountCents: 0, verified: false });
     expect(computeScore([j], tiny, NOW, 5)).toBe(SCORE_DECAY_FLOOR);
+  });
+
+  it("SCORE.6 aging systems reduce the score exactly as on the web", () => {
+    const jobs = [job({ completedDate: "2026-09-01" })];
+    const raw = rawScore(jobs, prop);
+    // HVAC from 2009 is 17 of 18 years old (−2); the water heater, 2011 of 12 years (−5);
+    // plumbing from 2000 is well inside 50 years (0). Same rules as the web dashboard.
+    const years = { HVAC: 2009, "Water Heater": 2011, Plumbing: 2000 };
+    const shared = systemAgeDecays(years, new Date(NOW).getFullYear()).reduce((n, d) => n + d.pts, 0);
+    expect(shared).toBe(7);
+    expect(computeScore(jobs, prop, NOW, 0, years)).toBe(raw - 7);
+    expect(computeScore(jobs, prop, NOW, 0)).toBe(raw);   // no years known: no system-age decay
+  });
+
+  it("SCORE.7 uses the shared decay constants", () => {
+    expect(SCORE_DECAY_FLOOR).toBe(SHARED_FLOOR);
   });
 
   it("SCORE.5 hint points at unsigned jobs first", () => {
@@ -234,6 +251,15 @@ describe("CTX — homeowner agent context", () => {
   it("CTX.2 uses display labels and flags warranties expiring within 90 days", () => {
     expect(ctx.openQuoteRequests?.[0].serviceType).toBe("General Handyman");
     expect(ctx.expiringWarranties[0]).toMatchObject({ jobId: "j1", serviceType: "Roofing" });
+  });
+
+  it("CTX.4 the assistant's score counts aging systems like the home screen", () => {
+    const years = { HVAC: 2009 };
+    const withYears = homeownerContext({
+      property: prop, jobs: [job()], pendingSignatureJobIds: [], openRequests: [],
+      tier: "Free", limits: PLAN_LIMITS.Free, now: NOW, systemYears: years,
+    });
+    expect(withYears.score?.score).toBe(computeScore([job()], prop, NOW, 0, years));
   });
 
   it("CTX.3 carries the plan and score", () => {

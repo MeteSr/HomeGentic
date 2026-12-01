@@ -1,8 +1,10 @@
-import { Actor } from "@icp-sdk/core/agent";
-import { getAgent } from "./actor";
+import { idlFactory } from "@homegentic/shared/declarations/property";
+import type { _SERVICE as PropertyCanister, RoomRecord } from "@homegentic/shared/types/property";
+import { lazyActor } from "./lazyActor";
 import { canisterError } from "./candid";
 
-const ROOM_CANISTER_ID = (process.env as any).PROPERTY_CANISTER_ID || "";
+// Rooms and fixtures live on the property canister (merged from the old room canister).
+const getActor = lazyActor<PropertyCanister>(idlFactory, () => (process.env as any).PROPERTY_CANISTER_ID || "");
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -62,101 +64,11 @@ export interface AddFixtureArgs {
   notes:          string;
 }
 
-// ─── IDL ──────────────────────────────────────────────────────────────────────
-
-const idlFactory = ({ IDL }: any) => {
-  const Fixture = IDL.Record({
-    id:             IDL.Text,
-    brand:          IDL.Text,
-    model:          IDL.Text,
-    serialNumber:   IDL.Text,
-    installedDate:  IDL.Text,
-    warrantyExpiry: IDL.Text,
-    notes:          IDL.Text,
-  });
-
-  const RoomRecord = IDL.Record({
-    id:          IDL.Text,
-    propertyId:  IDL.Text,
-    owner:       IDL.Principal,
-    name:        IDL.Text,
-    floorName:   IDL.Text,
-    floorType:   IDL.Text,
-    paintColor:  IDL.Text,
-    paintBrand:  IDL.Text,
-    paintCode:   IDL.Text,
-    notes:       IDL.Text,
-    fixtures:    IDL.Vec(Fixture),
-    createdAt:   IDL.Int,
-    updatedAt:   IDL.Int,
-  });
-
-  const CreateRoomArgs = IDL.Record({
-    propertyId: IDL.Text,
-    name:       IDL.Text,
-    floorName:  IDL.Text,
-    floorType:  IDL.Text,
-    paintColor: IDL.Text,
-    paintBrand: IDL.Text,
-    paintCode:  IDL.Text,
-    notes:      IDL.Text,
-  });
-
-  const UpdateRoomArgs = IDL.Record({
-    name:       IDL.Text,
-    floorName:  IDL.Text,
-    floorType:  IDL.Text,
-    paintColor: IDL.Text,
-    paintBrand: IDL.Text,
-    paintCode:  IDL.Text,
-    notes:      IDL.Text,
-  });
-
-  const AddFixtureArgs = IDL.Record({
-    brand:          IDL.Text,
-    model:          IDL.Text,
-    serialNumber:   IDL.Text,
-    installedDate:  IDL.Text,
-    warrantyExpiry: IDL.Text,
-    notes:          IDL.Text,
-  });
-
-  const Error = IDL.Variant({
-    NotFound:      IDL.Null,
-    NotAuthorized: IDL.Null,
-    InvalidInput:  IDL.Text,
-    Paused:        IDL.Null,
-    LimitReached:  IDL.Null,
-    DuplicateAddress: IDL.Null,
-    AddressConflict:  IDL.Int,
-  });
-
-  const RoomMetrics = IDL.Record({
-    totalRooms:    IDL.Nat,
-    totalFixtures: IDL.Nat,
-  });
-
-  const RoomResult    = IDL.Variant({ ok: RoomRecord, err: Error });
-  const UnitResult    = IDL.Variant({ ok: IDL.Null,   err: Error });
-
-  return IDL.Service({
-    createRoom:         IDL.Func([CreateRoomArgs], [RoomResult], []),
-    getRoom:            IDL.Func([IDL.Text], [RoomResult], ["query"]),
-    getRoomsByProperty: IDL.Func([IDL.Text], [IDL.Vec(RoomRecord)], ["query"]),
-    updateRoom:         IDL.Func([IDL.Text, UpdateRoomArgs], [RoomResult], []),
-    deleteRoom:         IDL.Func([IDL.Text], [UnitResult], []),
-    addFixture:         IDL.Func([IDL.Text, AddFixtureArgs], [RoomResult], []),
-    updateFixture:      IDL.Func([IDL.Text, IDL.Text, AddFixtureArgs], [RoomResult], []),
-    removeFixture:      IDL.Func([IDL.Text, IDL.Text], [RoomResult], []),
-    getRoomMetrics:     IDL.Func([], [RoomMetrics], ["query"]),
-  });
-};
-
 // ─── Mock state (populated at runtime via createRoom; seed.sh populates on real deployments) ──
 
 // ─── Actor helpers ────────────────────────────────────────────────────────────
 
-function mapRoom(r: any): Room {
+function mapRoom(r: RoomRecord): Room {
   return {
     id:          r.id,
     propertyId:  r.propertyId,
@@ -168,7 +80,7 @@ function mapRoom(r: any): Room {
     paintBrand:  r.paintBrand,
     paintCode:   r.paintCode,
     notes:       r.notes,
-    fixtures:    (r.fixtures as any[]).map((f) => ({
+    fixtures:    r.fixtures.map((f) => ({
       id:             f.id,
       brand:          f.brand,
       model:          f.model,
@@ -182,12 +94,7 @@ function mapRoom(r: any): Room {
   };
 }
 
-async function getActor() {
-  const agent = await getAgent();
-  return Actor.createActor(idlFactory, { agent, canisterId: ROOM_CANISTER_ID });
-}
-
-function unwrap<T>(result: any): T {
+function unwrap<T>(result: { ok: T } | { err: object }): T {
   if ("ok" in result) return result.ok;
   throw canisterError(result.err);
 }
@@ -205,8 +112,7 @@ function createRoomService() {
     const mock = e2eRooms();
     if (mock) return mock.filter((r) => String(r.propertyId) === String(propertyId));
     const actor = await getActor();
-    const result = await (actor as any).getRoomsByProperty(propertyId);
-    return (result as any[]).map(mapRoom);
+    return (await actor.getRoomsByProperty(propertyId)).map(mapRoom);
   },
 
   async createRoom(args: CreateRoomArgs): Promise<Room> {
@@ -217,17 +123,17 @@ function createRoomService() {
       return room;
     }
     const actor = await getActor();
-    return mapRoom(unwrap(await (actor as any).createRoom(args)));
+    return mapRoom(unwrap(await actor.createRoom(args)));
   },
 
   async updateRoom(id: string, args: UpdateRoomArgs): Promise<Room> {
     const actor = await getActor();
-    return mapRoom(unwrap(await (actor as any).updateRoom(id, args)));
+    return mapRoom(unwrap(await actor.updateRoom(id, args)));
   },
 
   async deleteRoom(id: string): Promise<void> {
     const actor = await getActor();
-    unwrap(await (actor as any).deleteRoom(id));
+    unwrap(await actor.deleteRoom(id));
   },
 
   async addFixture(roomId: string, args: AddFixtureArgs): Promise<Room> {
@@ -238,12 +144,12 @@ function createRoomService() {
       return room;
     }
     const actor = await getActor();
-    return mapRoom(unwrap(await (actor as any).addFixture(roomId, args)));
+    return mapRoom(unwrap(await actor.addFixture(roomId, args)));
   },
 
   async updateFixture(roomId: string, fixtureId: string, args: AddFixtureArgs): Promise<Room> {
     const actor = await getActor();
-    return mapRoom(unwrap(await (actor as any).updateFixture(roomId, fixtureId, args)));
+    return mapRoom(unwrap(await actor.updateFixture(roomId, fixtureId, args)));
   },
 
   /** No-op — this service has no in-memory mock state to reset. */
@@ -251,7 +157,7 @@ function createRoomService() {
 
   async removeFixture(roomId: string, fixtureId: string): Promise<Room> {
     const actor = await getActor();
-    return mapRoom(unwrap(await (actor as any).removeFixture(roomId, fixtureId)));
+    return mapRoom(unwrap(await actor.removeFixture(roomId, fixtureId)));
   },
   };
 }

@@ -13,39 +13,17 @@
  * escaped "selfReported" string) and legacy certificates, flagging their
  * score as self-reported.
  *
- * Mock path (no REPORT_CANISTER_ID): in-memory store; works in dev + tests.
- * Canister path: calls issueCert / verifyCert on the report canister.
+ * Calls issueCert / verifyCert on the report canister.
  */
 
 import type { CertPayload } from "@/services/scoreService";
+import { idlFactory } from "@homegentic/shared/declarations/report";
+import type { _SERVICE as ReportCanister } from "@homegentic/shared/types/report";
+import { lazyActor } from "./lazyActor";
 import { canisterError } from "./candid";
 
-const REPORT_CANISTER_ID = (import.meta as any).env?.VITE_CANISTER_ID_REPORT as string | undefined;
-
-// ─── IDL (subset — only the cert methods) ────────────────────────────────────
-
-const certIdlFactory = ({ IDL }: any) =>
-  IDL.Service({
-    issueCert:  IDL.Func(
-      [IDL.Text, IDL.Text],
-      [IDL.Variant({
-        ok:  IDL.Text,
-        err: IDL.Variant({
-          NotFound: IDL.Null, Expired: IDL.Null, Revoked: IDL.Null, NotAuthorized: IDL.Null,
-          InvalidInput: IDL.Text, UnverifiedProperty: IDL.Null,
-        }),
-      })],
-      [],
-    ),
-    verifyCert: IDL.Func([IDL.Text], [IDL.Opt(IDL.Text)], ["query"]),
-  });
-
-async function getActor() {
-  const { getAgent } = await import("@/services/actor");
-  const { Actor }    = await import("@icp-sdk/core/agent");
-  const agent        = await getAgent();
-  return Actor.createActor(certIdlFactory, { agent, canisterId: REPORT_CANISTER_ID! });
-}
+// process.env.REPORT_CANISTER_ID is defined by vite.config.ts at build time.
+const getActor = lazyActor<ReportCanister>(idlFactory, () => (process.env as any).REPORT_CANISTER_ID || "");
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -185,8 +163,7 @@ function createCertService() {
      */
     async issueCert(propertyId: string, payload: CertPayload): Promise<IssuedCert> {
       const a      = await getActor();
-      const result = await (a as any).issueCert(propertyId, JSON.stringify(payload)) as
-        { ok: string } | { err: Record<string, unknown> };
+      const result = await a.issueCert(propertyId, JSON.stringify(payload));
       if ("err" in result) {
         if ("UnverifiedProperty" in result.err) {
           throw new Error("Verify your home's ownership before issuing a certificate.");
@@ -205,7 +182,7 @@ function createCertService() {
       if (!certId) return null;
 
       const a      = await getActor();
-      const result = await (a as any).verifyCert(certId) as [string] | [];
+      const result = await a.verifyCert(certId);
       if (result.length === 0) return null;
       return parseStoredCert(result[0]);
     },

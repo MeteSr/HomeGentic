@@ -232,9 +232,11 @@ export interface _SERVICE {
   getReportScore: ActorMethod<[string], [] | [bigint]>;
   getRiskProfile: ActorMethod<[string], { ok: RiskProfile } | { err: RiskProfileError }>;
   hasActivePublicShareLink: ActorMethod<[string], boolean>;
+  issueCert: ActorMethod<[string, string], { ok: string } | { err: Error }>;
   listShareLinks: ActorMethod<[string], ShareLink[]>;
   refreshAttestationKey: ActorMethod<[], { ok: Uint8Array | number[] } | { err: Error }>;
   revokeShareLink: ActorMethod<[string], { ok: null } | { err: Error }>;
   setAllowPublicReports: ActorMethod<[boolean], { ok: null } | { err: Error }>;
   setAttestationKeyName: ActorMethod<[string], { ok: null } | { err: Error }>;
+  verifyCert: ActorMethod<[string], [] | [string]>;
 }

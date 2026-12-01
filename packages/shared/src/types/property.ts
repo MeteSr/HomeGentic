@@ -48,6 +48,43 @@ export type Error =
   | { DuplicateAddress: null }
   | { Unavailable: string };
 
+export type AddFixtureArgs = {
+  model: string;
+  serialNumber: string;
+  installedDate: string;
+  notes: string;
+  warrantyExpiry: string;
+  brand: string;
+};
+
+export type RoomResult = { ok: RoomRecord } | { err: Error };
+
+export type RoomRecord = {
+  id: string;
+  paintBrand: string;
+  owner: Principal;
+  name: string;
+  createdAt: bigint;
+  propertyId: string;
+  floorName: string;
+  floorType: string;
+  updatedAt: bigint;
+  notes: string;
+  paintColor: string;
+  fixtures: Fixture[];
+  paintCode: string;
+};
+
+export type Fixture = {
+  id: string;
+  model: string;
+  serialNumber: string;
+  installedDate: string;
+  notes: string;
+  warrantyExpiry: string;
+  brand: string;
+};
+
 export type HomeWarrantyClaimInput = {
   outcomeNotes: string;
   jobId: [] | [string];
@@ -270,6 +307,17 @@ export type ClaimInput = {
   description: string;
   dateOfLoss: string;
   claimNumber: string;
+};
+
+export type CreateRoomArgs = {
+  paintBrand: string;
+  name: string;
+  propertyId: string;
+  floorName: string;
+  floorType: string;
+  notes: string;
+  paintColor: string;
+  paintCode: string;
 };
 
 export type OqlResult = {
@@ -509,30 +557,9 @@ export type SystemYear = {
   installYear: bigint;
 };
 
-export type RoomRecord = {
-  id: string;
-  paintBrand: string;
-  owner: Principal;
-  name: string;
-  createdAt: bigint;
-  propertyId: string;
-  floorName: string;
-  floorType: string;
-  updatedAt: bigint;
-  notes: string;
-  paintColor: string;
-  fixtures: Fixture[];
-  paintCode: string;
-};
-
-export type Fixture = {
-  id: string;
-  model: string;
-  serialNumber: string;
-  installedDate: string;
-  notes: string;
-  warrantyExpiry: string;
-  brand: string;
+export type RoomMetrics = {
+  totalFixtures: bigint;
+  totalRooms: bigint;
 };
 
 export type SharedHouseGuide = {
@@ -711,9 +738,20 @@ export type SuccessorInput = {
   email: string;
 };
 
+export type UpdateRoomArgs = {
+  paintBrand: string;
+  name: string;
+  floorName: string;
+  floorType: string;
+  notes: string;
+  paintColor: string;
+  paintCode: string;
+};
+
 /** The methods this declaration lists, for `lazyActor<_SERVICE>(idlFactory, canisterId)`. */
 export interface _SERVICE {
   addArchitecturalReview: ActorMethod<[string, ReviewInput], { ok: ArchitecturalReview } | { err: Error }>;
+  addFixture: ActorMethod<[string, AddFixtureArgs], RoomResult>;
   addHomeWarrantyClaim: ActorMethod<[string, HomeWarrantyClaimInput], { ok: HomeWarrantyClaim } | { err: Error }>;
   addInsuranceClaimLog: ActorMethod<[string, string, string], { ok: InsuranceClaim } | { err: Error }>;
   addInventoryItem: ActorMethod<[string, InventoryItemInput], { ok: InventoryItem } | { err: Error }>;
@@ -736,6 +774,7 @@ export interface _SERVICE {
   completeSuccessionClaim: ActorMethod<[string], { ok: Property } | { err: Error }>;
   createHouseGuideLink: ActorMethod<[string, string, bigint], { ok: HouseGuideLink } | { err: Error }>;
   createInsuranceClaim: ActorMethod<[string, ClaimInput], { ok: InsuranceClaim } | { err: Error }>;
+  createRoom: ActorMethod<[CreateRoomArgs], RoomResult>;
   deleteArchitecturalReview: ActorMethod<[string], { ok: null } | { err: Error }>;
   deleteHomeWarrantyClaim: ActorMethod<[string], { ok: null } | { err: Error }>;
   deleteInsuranceClaim: ActorMethod<[string], { ok: null } | { err: Error }>;
@@ -743,6 +782,7 @@ export interface _SERVICE {
   deleteMoveInTask: ActorMethod<[string, string], { ok: MoveInPlan } | { err: Error }>;
   deleteMyData: ActorMethod<[], { ok: bigint } | { err: Error }>;
   deletePropertyTaxYear: ActorMethod<[string, bigint], { ok: null } | { err: Error }>;
+  deleteRoom: ActorMethod<[string], { ok: null } | { err: Error }>;
   deleteSpecialAssessment: ActorMethod<[string], { ok: null } | { err: Error }>;
   dismissNotifications: ActorMethod<[string], { ok: null } | { err: Error }>;
   endMoveInPlan: ActorMethod<[string], { ok: null } | { err: Error }>;
@@ -847,6 +887,8 @@ export interface _SERVICE {
   >;
   getPulsePropertyTax: ActorMethod<[Principal], { ok: PulsePropertyTax[] } | { err: Error }>;
   getPulseSetup: ActorMethod<[Principal], { ok: PulseSetup[] } | { err: Error }>;
+  getRoom: ActorMethod<[string], RoomResult>;
+  getRoomMetrics: ActorMethod<[], RoomMetrics>;
   getRoomsByProperty: ActorMethod<[string], RoomRecord[]>;
   getSharedHouseGuide: ActorMethod<[string], { ok: SharedHouseGuide } | { err: Error }>;
   getSpecialAssessments: ActorMethod<[string], { ok: SpecialAssessment[] } | { err: Error }>;
@@ -873,6 +915,7 @@ export interface _SERVICE {
   relayFloodTarget: ActorMethod<[string, Principal], { ok: FloodTarget } | { err: Error }>;
   relayMarkIdentityCleared: ActorMethod<[string, Principal, string, string], { ok: null } | { err: Error }>;
   relaySetFloodZone: ActorMethod<[string, Principal, FloodZoneInput], { ok: FloodZoneRecord } | { err: Error }>;
+  removeFixture: ActorMethod<[string, string], RoomResult>;
   removeManager: ActorMethod<[string, Principal], { ok: null } | { err: Error }>;
   removeSuccessor: ActorMethod<[string], { ok: null } | { err: Error }>;
   requestApproval: ActorMethod<[string, string, bigint], { ok: bigint } | { err: Error }>;
@@ -893,10 +936,12 @@ export interface _SERVICE {
   startMoveInPlan: ActorMethod<[string], { ok: MoveInPlan } | { err: Error }>;
   submitVerification: ActorMethod<[string, string, string, [] | [string]], { ok: Property } | { err: Error }>;
   updateArchitecturalReview: ActorMethod<[string, ReviewInput], { ok: ArchitecturalReview } | { err: Error }>;
+  updateFixture: ActorMethod<[string, string, AddFixtureArgs], RoomResult>;
   updateHomeWarrantyClaim: ActorMethod<[string, HomeWarrantyClaimInput], { ok: HomeWarrantyClaim } | { err: Error }>;
   updateInsuranceClaim: ActorMethod<[string, ClaimInput], { ok: InsuranceClaim } | { err: Error }>;
   updateInventoryItem: ActorMethod<[string, InventoryItemInput], { ok: InventoryItem } | { err: Error }>;
   updateManagerRole: ActorMethod<[string, Principal, ManagerRole, [] | [bigint]], { ok: null } | { err: Error }>;
+  updateRoom: ActorMethod<[string, UpdateRoomArgs], RoomResult>;
   updateSpecialAssessment: ActorMethod<[string, AssessmentInput], { ok: SpecialAssessment } | { err: Error }>;
   verifyProperty: ActorMethod<
     [string, { Premium: null } | { Basic: null } | { PendingReview: null } | { Unverified: null }, [] | [string]],

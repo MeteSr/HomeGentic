@@ -8,7 +8,8 @@ import { getJobs, getJobsPendingMySignature, getMyReferralJobs, Job } from "./jo
 import { getMyQuoteRequests, isOpenRequest } from "./quoteService";
 import { getLeads, getMyContractorProfile, getPendingSignatureJobs, buildLedger } from "./contractorService";
 import { getStreetAddresses, Property } from "./propertyService";
-import { computeBreakdown, computeScore, getScoreGrade, scoreHint } from "./scoreService";
+import { computeBreakdown, computeScore, getScoreGrade, scoreHint, type SystemYears } from "./scoreService";
+import { getSystemYears } from "./systemYearsService";
 import { PlanLimits, PlanTier, tierName } from "./planService";
 import { serviceTypeLabel } from "@homegentic/shared/serviceTypes";
 
@@ -31,6 +32,8 @@ export function homeownerContext(input: {
   tier: PlanTier;
   limits: PlanLimits;
   now?: number;
+  /** Install years on the home record, so the score matches the home screen. */
+  systemYears?: SystemYears;
 }): AgentContext {
   const { property: p, jobs } = input;
   const now = input.now ?? Date.now();
@@ -42,7 +45,8 @@ export function homeownerContext(input: {
       ? [{ jobId: j.id, serviceType: serviceTypeLabel(j.serviceType), daysRemaining: days, expiryDate: new Date(exp).toISOString().slice(0, 10) }]
       : [];
   });
-  const score = computeScore(jobs, p, now);
+  const years = input.systemYears ?? {};
+  const score = computeScore(jobs, p, now, 0, years);
   return {
     role: "Homeowner",
     properties: [{
@@ -62,7 +66,7 @@ export function homeownerContext(input: {
       grade: getScoreGrade(score),
       breakdown: computeBreakdown(jobs, p),
       recentEvents: [],
-      nextActions: [scoreHint(jobs, p, now)],
+      nextActions: [scoreHint(jobs, p, now, 0, years)],
     },
     plan: { tier: tierName(input.tier), propertyLimit: input.limits.propertyLimit, summary: planSummary(input.tier, input.limits) },
   };
@@ -75,10 +79,11 @@ export async function loadHomeownerContext(property: Property | null, tier: Plan
       plan: { tier: tierName(tier), propertyLimit: limits.propertyLimit, summary: planSummary(tier, limits) },
     };
   }
-  const [jobs, toSign, requests] = await Promise.all([
+  const [jobs, toSign, requests, systemYears] = await Promise.all([
     getJobs(property.id).catch(() => [] as Job[]),
     getJobsPendingMySignature().catch(() => [] as Job[]),
     getMyQuoteRequests(property.id).catch(() => []),
+    getSystemYears(property.id).catch(() => ({} as SystemYears)),
   ]);
   return homeownerContext({
     property,
@@ -87,6 +92,7 @@ export async function loadHomeownerContext(property: Property | null, tier: Plan
     openRequests: requests.filter((r) => r.propertyId === property.id && isOpenRequest(r)),
     tier,
     limits,
+    systemYears,
   });
 }
 

@@ -8,66 +8,18 @@
  * and use @icp-sdk/vetkeys for score authentication.
  */
 
-import { Actor } from "@icp-sdk/core/agent";
 import { Job } from "./job";
 import type { Property } from "./property";
-import { getAgent } from "./actor";
+import { lazyActor } from "./lazyActor";
 import { canisterError } from "./candid";
+import { idlFactory } from "@homegentic/shared/declarations/market";
+import type { _SERVICE as MarketCanister } from "@homegentic/shared/types/market";
+import { toScoreJob } from "./scoreService";
+import { scoreBreakdown, SYSTEM_LIFESPANS, type ScoreJob } from "@homegentic/shared/score";
 
-const MARKET_CANISTER_ID = (process.env as any).MARKET_CANISTER_ID || "";
-
-// ─── Neighbourhood Score IDL ──────────────────────────────────────────────────
-
-export const neighbourhoodIdlFactory = ({ IDL }: any) => {
-  const StoredScore = IDL.Record({
-    score:     IDL.Nat,
-    zipCode:   IDL.Text,
-    updatedAt: IDL.Int,
-  });
-  const ZipStats = IDL.Record({
-    zipCode:    IDL.Text,
-    mean:       IDL.Nat,
-    median:     IDL.Nat,
-    sampleSize: IDL.Nat,
-    grade:      IDL.Text,
-  });
-  const ScoreEnvelope = IDL.Record({
-    encryptedKey: IDL.Vec(IDL.Nat8),
-    score:        IDL.Nat,
-    zipCode:      IDL.Text,
-    updatedAt:    IDL.Int,
-  });
-  const Error = IDL.Variant({
-    NotFound:     IDL.Null,
-    NotAuthorized: IDL.Null,
-    InvalidInput: IDL.Text,
-  });
-  const Result_StoredScore   = IDL.Variant({ ok: StoredScore,   err: Error });
-  const Result_ZipStats      = IDL.Variant({ ok: ZipStats,      err: Error });
-  const Result_ScoreEnvelope = IDL.Variant({ ok: ScoreEnvelope, err: Error });
-  return IDL.Service({
-    submitScore:              IDL.Func([IDL.Text],                               [Result_StoredScore],   []),
-    getZipStats:              IDL.Func([IDL.Text],                               [Result_ZipStats],      ["query"]),
-    getNeighborhoodPublicKey: IDL.Func([],                                       [IDL.Vec(IDL.Nat8)],   []),
-    getMyScoreEncrypted:      IDL.Func([IDL.Vec(IDL.Nat8)],                      [Result_ScoreEnvelope],[]),
-    computePropertyScore:     IDL.Func([IDL.Text],                               [IDL.Opt(IDL.Nat)],    []),
-    setPropertyCanisterId:    IDL.Func([IDL.Text], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
-    setJobCanisterId:         IDL.Func([IDL.Text], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
-    deleteMyData:             IDL.Func([], [IDL.Variant({ ok: IDL.Nat, err: Error })], []),
-  });
-};
-
-let _neighbourhoodActor: any = null;
-async function getNeighbourhoodActor() {
-  if (!_neighbourhoodActor) {
-    const agent = await getAgent();
-    _neighbourhoodActor = Actor.createActor(neighbourhoodIdlFactory, {
-      agent,
-      canisterId: MARKET_CANISTER_ID,
-    });
-  }
-  return _neighbourhoodActor;
-}
+// Rebuilt on login/logout (lazyActor), so caller-bound calls such as
+// getMyScoreEncrypted always run as whoever is signed in now.
+const getNeighbourhoodActor = lazyActor<MarketCanister>(idlFactory, () => (process.env as any).MARKET_CANISTER_ID || "");
 
 // ─── Neighbourhood Score Types ────────────────────────────────────────────────
 
@@ -153,20 +105,14 @@ export async function getMyScoreEncrypted(
  */
 export async function computePropertyScore(propertyId: string): Promise<number | null> {
   const actor = await getNeighbourhoodActor();
-  const result: any[] = await actor.computePropertyScore(propertyId);
+  const result = await actor.computePropertyScore(propertyId);
   if (result.length === 0) return null;
   return Number(result[0]);
 }
 
 // ─── Input types (mirror the canister) ────────────────────────────────────────
 
-export interface JobSummary {
-  serviceType:   string;
-  completedYear: number;
-  amountCents:   number;
-  isDiy:         boolean;
-  isVerified:    boolean;
-}
+export type JobSummary = ScoreJob;
 
 export interface PropertyJobSummary {
   propertyId:   string;
@@ -222,16 +168,9 @@ export interface ProjectRecommendation {
 
 // ─── Adapters ─────────────────────────────────────────────────────────────────
 
-/** Convert a frontend Job to the canister's JobSummary. */
+/** Convert a frontend Job to the canister's JobSummary: the shared score's view of it. */
 export function jobToSummary(job: Job): JobSummary {
-  const year = job.date ? parseInt(job.date.split("-")[0], 10) : new Date().getFullYear();
-  return {
-    serviceType:   job.serviceType,
-    completedYear: year,
-    amountCents:   job.amount,
-    isDiy:         job.isDiy,
-    isVerified:    job.status === "verified",
-  };
+  return toScoreJob(job);
 }
 
 /** Build a PropertyJobSummary from a Property + its Job array. */
@@ -250,59 +189,7 @@ export function buildPropertySummary(
   };
 }
 
-// ─── Mock implementation (swap with actor call once canisters are deployed) ───
-
-function maintenanceScore(jobs: JobSummary[]): number {
-  const systems: [string, number][] = [
-    ["HVAC", 25], ["Roofing", 25], ["Plumbing", 15],
-    ["Electrical", 15], ["Windows", 10], ["other", 10],
-  ];
-  let total = 0;
-  for (const [system, weight] of systems) {
-    const match = jobs.find((j) =>
-      system === "other"
-        ? !["HVAC","Roofing","Plumbing","Electrical","Windows"].includes(j.serviceType)
-        : j.serviceType === system
-    );
-    if (match) {
-      const factor = match.isVerified ? 10 : match.isDiy ? 8 : 5;
-      total += (weight * factor) / 10;
-    }
-  }
-  return total;
-}
-
-function modernizationScore(jobs: JobSummary[], yearBuilt: number): number {
-  const year = new Date().getFullYear();
-  const systems = [
-    { cat: "HVAC",       lifespan: 18, weight: 25 },
-    { cat: "Roofing",    lifespan: 25, weight: 25 },
-    { cat: "Plumbing",   lifespan: 50, weight: 15 },
-    { cat: "Electrical", lifespan: 35, weight: 15 },
-    { cat: "Windows",    lifespan: 22, weight: 10 },
-    { cat: "Flooring",   lifespan: 25, weight: 10 },
-  ];
-  let weightedSum = 0;
-  let totalWeight = 0;
-  for (const sys of systems) {
-    totalWeight += sys.weight;
-    const match = jobs.find((j) => j.serviceType === sys.cat);
-    const lastYear = match ? match.completedYear : yearBuilt;
-    const age = Math.max(0, year - lastYear);
-    const fraction = age >= sys.lifespan ? 0 : ((sys.lifespan - age) / sys.lifespan) * 100;
-    weightedSum += sys.weight * fraction;
-  }
-  return totalWeight === 0 ? 0 : Math.round(weightedSum / totalWeight);
-}
-
-function verificationDepth(jobs: JobSummary[]): number {
-  if (jobs.length === 0) return 0;
-  return Math.round((jobs.filter((j) => j.isVerified).length / jobs.length) * 100);
-}
-
-function composite(m: number, mod: number, v: number): number {
-  return Math.round((m * 40 + mod * 35 + v * 25) / 100);
-}
+// ─── Scoring: the shared formula, so this page matches the dashboard ─────────
 
 function grade(score: number): string {
   if (score >= 90) return "A";
@@ -332,9 +219,9 @@ const PROJECT_TEMPLATES = [
   { name: "Solar Installation",          category: "Solar",      baseCostCents: 2_500_000, roiPercent: 50,  paybackMonths: 60, requiresPermit: true,  minPropertyAge: 0  },
 ];
 
-const LIFESPANS: Record<string, number> = {
-  HVAC: 18, Roofing: 25, Plumbing: 50, Electrical: 35, Windows: 22, Flooring: 25,
-};
+/** A project is "already done" while the last job on its system is inside the system's rated life. */
+const LIFESPANS: Readonly<Record<string, number>> =
+  Object.fromEntries(SYSTEM_LIFESPANS.map((s) => [s.system, s.lifespanYears]));
 
 function stateMultiplier(state: string): number {
   if (["CA","NY","MA","WA","OR","CO"].includes(state)) return 115;
@@ -347,18 +234,11 @@ export const marketService = {
     subject: PropertyJobSummary,
     comparisons: PropertyJobSummary[]
   ): CompetitiveAnalysis {
-    const mS   = maintenanceScore(subject.jobs);
-    const modS = modernizationScore(subject.jobs, subject.yearBuilt);
-    const vS   = verificationDepth(subject.jobs);
-    const compS = composite(mS, modS, vS);
+    const year = new Date().getFullYear();
+    const { maintenance: mS, modernization: modS, verification: vS, total: compS } =
+      scoreBreakdown(subject.jobs, subject.yearBuilt, year);
 
-    const compScores = comparisons.map((c) =>
-      composite(
-        maintenanceScore(c.jobs),
-        modernizationScore(c.jobs, c.yearBuilt),
-        verificationDepth(c.jobs)
-      )
-    );
+    const compScores = comparisons.map((c) => scoreBreakdown(c.jobs, c.yearBuilt, year).total);
     const rank = compScores.filter((s) => s > compS).length + 1;
 
     const strengths: string[] = [];

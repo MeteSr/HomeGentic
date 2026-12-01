@@ -169,6 +169,10 @@ export const idlFactory = ({ IDL }: any) => {
   });
   return IDL.Service({
     getApiDoc: IDL.Func([], [IDL.Text], ["query"]),
+    // Score certificates: the canister builds and signs the payload itself
+    // (the text argument is kept for compatibility and not stored).
+    issueCert:  IDL.Func([IDL.Text, IDL.Text], [IDL.Variant({ ok: IDL.Text, err: Error })], []),
+    verifyCert: IDL.Func([IDL.Text], [IDL.Opt(IDL.Text)], ["query"]),
     // Params 1-6 match the original interface; 7-12 are new trailing opt args.
     generateReport: IDL.Func(
       [IDL.Text, PropertyInput, IDL.Vec(JobInput), IDL.Vec(RecurringServiceInput),
