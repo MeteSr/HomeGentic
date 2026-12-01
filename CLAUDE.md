@@ -230,6 +230,8 @@ In the app, voice lives in the dashboard's "Ask about your home" bar (`Dashboard
 
 Tool definitions for Claude live in `frontend/src/services/agentTools.ts` (frontend side, used for UI) and `agents/voice/tools.ts` (server side, sent to Claude API). The model is set by `AI_MODEL` in `agents/voice/wrangler.toml`. Requires `ANTHROPIC_API_KEY`.
 
+**Evals:** `agents/voice/evals/` plants prompt-injection text everywhere outsiders can write and checks the model makes no write the user didn't ask for (`npm run eval:assistant`, live model, needs a key; the Assistant evals workflow runs it when prompts, tools or `AI_MODEL` change). Text from outside the household goes through `quoteUntrusted` (`packages/shared/src/untrustedText.ts`) before the model sees it. See docs/SECURITY.md → In-app assistant.
+
 **Caller identity:** the Worker never trusts a principal or tier the browser asserts. The frontend gets a session token from `auth.issueAgentSession()` (`services/agentSession.ts`) and sends it as `x-agent-session`; the Worker resolves it via the auth canister (`src/session.ts`), then reads the tier from `payment` (`src/tier.ts`).
 
 ### Design System

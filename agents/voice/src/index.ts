@@ -14,6 +14,7 @@
 import { rebateFinderInputError, rebateFinderPrompt } from "./rebateFinder";
 import { createHmac, timingSafeEqual } from "crypto";
 import { buildSystemPrompt } from "../prompts";
+import { sanitiseContext } from "./agentContext";
 import { buildMaintenanceSystemPrompt } from "../../maintenance/prompts";
 import type { MaintenanceContext } from "../../maintenance/prompts";
 import { HOMEGENTIC_TOOLS } from "../tools";
@@ -280,50 +281,6 @@ function verifyHmac(key: string, body: object, provided: string): boolean {
   } catch {
     return false;
   }
-}
-
-function sanitiseContext(ctx: any, principal: string): any {
-  if (!ctx || typeof ctx !== "object") {
-    return { properties: [], recentJobs: [], expiringWarranties: [], pendingSignatureJobIds: [], openQuoteCount: 0, principal };
-  }
-
-  const clampStr = (v: unknown, max = 200) => typeof v === "string" ? v.slice(0, max) : "";
-  const clampNum = (v: unknown, max = 1e9) => typeof v === "number" ? Math.min(Math.abs(v), max) : 0;
-  const clampArr = (v: unknown, max: number) => Array.isArray(v) ? v.slice(0, max) : [];
-
-  const properties = clampArr(ctx.properties, 20).map((p: any) => ({
-    id:                clampStr(p.id, 64),
-    address:           clampStr(p.address),
-    city:              clampStr(p.city, 100),
-    state:             clampStr(p.state, 50),
-    zipCode:           clampStr(p.zipCode, 20),
-    propertyType:      clampStr(p.propertyType, 50),
-    yearBuilt:         clampNum(p.yearBuilt, 2100),
-    squareFeet:        clampNum(p.squareFeet, 100_000),
-    verificationLevel: clampStr(p.verificationLevel, 50),
-  }));
-
-  const recentJobs = clampArr(ctx.recentJobs, 50).map((j: any) => ({
-    id:             clampStr(j.id, 64),
-    serviceType:    clampStr(j.serviceType, 100),
-    description:    clampStr(j.description, 500),
-    contractorName: clampStr(j.contractorName, 100) || undefined,
-    amount:         clampNum(j.amount, 100_000_00),
-    status:         clampStr(j.status, 50),
-    date:           clampStr(j.date, 20),
-    warrantyMonths: typeof j.warrantyMonths === "number"
-      ? clampNum(j.warrantyMonths, 600) : undefined,
-  }));
-
-  // buildSystemPrompt reads these unguarded, so a client that omits one must
-  // not crash the stream.
-  return {
-    ...ctx, properties, recentJobs,
-    expiringWarranties:     clampArr(ctx.expiringWarranties, 50),
-    pendingSignatureJobIds: clampArr(ctx.pendingSignatureJobIds, 100),
-    openQuoteCount:         clampNum(ctx.openQuoteCount, 10_000),
-    principal,
-  };
 }
 
 // ── Structured request logging ────────────────────────────────────────────────
