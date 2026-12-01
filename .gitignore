@@ -10,6 +10,9 @@
 # Downloaded wasm binaries (fetched by deploy.sh, not committed)
 .cache/
 
+# Motoko packages (`mops install --locked` rebuilds them from mops.lock)
+.mops/
+
 # Node
 node_modules/
 src/frontend/node_modules/
