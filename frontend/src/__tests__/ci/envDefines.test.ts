@@ -70,3 +70,28 @@ describe("process.env reads", () => {
     expect(aliases).toEqual([]);
   });
 });
+
+/**
+ * Every VITE_* value the app reads reaches the testnet and mainnet builds
+ * (docs/SECRETS.md, 2026-12-01). A VITE_ name neither deploy workflow passes
+ * is undefined in production: maintenance.ts read VITE_AGENT_URL and sent the
+ * maintenance chat to http://localhost:8787, and monitoringService.ts read
+ * VITE_MONITORING_CANISTER_ID, so the admin dashboard showed mock metrics.
+ */
+describe("import.meta.env VITE_* reads", () => {
+  const REPO = resolve(FRONTEND, "..");
+  const workflow = (name: string) => readFileSync(resolve(REPO, ".github/workflows", name), "utf8");
+  const deploySh = readFileSync(resolve(REPO, "scripts/deploy.sh"), "utf8");
+  const passedBy = (text: string, name: string) => new RegExp(`^\\s*${name}:`, "m").test(text);
+
+  it("are each passed to the build by both deploy workflows (or exported by deploy.sh)", () => {
+    const missing = files(SRC).flatMap((f) =>
+      [...readFileSync(f, "utf8").matchAll(/import\.meta(?:\s+as\s+any\))?\.env\??\.(VITE_[A-Z0-9_]+)/g)]
+        .map((m) => m[1])
+        .filter((name) => !new RegExp(`export ${name}=`).test(deploySh))
+        .filter((name) => !["deploy-testnet.yml", "deploy-mainnet.yml"].every((w) => passedBy(workflow(w), name)))
+        .map((name) => `${relative(FRONTEND, f)}: ${name}`),
+    );
+    expect(missing).toEqual([]);
+  });
+});

@@ -12,7 +12,7 @@ import { idlFactory } from "@homegentic/shared/declarations/monitoring";
 import type { _SERVICE as MonitoringCanister } from "@homegentic/shared/types/monitoring";
 export { idlFactory };
 
-const MONITORING_CANISTER_ID = (import.meta as any).env?.VITE_MONITORING_CANISTER_ID ?? "";
+const MONITORING_CANISTER_ID = process.env.MONITORING_CANISTER_ID || "";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

@@ -445,7 +445,7 @@ function createMaintenanceService() {
     context: { yearBuilt: number; propertyAddress?: string; report?: MaintenanceReport }
   ): AsyncGenerator<string> {
     const agentUrl =
-      (import.meta as any).env?.VITE_AGENT_URL ?? "http://localhost:8787";
+      import.meta.env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
 
     const { voiceAgentHeaders, voiceAgentFetch } = await import("./voiceAgentHeaders");
     const res = await voiceAgentFetch(`${agentUrl}/api/maintenance/chat`, {

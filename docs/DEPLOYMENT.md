@@ -1,5 +1,8 @@
 # HomeGentic Deployment Guide
 
+Every secret and setting below, and the order to set them in, is listed in one
+place in [SECRETS.md](SECRETS.md).
+
 ## What gets deployed
 
 | Component | Code | Ships via | Section |
@@ -552,7 +555,7 @@ required is missing.
 | `STRIPE_SECRET_KEY` | yes | Pre-flight (must be `sk_live_…` on mainnet); also see [Stripe → Production](#production) |
 | `VITE_STRIPE_PUBLISHABLE_KEY` | yes | Baked into the frontend |
 | `IOT_GATEWAY_PRINCIPAL` | no | The IoT gateway's principal; `deploy.sh` registers it on `sensor`. Without it, sensor accepts self-asserted device IDs |
-| `RESEND_API_KEY` | no | Cycle Watchdog alert emails. Resend, ATTOM and OpenPermit keys for the app are voice Worker secrets now, not `ai_proxy` settings |
+| `RESEND_API_KEY` | no | Cycle Watchdog and Backup alert emails. Resend, ATTOM and OpenPermit keys for the app are voice Worker secrets, not GitHub secrets |
 | `VITE_NOTIFICATIONS_URL` | no | Notification relay URL baked into the frontend |
 | `CLOUDFLARE_API_TOKEN` | yes | The Worker deploy jobs |
 
@@ -609,15 +612,6 @@ IDs:
 | `VITE_INBOX_DOMAIN` | optional | Domain of the invoice forwarding addresses; must match the Worker's `INBOX_DOMAIN`. Unset hides the address |
 | `VITE_AI_CONNECTORS` | optional | `1` shows Settings → AI assistants and the "ask in ChatGPT or Claude" links on the dashboard ask bar. Set it only where the ICP MCP manifest is live on mainnet (docs/AI_CONNECTORS.md) |
 | `VITE_IOT_GATEWAY_URL` | optional | IoT gateway URL for the device-linking OAuth popup and the CSP. Unset hides the "Connect account" button (dev builds default to `http://localhost:3002`) |
-| `VITE_GOOGLE_MAPS_API_KEY` | optional | Address autocomplete; without it the address field is plain text |
-| `VITE_MONITORING_CANISTER_ID` | optional | Frontend error reporting to the `monitoring` canister |
-| `VITE_CANISTER_ID_REPORT` | optional | Score certificate lookups (`/cert/:token`) |
-| `VITE_QUORUM_BENEFIT_CANISTER_ID` | optional | Partner benefit lookups |
-| `VITE_LOCAL_BROKER_EMAIL` | optional | Recipient for the local-broker contact form |
-
-The last three canister-ID variables are read under these `VITE_` names, not
-from the `CANISTER_ID_*` that `deploy.sh` writes, so copy the IDs over if you
-want those features.
 
 ## One-time canister configuration
 
