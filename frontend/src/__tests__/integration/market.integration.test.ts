@@ -22,6 +22,7 @@ import { jobService } from "@/services/job";
 import { Actor } from "@icp-sdk/core/agent";
 import type { Identity } from "@icp-sdk/core/agent";
 import { agentFor, freshIdentity, asIdentity } from "./helpers";
+import { getAgent } from "@/services/actor";
 
 const CANISTER_ID = (process.env as any).MARKET_CANISTER_ID || "";
 const deployed = !!CANISTER_ID;
@@ -45,8 +46,10 @@ async function getNeighborhoodPublicKey(): Promise<Uint8Array> {
   return new Uint8Array(await (await marketAs()).getNeighborhoodPublicKey());
 }
 
+/** As the test's own identity, which owns the homes it registers: the score is owner-only. */
 async function computePropertyScore(propertyId: string): Promise<number | null> {
-  const r: bigint[] = await (await marketAs()).computePropertyScore(propertyId);
+  const market: any = Actor.createActor(marketIdlFactory, { agent: await getAgent(), canisterId: CANISTER_ID });
+  const r: bigint[] = await market.computePropertyScore(propertyId);
   return r.length === 0 ? null : Number(r[0]);
 }
 
