@@ -17,7 +17,13 @@
  *   - handleJobPaymentEvent: Checkout webhooks move the canister's record to
  *     Processing, Paid or Failed. When the referral fee had already been paid
  *     another way, the canister says so and that part of HomeGentic's share
- *     is refunded to the contractor.
+ *     is refunded to the contractor. When the job was already paid through
+ *     another checkout, this payment is refunded in full (S-2).
+ *
+ * Security audit 2026-11-30: S-7, a checkout goes only to a Stripe account
+ * whose platform-set metadata names the quote's contractor; S-2, one start
+ * per job at a time (StartLock); S-1, refunds are checked against what was
+ * already refunded, so a retried event can't refund twice.
  *
  * The Worker's identity must be registered with quote.addPaymentRelay.
  */
@@ -25,6 +31,10 @@ import { Actor } from "@icp-sdk/core/agent";
 import { Principal } from "@icp-sdk/core/principal";
 import { idlFactory as quoteIdl } from "../../../packages/shared/src/declarations/quote";
 import { idlFactory as contractorIdl } from "../../../packages/shared/src/declarations/contractor";
+import type { _SERVICE as QuoteService } from "../../../packages/shared/src/types/quote";
+import type * as QuoteTypes from "../../../packages/shared/src/types/quote";
+type QuoteError = QuoteTypes.Error;
+import type { _SERVICE as ContractorService } from "../../../packages/shared/src/types/contractor";
 import { canisterError } from "../../../packages/shared/src/canisterError";
 import { getAgent, PRINCIPAL_RE } from "../paymentCanister";
 
@@ -69,17 +79,26 @@ export interface PaymentLedger {
     checkoutRef: string,
     status: PaymentStatus,
     paymentRef: string,
-  ): Promise<{ refundCents: number }>;
+  ): Promise<{ refundCents: number; refundPayment: boolean }>;
 }
+
+/** A short per-job lock around starting a checkout (S-2). */
+export interface StartLock {
+  claim(key: string): Promise<boolean>;
+  release(key: string): Promise<void>;
+}
+
+/** No lock (tests and callers that serialise starts themselves). */
+const NO_LOCK: StartLock = { claim: async () => true, release: async () => {} };
 
 /** The quote and contractor canisters through the Worker's identity. */
 export function canisterPaymentLedger(): PaymentLedger {
   const quote = async () => {
     const canisterId = process.env.CANISTER_ID_QUOTE;
     if (!canisterId) throw new Error("CANISTER_ID_QUOTE is not set");
-    return Actor.createActor(quoteIdl, { agent: await getAgent(), canisterId }) as any;
+    return Actor.createActor<QuoteService>(quoteIdl, { agent: await getAgent(), canisterId });
   };
-  const okOf = (res: any) => {
+  const okOf = <T>(res: { ok: T } | { err: QuoteError }): T => {
     if ("err" in res) throw canisterError(res.err);
     return res.ok;
   };
@@ -88,9 +107,9 @@ export function canisterPaymentLedger(): PaymentLedger {
     async contractorEmail(principal) {
       const canisterId = process.env.CANISTER_ID_CONTRACTOR;
       if (!canisterId) throw new Error("CANISTER_ID_CONTRACTOR is not set");
-      const actor = Actor.createActor(contractorIdl, { agent: await getAgent(), canisterId }) as any;
+      const actor = Actor.createActor<ContractorService>(contractorIdl, { agent: await getAgent(), canisterId });
       const res = await actor.getContractor(Principal.fromText(principal));
-      return "ok" in res ? (res.ok.email as string) : null;
+      return "ok" in res ? res.ok.email : null;
     },
     async getPayoutAccount(principal) {
       const [a] = await (await quote()).relayGetPayoutAccount(Principal.fromText(principal));
@@ -125,15 +144,19 @@ export function canisterPaymentLedger(): PaymentLedger {
         ).relayRecordJobPayment(
           quoteId,
           Principal.fromText(payer),
-          { [method]: null },
+          { [method]: null } as QuoteTypes.JobPaymentMethod,
           BigInt(referralFeeCents),
           checkoutRef,
         ),
       );
     },
     async update(quoteId, checkoutRef, status, paymentRef) {
-      const r = okOf(await (await quote()).relayUpdateJobPayment(quoteId, checkoutRef, { [status]: null }, paymentRef));
-      return { refundCents: Number(r.refundCents) };
+      const r = okOf(
+        await (
+          await quote()
+        ).relayUpdateJobPayment(quoteId, checkoutRef, { [status]: null } as QuoteTypes.JobPaymentStatus, paymentRef),
+      );
+      return { refundCents: Number(r.refundCents), refundPayment: r.refundPayment === true };
     },
   };
 }
@@ -205,10 +228,30 @@ export async function startJobPayment(
   returnUrl: string,
   stripe: any,
   ledger: PaymentLedger,
+  lock: StartLock = NO_LOCK,
 ): Promise<{ status: number; body: unknown }> {
   if (method !== "bank" && method !== "card") return { status: 400, body: { error: "Choose bank or card" } };
   if (typeof quoteId !== "string" || !quoteId || quoteId.length > 100)
     return { status: 400, body: { error: "Invalid quote" } };
+  const lockKey = `jobpay:start:${quoteId}`;
+  if (!(await lock.claim(lockKey))) {
+    return { status: 409, body: { error: "A payment for this job is being started. Try again in a moment." } };
+  }
+  try {
+    return await startLocked(principal, quoteId, method, returnUrl, stripe, ledger);
+  } finally {
+    await lock.release(lockKey).catch(() => {});
+  }
+}
+
+async function startLocked(
+  principal: string,
+  quoteId: string,
+  method: PaymentMethod,
+  returnUrl: string,
+  stripe: any,
+  ledger: PaymentLedger,
+): Promise<{ status: number; body: unknown }> {
   let terms: PaymentTerms;
   try {
     terms = await ledger.prepare(quoteId, principal);
@@ -216,6 +259,18 @@ export async function startJobPayment(
     const r = refusal(err);
     if (r) return r;
     throw err;
+  }
+
+  // S-7: the money goes only to an account Stripe ties to this contractor
+  // (metadata the platform set when it made the account; Express users
+  // can't change it), whatever the canister's record says.
+  const acct = await stripe.accounts.retrieve(terms.accountId);
+  if (acct?.metadata?.icp_principal !== terms.contractor) {
+    console.error(`[job-payment] payout account ${terms.accountId} isn't tied to contractor ${terms.contractor}`);
+    return {
+      status: 409,
+      body: { error: "This contractor's payment setup needs checking. Please try again later or pay them directly." },
+    };
   }
 
   // One checkout at a time: close an earlier open one, and never open a
@@ -286,17 +341,36 @@ export async function handleJobPaymentEvent(
   }
   const paymentRef =
     typeof session.payment_intent === "string" ? session.payment_intent : (session.payment_intent?.id ?? "");
-  const { refundCents } = await ledger.update(quoteId, String(session.id), status, paymentRef);
+  const { refundCents, refundPayment } = await ledger.update(quoteId, String(session.id), status, paymentRef);
+  if (refundPayment) {
+    // S-2: the job was already paid through another checkout. Refund this
+    // payment in full once it has gone through (a bank payment still
+    // processing comes back as Paid later and is refunded then).
+    console.error(`[job-payment] second payment ${paymentRef || session.id} for quote ${quoteId}; refunding it`);
+    if (status === "Paid" && paymentRef) {
+      await stripe.refunds.create(
+        { payment_intent: paymentRef, reverse_transfer: true, refund_application_fee: true },
+        { idempotencyKey: `jp-dup-${paymentRef}` },
+      );
+    }
+    return true;
+  }
   if (refundCents > 0 && paymentRef) {
     const pi = await stripe.paymentIntents.retrieve(paymentRef, { expand: ["latest_charge"] });
     const fee = pi?.latest_charge?.application_fee;
     const feeId = typeof fee === "string" ? fee : fee?.id;
     if (feeId) {
-      await stripe.applicationFees.createRefund(
-        feeId,
-        { amount: refundCents },
-        { idempotencyKey: `jp-refund-${paymentRef}` },
-      );
+      // S-1: the canister reports the refund again on a retried event, so
+      // refund only what hasn't been refunded yet.
+      const already = Number((await stripe.applicationFees.retrieve(feeId))?.amount_refunded ?? 0);
+      const owed = refundCents - already;
+      if (owed > 0) {
+        await stripe.applicationFees.createRefund(
+          feeId,
+          { amount: owed },
+          { idempotencyKey: `jp-refund-${paymentRef}-${owed}` },
+        );
+      }
     }
   }
   return true;

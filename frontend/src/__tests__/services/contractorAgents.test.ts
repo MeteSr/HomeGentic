@@ -14,6 +14,7 @@ const a = {
   linkAgent: vi.fn(),
   revokeAgent: vi.fn(),
   getMyAgents: vi.fn(),
+  getMyPendingAgents: vi.fn(),
   getAgentActivity: vi.fn(),
   getAgentOffersAllowed: vi.fn(),
   setAgentOffersAllowed: vi.fn(),
@@ -118,6 +119,7 @@ describe("contractor agent service", () => {
       maxQuoteCents: 500_000,
       createdAt: NOW,
       expiresAt: NOW + 30 * DAY,
+      pending: true,
     });
   });
 
@@ -140,6 +142,7 @@ describe("contractor agent service", () => {
 
   it("lists and revokes agents", async () => {
     a.getMyAgents.mockResolvedValue([rawLink()]);
+    a.getMyPendingAgents.mockResolvedValue([]);
     expect((await getMyAgents()).map((l) => l.agent)).toEqual([AGENT_TEXT]);
     a.revokeAgent.mockResolvedValue({ ok: null });
     await revokeAgent(AGENT_TEXT);
@@ -335,6 +338,29 @@ describe("agentSentLabel", () => {
     expect(agentSentLabel(undefined, { agent: AGENT_TEXT, name: "Front desk", at: NOW })).toBe(
       "Sent by the contractor's assistant (Front desk)",
     );
+  });
+});
+
+describe("S-3 (security audit 2026-11-30): a link waits for the agent to accept", () => {
+  it("marks agents whose key hasn't accepted yet as pending", async () => {
+    const other = Principal.selfAuthenticating(new Uint8Array(32).fill(9));
+    a.getMyAgents.mockResolvedValue([rawLink(), rawLink({ agent: other, name: "Night desk" })]);
+    a.getMyPendingAgents.mockResolvedValue([other]);
+    const links = await getMyAgents();
+    expect(links.map((l) => [l.name, l.pending])).toEqual([
+      ["Front desk", false],
+      ["Night desk", true],
+    ]);
+  });
+
+  it("a new link is pending, in e2e mode too, and stays pending when renewed", async () => {
+    a.linkAgent.mockResolvedValue({ ok: rawLink() });
+    expect((await linkAgent(input())).pending).toBe(true);
+    (window as any).__e2e_agents = { links: [], activity: {}, offersAllowed: true };
+    expect((await linkAgent(input())).pending).toBe(true);
+    expect((await getMyAgents())[0].pending).toBe(true);
+    (window as any).__e2e_agents.links[0].pending = false;
+    expect((await linkAgent(input({ name: "Renamed" }))).pending).toBe(false);
   });
 });
 

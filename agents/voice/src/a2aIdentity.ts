@@ -7,8 +7,8 @@
  * A2A_SIGNING_KEY, base64 PKCS#8):
  *
  *  - Web Bot Auth: every outbound request carries an HTTP Message Signature
- *    (RFC 9421) over @authority and the Signature-Agent header, tag
- *    "web-bot-auth". Signature-Agent names our origin, whose key directory
+ *    (RFC 9421) over @method, @authority, @path, a Content-Digest of the
+ *    body and the Signature-Agent header, tag "web-bot-auth". Signature-Agent names our origin, whose key directory
  *    (/.well-known/http-message-signatures-directory) lists the public key.
  *  - A signed A2A Agent Card (/.well-known/agent-card.json): a JWS over the
  *    card's canonical JSON (RFC 8785), with jku pointing at the directory.
@@ -105,6 +105,13 @@ function randomNonce(): string {
 
 // ── Web Bot Auth request signatures ──────────────────────────────────────────
 
+export interface SignedRequest {
+  method: string;
+  /** Path (and query, if any) of the request URL. */
+  path: string;
+  body: string;
+}
+
 export interface SignRequestOptions {
   /** Host (and port, if any) of the request URL. */
   authority: string;
@@ -113,47 +120,110 @@ export interface SignRequestOptions {
   /** Unix seconds. */
   now: number;
   nonce?: string;
+  /**
+   * The request itself. When given, the signature also covers @method,
+   * @path and a Content-Digest of the body, so a captured signature can't
+   * be replayed with other content (S-4, security audit 2026-11-30).
+   */
+  request?: SignedRequest;
 }
 
-function signatureBase(authority: string, signatureAgent: string, params: string): string {
-  return [`"@authority": ${authority}`, `"signature-agent": ${signatureAgent}`, `"@signature-params": ${params}`].join(
-    "\n",
-  );
+const HOST_ONLY = `("@authority" "signature-agent")`;
+const FULL = `("@method" "@authority" "@path" "content-digest" "signature-agent")`;
+
+/** RFC 9530 Content-Digest (sha-256) of a body. */
+export async function contentDigest(body: string): Promise<string> {
+  return `sha-256=:${b64(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(body))))}:`;
+}
+
+interface BaseParts {
+  authority: string;
+  signatureAgent: string;
+  params: string;
+  request?: { method: string; path: string; digest: string };
+}
+
+function signatureBase(p: BaseParts): string {
+  const lines = p.request
+    ? [
+        `"@method": ${p.request.method.toUpperCase()}`,
+        `"@authority": ${p.authority}`,
+        `"@path": ${p.request.path}`,
+        `"content-digest": ${p.request.digest}`,
+        `"signature-agent": ${p.signatureAgent}`,
+      ]
+    : [`"@authority": ${p.authority}`, `"signature-agent": ${p.signatureAgent}`];
+  return [...lines, `"@signature-params": ${p.params}`].join("\n");
+}
+
+export interface SignatureHeaders {
+  "Signature-Agent": string;
+  "Signature-Input": string;
+  Signature: string;
+  "Content-Digest"?: string;
 }
 
 /** Headers to add to an outbound request to a contractor's agent. */
-export async function signRequest(
-  k: SigningKey,
-  o: SignRequestOptions,
-): Promise<{ "Signature-Agent": string; "Signature-Input": string; Signature: string }> {
+export async function signRequest(k: SigningKey, o: SignRequestOptions): Promise<SignatureHeaders> {
   const agent = `"${o.signatureAgent}"`;
+  const digest = o.request ? await contentDigest(o.request.body) : undefined;
   const params =
-    `("@authority" "signature-agent");created=${o.now};expires=${o.now + SIGNATURE_TTL_S};` +
+    `${o.request ? FULL : HOST_ONLY};created=${o.now};expires=${o.now + SIGNATURE_TTL_S};` +
     `keyid="${k.kid}";alg="ed25519";nonce="${o.nonce ?? randomNonce()}";tag="web-bot-auth"`;
-  const sig = await sign(k, signatureBase(o.authority.toLowerCase(), agent, params));
-  return { "Signature-Agent": agent, "Signature-Input": `sig1=${params}`, Signature: `sig1=:${b64(sig)}:` };
+  const base = signatureBase({
+    authority: o.authority.toLowerCase(),
+    signatureAgent: agent,
+    params,
+    request: o.request && digest ? { method: o.request.method, path: o.request.path, digest } : undefined,
+  });
+  const sig = await sign(k, base);
+  const out: SignatureHeaders = {
+    "Signature-Agent": agent,
+    "Signature-Input": `sig1=${params}`,
+    Signature: `sig1=:${b64(sig)}:`,
+  };
+  if (digest) out["Content-Digest"] = digest;
+  return out;
 }
 
 export type VerifyResult = { ok: true; keyid: string } | { ok: false; reason: string };
 
+/** The nonce a request's Signature-Input carries, for a replay cache. */
+export function signatureNonce(headers: Headers): string | undefined {
+  return /;nonce="([^"]*)"/.exec(headers.get("Signature-Input") ?? "")?.[1];
+}
+
 /**
  * Checks a Web Bot Auth signature as a contractor's agent would (the demo
  * agent uses it). `jwks` comes from the directory Signature-Agent names.
+ * Pass `req` (the request as received) to require that the signature covers
+ * its method, path and body; without it a host-only signature is accepted.
  */
 export async function verifyRequest(
   headers: Headers,
   authority: string,
   jwks: PublicJwk[],
   nowSec: number,
+  req?: SignedRequest,
 ): Promise<VerifyResult> {
   const input = headers.get("Signature-Input");
   const sigHeader = headers.get("Signature");
   const agent = headers.get("Signature-Agent");
   if (!input || !sigHeader || !agent) return { ok: false, reason: "missing signature headers" };
-  const m = /^sig1=(\("@authority" "signature-agent"\);.*)$/.exec(input.trim());
+  const m = /^sig1=((\([^)]*\));.*)$/.exec(input.trim());
   const s = /^sig1=:([A-Za-z0-9+/]+=*):$/.exec(sigHeader.trim());
   if (!m || !s) return { ok: false, reason: "unsupported signature" };
   const params = m[1];
+  const covered = m[2];
+  if (covered !== FULL && covered !== HOST_ONLY) return { ok: false, reason: "unsupported signature" };
+  if (req && covered !== FULL) return { ok: false, reason: "signature doesn't cover the request" };
+  let request: BaseParts["request"];
+  if (covered === FULL) {
+    if (!req) return { ok: false, reason: "signature covers a request that wasn't given" };
+    const digest = headers.get("Content-Digest")?.trim();
+    if (!digest || digest !== (await contentDigest(req.body))) return { ok: false, reason: "body doesn't match" };
+    request = { method: req.method, path: req.path, digest };
+  }
   const param = (name: string) => new RegExp(`;${name}=("([^"]*)"|(\\d+))`).exec(params);
   const created = Number(param("created")?.[3]);
   const expires = Number(param("expires")?.[3]);
@@ -165,7 +235,8 @@ export async function verifyRequest(
   let found: PublicJwk | undefined;
   for (const j of jwks) if ((await jwkThumbprint(j)) === keyid) found = j;
   if (!found) return { ok: false, reason: "unknown key" };
-  const good = await verifyWith(found, fromB64(s[1]), signatureBase(authority.toLowerCase(), agent.trim(), params));
+  const base = signatureBase({ authority: authority.toLowerCase(), signatureAgent: agent.trim(), params, request });
+  const good = await verifyWith(found, fromB64(s[1]), base);
   return good ? { ok: true, keyid } : { ok: false, reason: "bad signature" };
 }
 

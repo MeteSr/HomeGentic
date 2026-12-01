@@ -33,6 +33,10 @@ import ThresholdCost "../shared/ThresholdCost";
 import Inspect "../shared/Inspect";
 import Errors "../shared/Errors";
 import ApiDoc "ApiDoc";
+import AgentKeys "../shared/AgentKeys";
+import Visits "Visits";
+import JobPayments "JobPayments";
+import NotifyKinds "../shared/NotifyKinds";
 
 persistent actor Quote {
 
@@ -161,33 +165,14 @@ persistent actor Quote {
     area:       Text;  // the ZIP, or its first three digits ("327xx")
   };
 
-  /// One visit time a contractor offers on an accepted quote. Nanoseconds.
-  public type VisitSlot = {
-    startsAt: Int;
-    endsAt:   Int;
-  };
-
-  public type VisitStatus = {
-    #TimesOffered;       // the contractor offered times; the homeowner picks one
-    #Booked;             // the homeowner picked a time
-    #NewTimesRequested;  // the homeowner asked for other times
-    #Cancelled;          // either side cancelled the visit
-  };
-
-  /// The visit scheduled on an accepted quote (side map keyed by quote id).
-  public type VisitBooking = {
-    quoteId:   Text;
-    requestId: Text;
-    status:    VisitStatus;
-    offered:   [VisitSlot];
-    booked:    ?VisitSlot;
-    note:      Text;     // the contractor's note, e.g. "I'll call 30 minutes ahead"
-    updatedAt: Int;
-  };
+  /// Visit times on accepted quotes (types and rules in Visits.mo).
+  public type VisitSlot = Visits.VisitSlot;
+  public type VisitStatus = Visits.VisitStatus;
+  public type VisitBooking = Visits.VisitBooking;
 
   /// Contractor agent keys (2026-11-30). The contractor canister holds the
   /// registry; quote asks it about each agent call (getAgentRegistration).
-  public type AgentScope = { #ReadLeads; #OfferVisitTimes; #SubmitQuote };
+  public type AgentScope = AgentKeys.AgentScope;
 
   /// Who sent something on a contractor's behalf: their agent's key and the
   /// name the contractor gave it.
@@ -203,58 +188,13 @@ persistent actor Quote {
   /// One of the contractor's quotes, with its visit, as an agent sees it.
   public type AgentQuoteView = { quote: Quote; visit: ?VisitBooking };
 
-  /// The fields of contractor.getAgentRegistration that quote uses.
-  type AgentRegistration = { contractor: Principal; name: Text; scopes: [AgentScope]; maxQuoteCents: ?Nat };
-
-  /// A contractor's Stripe Connect account for in-app payments.
-  public type PayoutAccount = {
-    accountId:       Text;
-    transfersActive: Bool;   // Stripe can send this account money
-    payoutsEnabled:  Bool;   // Stripe can pay it out to the contractor's bank
-    updatedAt:       Int;
-  };
-
-  public type JobPaymentMethod = { #Bank; #Card };
-  public type JobPaymentStatus = {
-    #Started;      // checkout opened, nothing paid yet
-    #Processing;   // bank payment submitted, waiting to clear
-    #Paid;         // the contractor is being paid
-    #Failed;       // the payment failed or the checkout expired
-  };
-
-  /// The homeowner paying an accepted quote in the app (side map by quote id).
-  public type JobPayment = {
-    quoteId:          Text;
-    requestId:        Text;
-    contractor:       Principal;
-    homeowner:        Principal;
-    method:           JobPaymentMethod;
-    bidCents:         Nat;    // the accepted price
-    amountCents:      Nat;    // what the homeowner pays (the card price by card)
-    platformFeeCents: Nat;    // HomeGentic's share: the referral fee plus, by card, the card fee
-    referralFeeCents: Nat;    // the 3% referral fee in it (0 on ContractorPro)
-    status:           JobPaymentStatus;
-    checkoutRef:      Text;   // Stripe Checkout session
-    paymentRef:       Text;   // Stripe PaymentIntent
-    createdAt:        Int;
-    updatedAt:        Int;
-  };
-
-  /// What an in-app payment of an accepted quote costs, by bank or card.
-  public type PaymentTerms = {
-    quoteId:          Text;
-    requestId:        Text;
-    contractor:       Principal;
-    homeowner:        Principal;
-    accountId:        Text;
-    bidCents:         Nat;
-    cardCents:        Nat;
-    referralFeeCents: Nat;
-  };
-
-  /// A payment update, and how much of HomeGentic's share to refund because
-  /// the referral fee had already been paid another way.
-  public type PaymentUpdate = { payment: JobPayment; refundCents: Nat };
+  /// In-app payments (types, prices and rules in JobPayments.mo).
+  public type PayoutAccount = JobPayments.PayoutAccount;
+  public type JobPaymentMethod = JobPayments.JobPaymentMethod;
+  public type JobPaymentStatus = JobPayments.JobPaymentStatus;
+  public type JobPayment = JobPayments.JobPayment;
+  public type PaymentTerms = JobPayments.PaymentTerms;
+  public type PaymentUpdate = JobPayments.PaymentUpdate;
 
   public type Metrics = {
     totalRequests: Nat;
@@ -363,6 +303,12 @@ persistent actor Quote {
   private var paymentRelayEntries : [Principal] = [];
   private let payoutAccounts = Map.empty<Principal, PayoutAccount>();
   private let jobPayments    = Map.empty<Text, JobPayment>();
+  /// S-2 (security audit 2026-11-30): quoteId → the last checkouts opened
+  /// for it, so a payment through a replaced checkout is still recognised.
+  private let checkoutAttempts = Map.empty<Text, [JobPayments.CheckoutAttempt]>();
+  /// S-6: propertyId → who sold it (written by property on a sale). A seller
+  /// stops reading the home's quote records.
+  private let homeSellers = Map.empty<Text, [Principal]>();
 
   // ─── vetKeys IBE (sealed-bid confidentiality) ─────────────────────────────────
   // Domain separator "hg-bid-v1" — must match the context used by @dfinity/vetkeys
@@ -523,7 +469,7 @@ persistent actor Quote {
   /// The notification relay (a notifier) sees the homeowner too, so it never
   /// sends a homeowner who is also a contractor a lead for their own request.
   private func redactFor(r: QuoteRequest, caller: Principal) : QuoteRequest {
-    if (caller == r.homeowner or isAdmin(caller) or isNotifier(caller)) r
+    if (isRequester(r, caller) or isAdmin(caller) or isNotifier(caller)) r
     else { { r with propertyId = ""; homeowner = Principal.anonymous() } }
   };
 
@@ -721,7 +667,7 @@ persistent actor Quote {
     };
     putRequest(req);
     // The relay picks the matching contractors (trade, zip, push opt-in).
-    notify("new_lead", null, id, ServiceTypes.toText(serviceType));
+    notify(NotifyKinds.NEW_LEAD, null, id, ServiceTypes.toText(serviceType));
     #ok(req)
   };
 
@@ -790,9 +736,9 @@ persistent actor Quote {
 
   /// Fetch all requests created by the caller.
   public query(msg) func getMyQuoteRequests() : async [QuoteRequest] {
-    Index.records(requestsByHomeowner, msg.caller.toText(), requests).toArray(
-      
-    )
+    Index.records(requestsByHomeowner, msg.caller.toText(), requests)
+      .filter(func(r : QuoteRequest) : Bool { isRequester(r, msg.caller) })
+      .toArray()
   };
 
   /// Retired: always null. Accepted bids aren't what work finally cost, and
@@ -926,7 +872,7 @@ persistent actor Quote {
           createdAt = Time.now();
         };
         putQuote(q);
-        notify("quote_received", ?req.homeowner, requestId, ServiceTypes.toText(req.serviceType));
+        notify(NotifyKinds.QUOTE_RECEIVED, ?req.homeowner, requestId, ServiceTypes.toText(req.serviceType));
 
         // Advance request status to #Quoted if still #Open
         if (req.status == #Open) {
@@ -964,7 +910,7 @@ persistent actor Quote {
         let allQuotes = quotesFor(requestId).toArray(
           
         );
-        if (isAdmin(msg.caller) or req.homeowner == msg.caller) {
+        if (isAdmin(msg.caller) or isRequester(req, msg.caller)) {
           // Admin or homeowner sees all quotes
           #ok(allQuotes)
         } else {
@@ -1020,7 +966,7 @@ persistent actor Quote {
                     };
                     putQuote(accepted);
                     let svcLabel = ServiceTypes.toText(freshReq.serviceType);
-                    notify("bid_accepted", ?accepted.contractor, accepted.id, svcLabel);
+                    notify(NotifyKinds.BID_ACCEPTED, ?accepted.contractor, accepted.id, svcLabel);
 
                     // Reject all other pending quotes for the same request
                     // Snapshot first: the loop writes quotes back.
@@ -1038,7 +984,7 @@ persistent actor Quote {
                           createdAt  = other.createdAt;
                         };
                         putQuote(rejected);
-                        notify("bid_declined", ?rejected.contractor, rejected.id, svcLabel);
+                        notify(NotifyKinds.BID_DECLINED, ?rejected.contractor, rejected.id, svcLabel);
                       };
                     };
 
@@ -1234,7 +1180,7 @@ persistent actor Quote {
     };
     putRequest(req);
     // The relay picks the matching contractors (trade, zip, push opt-in).
-    notify("new_lead", null, id, ServiceTypes.toText(serviceType));
+    notify(NotifyKinds.NEW_LEAD, null, id, ServiceTypes.toText(serviceType));
     #ok(req)
   };
 
@@ -1306,7 +1252,7 @@ persistent actor Quote {
         };
         sealedBids.add(id, bid);
         Index.add(sealedBidsByBidder, bid.contractor.toText(), id);
-        notify("quote_received", ?req.homeowner, requestId, ServiceTypes.toText(req.serviceType));
+        notify(NotifyKinds.QUOTE_RECEIVED, ?req.homeowner, requestId, ServiceTypes.toText(req.serviceType));
 
         // Index by request
         let existing = switch (sealedBidsByRequest.get(requestId)) {
@@ -1434,7 +1380,7 @@ persistent actor Quote {
       case (?rb) { rb };
     };
     let full = isAdmin(msg.caller) or (switch (requests.get(requestId)) {
-      case (?r) { r.homeowner == msg.caller };
+      case (?r) { isRequester(r, msg.caller) };
       case null { false };
     });
     if (full) all else all.filter(func(b) { b.contractor == msg.caller })
@@ -1618,7 +1564,7 @@ persistent actor Quote {
     switch (requests.get(requestId)) {
       case null { #err(#NotFound) };
       case (?r) {
-        if (r.homeowner != msg.caller) return #err(#NotAuthorized);
+        if (not isRequester(r, msg.caller)) return #err(#NotAuthorized);
         if (r.status != #Open and r.status != #Quoted)
           return #err(#InvalidInput("request is no longer open"));
         switch (validateUsage(r, summary)) { case (#err(e)) return #err(e); case _ {} };
@@ -1634,7 +1580,7 @@ persistent actor Quote {
     switch (requests.get(requestId)) {
       case null { #err(#NotFound) };
       case (?r) {
-        if (r.homeowner != msg.caller and not isAdmin(msg.caller)) return #err(#NotAuthorized);
+        if (not isRequester(r, msg.caller) and not isAdmin(msg.caller)) return #err(#NotAuthorized);
         usageSummaries.remove(requestId);
         #ok(())
       };
@@ -1654,7 +1600,7 @@ persistent actor Quote {
     let quoted = Option.isSome(quotesFor(requestId).find(func(q: Quote) : Bool {
       q.contractor == msg.caller
     }));
-    if (r.homeowner != msg.caller and not isAdmin(msg.caller) and not quoted) {
+    if (not isRequester(r, msg.caller) and not isAdmin(msg.caller) and not quoted) {
       if (r.status != #Open and r.status != #Quoted) return #err(#NotAuthorized);
       if (Text.size(contrCanisterId) == 0) return #err(#NotAuthorized);   // can't verify — fail closed
       switch (await* contractorStats(msg.caller)) {
@@ -1678,7 +1624,7 @@ persistent actor Quote {
   public shared(msg) func setQuoteRequestSubtype(requestId: Text, subtype: ?Text) : async Result.Result<(), Error> {
     switch (requireActive(msg.caller)) { case (#err(e)) return #err(e); case _ {} };
     let r = switch (requests.get(requestId)) { case null { return #err(#NotFound) }; case (?r) r };
-    if (r.homeowner != msg.caller) return #err(#NotAuthorized);
+    if (not isRequester(r, msg.caller)) return #err(#NotAuthorized);
     if (r.status != #Open and r.status != #Quoted)
       return #err(#InvalidInput("This request is no longer open"));
     if (r.serviceType != #Other)
@@ -1706,31 +1652,12 @@ persistent actor Quote {
 
   // ─── Visit times on accepted quotes ───────────────────────────────────────────
 
-  private transient let MAX_VISIT_SLOTS = 5;
-  private transient let MAX_VISIT_NOTE_CHARS = 300;
-  /// A slot is at most 12 hours long and starts within 180 days.
-  private transient let MAX_VISIT_LENGTH_NS : Int = 12 * 3_600_000_000_000;
-  private transient let MAX_VISIT_AHEAD_NS : Int = 180 * 86_400_000_000_000;
-  private transient let MAX_VISIT_LOOKUP = 100;
-
   /// The accepted quote and its request, or why there isn't one.
   private func acceptedQuote(quoteId: Text) : Result.Result<(Quote, QuoteRequest), Error> {
     let q = switch (quotes.get(quoteId)) { case null { return #err(#NotFound) }; case (?q) q };
     let r = switch (requests.get(q.requestId)) { case null { return #err(#NotFound) }; case (?r) r };
     if (q.status != #Accepted) return #err(#InvalidInput("Visit times can only be set on an accepted quote"));
     #ok((q, r))
-  };
-
-  private func validSlots(slots: [VisitSlot], now: Int) : Result.Result<(), Error> {
-    if (slots.size() == 0) return #err(#InvalidInput("Offer at least one time"));
-    if (slots.size() > MAX_VISIT_SLOTS) return #err(#InvalidInput("Offer at most 5 times"));
-    for (slot in slots.values()) {
-      if (slot.startsAt <= now) return #err(#InvalidInput("Each time must be in the future"));
-      if (slot.endsAt <= slot.startsAt) return #err(#InvalidInput("Each time must end after it starts"));
-      if (slot.endsAt - slot.startsAt > MAX_VISIT_LENGTH_NS) return #err(#InvalidInput("A visit can be at most 12 hours"));
-      if (slot.startsAt - now > MAX_VISIT_AHEAD_NS) return #err(#InvalidInput("Offer times within the next 180 days"));
-    };
-    #ok(())
   };
 
   private func bookingSummary(r: QuoteRequest) : Text { ServiceTypes.toText(r.serviceType) };
@@ -1750,13 +1677,12 @@ persistent actor Quote {
     let (q, r) = switch (acceptedQuote(quoteId)) { case (#err(e)) return #err(e); case (#ok(x)) x };
     if (q.contractor != caller) return #err(#NotAuthorized);
     let now = Time.now();
-    switch (validSlots(slots, now)) { case (#err(e)) return #err(e); case _ {} };
-    if (note.size() > MAX_VISIT_NOTE_CHARS) return #err(#InvalidInput("Keep the note under 300 characters"));
+    switch (Visits.validate(slots, note, now)) { case (?m) return #err(#InvalidInput(m)); case null {} };
     let booking : VisitBooking = {
       quoteId; requestId = q.requestId; status = #TimesOffered; offered = slots; booked = null; note; updatedAt = now;
     };
     visitBookings.add(quoteId, booking);
-    notify("visit_times_offered", ?r.homeowner, quoteId, bookingSummary(r));
+    notify(NotifyKinds.VISIT_TIMES_OFFERED, ?r.homeowner, quoteId, bookingSummary(r));
     #ok(booking)
   };
 
@@ -1777,8 +1703,8 @@ persistent actor Quote {
     if (slot.startsAt <= now) return #err(#InvalidInput("That time has passed; ask for other times"));
     let booking : VisitBooking = { b with status = #Booked; booked = ?slot; updatedAt = now };
     visitBookings.add(quoteId, booking);
-    notify("visit_booked", ?q.contractor, quoteId, bookingSummary(r));
-    notify("visit_confirmed", ?r.homeowner, quoteId, bookingSummary(r));
+    notify(NotifyKinds.VISIT_BOOKED, ?q.contractor, quoteId, bookingSummary(r));
+    notify(NotifyKinds.VISIT_CONFIRMED, ?r.homeowner, quoteId, bookingSummary(r));
     #ok(booking)
   };
 
@@ -1794,7 +1720,7 @@ persistent actor Quote {
       return #err(#InvalidInput("There are no times to change"));
     let booking : VisitBooking = { b with status = #NewTimesRequested; booked = null; updatedAt = Time.now() };
     visitBookings.add(quoteId, booking);
-    notify("visit_new_times_requested", ?q.contractor, quoteId, bookingSummary(r));
+    notify(NotifyKinds.VISIT_NEW_TIMES_REQUESTED, ?q.contractor, quoteId, bookingSummary(r));
     #ok(booking)
   };
 
@@ -1812,8 +1738,14 @@ persistent actor Quote {
     if (b.status == #Cancelled) return #err(#InvalidInput("The visit is already cancelled"));
     let booking : VisitBooking = { b with status = #Cancelled; booked = null; updatedAt = Time.now() };
     visitBookings.add(quoteId, booking);
-    notify("visit_cancelled", if (byContractor) ?r.homeowner else ?q.contractor, quoteId, bookingSummary(r));
+    notify(NotifyKinds.VISIT_CANCELLED, if (byContractor) ?r.homeowner else ?q.contractor, quoteId, bookingSummary(r));
     #ok(booking)
+  };
+
+  /// True when `caller` is the requester of the request behind `q` (and
+  /// hasn't sold the home since).
+  private func requesterOfQuote(q: Quote, caller: Principal) : Bool {
+    switch (requests.get(q.requestId)) { case (?r) isRequester(r, caller); case null false }
   };
 
   /// The visit bookings on these quotes the caller can see: the quote's
@@ -1823,11 +1755,10 @@ persistent actor Quote {
   public query(msg) func getVisitBookings(quoteIds: [Text]) : async [VisitBooking] {
     let out = List.empty<VisitBooking>();
     let privileged = isAdmin(msg.caller) or isNotifier(msg.caller);
-    for (id in quoteIds.sliceToArray(0, Nat.min(quoteIds.size(), MAX_VISIT_LOOKUP)).values()) {
+    for (id in quoteIds.sliceToArray(0, Nat.min(quoteIds.size(), Visits.MAX_LOOKUP)).values()) {
       switch (visitBookings.get(id), quotes.get(id)) {
         case (?b, ?q) {
-          let homeowner = switch (requests.get(q.requestId)) { case (?r) r.homeowner == msg.caller; case null false };
-          if (privileged or q.contractor == msg.caller or homeowner) out.add(b);
+          if (privileged or q.contractor == msg.caller or requesterOfQuote(q, msg.caller)) out.add(b);
         };
         case _ {};
       };
@@ -1841,16 +1772,11 @@ persistent actor Quote {
 
   type ActingAgent = { contractor: Principal; stamp: AgentStamp; maxQuoteCents: ?Nat };
 
-  private func scopeIn(scopes: [AgentScope], s: AgentScope) : Bool {
-    Option.isSome(scopes.find(func x = x == s))
-  };
-
-  private func agentRegistration(agent: Principal) : async* Result.Result<?AgentRegistration, Error> {
+  /// The agent's live registration on the contractor canister, or why it
+  /// couldn't be read.
+  private func agentRegistration(agent: Principal) : async* Result.Result<?AgentKeys.AgentRegistration, Error> {
     if (contrCanisterId == "") return #err(#Unavailable(Canisters.unavailable("contractor")));
-    let c = actor(contrCanisterId) : actor {
-      getAgentRegistration : shared query (Principal) -> async ?AgentRegistration;
-    };
-    try { #ok(await c.getAgentRegistration(agent)) }
+    try { #ok(await AgentKeys.registry(contrCanisterId).getAgentRegistration(agent)) }
     catch (_) { #err(#Unavailable(Canisters.unavailable("contractor"))) }
   };
 
@@ -1863,7 +1789,7 @@ persistent actor Quote {
     switch (reg) {
       case null { #err(#NotAuthorized) };
       case (?r) {
-        if (not scopeIn(r.scopes, scope)) return #err(#NotAuthorized);
+        if (not AgentKeys.hasScope(r.scopes, scope)) return #err(#NotAuthorized);
         if (not tryConsumeUpdateSlot(r.contractor)) return #err(#RateLimited);
         #ok({ contractor = r.contractor; stamp = { agent; name = r.name; at = Time.now() }; maxQuoteCents = r.maxQuoteCents })
       };
@@ -1872,6 +1798,11 @@ persistent actor Quote {
 
   private func acceptsAgentOffers(homeowner: Principal) : Bool {
     Option.isNull(agentOffersOff.get(homeowner))
+  };
+
+  /// Whether the homeowner behind `q` lets contractors' agents see and act on it.
+  private func quoteOpenToAgents(q: Quote) : Bool {
+    switch (requests.get(q.requestId)) { case (?r) acceptsAgentOffers(r.homeowner); case null false }
   };
 
   private transient let AGENTS_OFF_MSG = "This homeowner takes quotes and visit times from contractors directly, not from their assistants.";
@@ -1888,21 +1819,22 @@ persistent actor Quote {
     }))
   };
 
-  /// The agent's contractor's quotes, each with its visit. Scope ReadLeads.
+  /// The agent's contractor's quotes, each with its visit. The visit is left
+  /// out where the homeowner turned agent offers off (S-5, security audit
+  /// 2026-11-30). Scope ReadLeads.
   public composite query(msg) func agentGetMyQuotes() : async Result.Result<[AgentQuoteView], Error> {
     if (msg.caller.isAnonymous()) return #err(#NotAuthorized);
     if (contrCanisterId == "") return #err(#Unavailable(Canisters.unavailable("contractor")));
-    let c = actor(contrCanisterId) : actor {
-      getAgentRegistration : shared query (Principal) -> async ?AgentRegistration;
-    };
-    let reg = try { await c.getAgentRegistration(msg.caller) }
+    let reg = try { await AgentKeys.registry(contrCanisterId).getAgentRegistration(msg.caller) }
               catch (_) { return #err(#Unavailable(Canisters.unavailable("contractor"))) };
     switch (reg) {
       case null { #err(#NotAuthorized) };
       case (?r) {
-        if (not scopeIn(r.scopes, #ReadLeads)) return #err(#NotAuthorized);
+        if (not AgentKeys.hasScope(r.scopes, #ReadLeads)) return #err(#NotAuthorized);
         #ok(Index.records(quotesByContractor, r.contractor.toText(), quotes)
-          .map(func(q: Quote) : AgentQuoteView { { quote = q; visit = visitBookings.get(q.id) } })
+          .map(func(q: Quote) : AgentQuoteView {
+            { quote = q; visit = if (quoteOpenToAgents(q)) visitBookings.get(q.id) else null }
+          })
           .toArray())
       };
     }
@@ -1937,15 +1869,9 @@ persistent actor Quote {
   public shared(msg) func agentOfferVisitTimes(quoteId: Text, slots: [VisitSlot], note: Text) : async Result.Result<VisitBooking, Error> {
     switch (requireActive(msg.caller)) { case (#err(e)) return #err(e); case _ {} };
     let a = switch (await* asAgent(msg.caller, #OfferVisitTimes)) { case (#err(e)) return #err(e); case (#ok(a)) a };
-    switch (quotes.get(quoteId)) {
-      case null { return #err(#NotFound) };
-      case (?q) {
-        switch (requests.get(q.requestId)) {
-          case (?r) { if (not acceptsAgentOffers(r.homeowner)) return #err(#InvalidInput(AGENTS_OFF_MSG)) };
-          case null { return #err(#NotFound) };
-        };
-      };
-    };
+    let q = switch (quotes.get(quoteId)) { case null { return #err(#NotFound) }; case (?q) q };
+    if (requests.get(q.requestId) == null) return #err(#NotFound);
+    if (not quoteOpenToAgents(q)) return #err(#InvalidInput(AGENTS_OFF_MSG));
     let res = offerVisitTimesAs(a.contractor, quoteId, slots, note);
     switch (res) { case (#ok(_)) visitOfferedByAgent.add(quoteId, a.stamp); case _ {} };
     res
@@ -1959,8 +1885,7 @@ persistent actor Quote {
     for (id in quoteIds.sliceToArray(0, Nat.min(quoteIds.size(), MAX_AGENT_LOOKUP)).values()) {
       switch (quotes.get(id)) {
         case (?q) {
-          let homeowner = switch (requests.get(q.requestId)) { case (?r) r.homeowner == msg.caller; case null false };
-          if (q.contractor == msg.caller or homeowner or isAdmin(msg.caller)) {
+          if (q.contractor == msg.caller or requesterOfQuote(q, msg.caller) or isAdmin(msg.caller)) {
             let sent = quoteSentByAgent.get(id);
             let offered = visitOfferedByAgent.get(id);
             if (Option.isSome(sent) or Option.isSome(offered)) {
@@ -1988,26 +1913,13 @@ persistent actor Quote {
 
   // ─── In-app payments (Stripe Connect) ────────────────────────────────────────
 
-  private transient let MAX_PAYMENT_LOOKUP = 100;
-  private transient let MAX_REF_CHARS = 255;
-
   private func isPaymentRelay(p: Principal) : Bool {
     isAdmin(p) or Admin.contains(paymentRelayEntries, p)
   };
 
   /// The card price: the bid grossed up so a 2.9% + 30¢ card fee leaves the
   /// bid, rounded up to the cent.
-  public query func cardPriceFor(bidCents: Nat) : async Nat { cardPrice(bidCents) };
-  private func cardPrice(bidCents: Nat) : Nat {
-    ((bidCents + 30) * 1000 + 970) / 971
-  };
-
-  private func platformFee(method: JobPaymentMethod, bidCents: Nat, referralFeeCents: Nat) : Nat {
-    switch (method) {
-      case (#Bank) referralFeeCents;
-      case (#Card) referralFeeCents + (cardPrice(bidCents) - bidCents);
-    }
-  };
+  public query func cardPriceFor(bidCents: Nat) : async Nat { JobPayments.cardPrice(bidCents) };
 
   /// Admin: allow or revoke the Worker's identity for payments.
   public shared(msg) func addPaymentRelay(p: Principal) : async Result.Result<(), Error> {
@@ -2023,10 +1935,11 @@ persistent actor Quote {
   };
 
   /// Relay only: a contractor's Stripe Connect account, after onboarding and
-  /// on every account.updated event.
+  /// on every account.updated event. (The Worker checks, before each
+  /// checkout, that Stripe's account names this contractor: S-7.)
   public shared(msg) func relaySetPayoutAccount(contractor: Principal, account: PayoutAccount) : async Result.Result<(), Error> {
     if (not isPaymentRelay(msg.caller)) return #err(#NotAuthorized);
-    if (account.accountId.size() == 0 or account.accountId.size() > MAX_REF_CHARS)
+    if (account.accountId.size() == 0 or account.accountId.size() > JobPayments.MAX_REF_CHARS)
       return #err(#InvalidInput("accountId is invalid"));
     payoutAccounts.add(contractor, { account with updatedAt = Time.now() });
     #ok(())
@@ -2047,7 +1960,7 @@ persistent actor Quote {
   /// pairs. Open to any caller, like a contractor's profile. At most 100.
   public query func getPayoutReady(contractors: [Principal]) : async [(Principal, Bool)] {
     let out = List.empty<(Principal, Bool)>();
-    for (c in contractors.sliceToArray(0, Nat.min(contractors.size(), MAX_PAYMENT_LOOKUP)).values()) {
+    for (c in contractors.sliceToArray(0, Nat.min(contractors.size(), JobPayments.MAX_LOOKUP)).values()) {
       out.add((c, switch (payoutAccounts.get(c)) { case (?a) a.transfersActive; case null false }));
     };
     out.toArray()
@@ -2057,13 +1970,12 @@ persistent actor Quote {
   /// it can't be paid in the app by `payer`.
   private func payable(quoteId: Text, payer: Principal) : Result.Result<(Quote, QuoteRequest, PayoutAccount), Error> {
     let (q, r) = switch (acceptedQuote(quoteId)) { case (#err(e)) return #err(e); case (#ok(x)) x };
-    if (r.homeowner != payer) return #err(#NotAuthorized);
-    switch (jobPayments.get(quoteId)) {
-      case (?p) {
-        if (p.status == #Paid) return #err(#InvalidInput("This job is already paid"));
-        if (p.status == #Processing) return #err(#InvalidInput("A bank payment for this job is already on its way"));
-      };
-      case null {};
+    if (not isRequester(r, payer)) return #err(#NotAuthorized);
+    if (paymentInProgress(quoteId)) {
+      return #err(#InvalidInput(switch (jobPayments.get(quoteId)) {
+        case (?{ status = #Paid }) "This job is already paid";
+        case _ "A bank payment for this job is already on its way";
+      }));
     };
     let a = switch (payoutAccounts.get(q.contractor)) {
       case (?a) a;
@@ -2071,6 +1983,14 @@ persistent actor Quote {
     };
     if (not a.transfersActive) return #err(#InvalidInput("This contractor's payment setup isn't finished yet"));
     #ok((q, r, a))
+  };
+
+  /// True when money for the job has moved or is moving (#Processing or #Paid).
+  private func paymentInProgress(quoteId: Text) : Bool {
+    switch (jobPayments.get(quoteId)) {
+      case (?p) p.status == #Paid or p.status == #Processing;
+      case null false;
+    }
   };
 
   /// Relay only: `payer` wants to pay `quoteId` in the app. Checks they are
@@ -2081,92 +2001,126 @@ persistent actor Quote {
     if (not isPaymentRelay(msg.caller)) return #err(#NotAuthorized);
     switch (payable(quoteId, payer)) { case (#err(e)) return #err(e); case (#ok(_)) {} };
     var referral = 0;
+    var held = false;
     if (feeCanisterId != "") {
-      let held = try { await Canisters.fee(feeCanisterId).holdReferralFeeInApp(quoteId) } catch (_) {
+      let res = try { await Canisters.fee(feeCanisterId).holdReferralFeeInApp(quoteId) } catch (_) {
         return #err(#Unavailable("Payments are unavailable right now. Please try again."))
       };
-      switch (held) {
-        case (#ok(?cents)) referral := cents;
+      switch (res) {
+        case (#ok(?cents)) { referral := cents; held := true };
         case (#ok(null)) {};
         case (#err(_)) return #err(#Unavailable("Payments are unavailable right now. Please try again."));
       };
     };
     // Re-read after the await.
-    let (q, r, a) = switch (payable(quoteId, payer)) { case (#err(e)) return #err(e); case (#ok(x)) x };
-    #ok({
-      quoteId; requestId = r.id; contractor = q.contractor; homeowner = r.homeowner; accountId = a.accountId;
-      bidCents = q.amount; cardCents = cardPrice(q.amount); referralFeeCents = referral;
-    })
+    switch (payable(quoteId, payer)) {
+      case (#ok((q, r, a))) {
+        #ok({
+          quoteId; requestId = r.id; contractor = q.contractor; homeowner = r.homeowner; accountId = a.accountId;
+          bidCents = q.amount; cardCents = JobPayments.cardPrice(q.amount); referralFeeCents = referral;
+        })
+      };
+      case (#err(e)) {
+        // S-9: the payment can't go ahead after all, so the hold just taken
+        // would only delay the usual charge. A payment already on its way
+        // keeps it.
+        if (held and not paymentInProgress(quoteId)) {
+          try { ignore await Canisters.fee(feeCanisterId).releaseReferralFeeInApp(quoteId) } catch (_) {};
+        };
+        #err(e)
+      };
+    }
   };
 
   /// Relay only: a checkout was opened for the terms relayPrepareJobPayment
-  /// gave. Replaces an earlier Started or Failed attempt.
+  /// gave. Replaces an earlier Started or Failed attempt; the replaced
+  /// checkout is remembered, so a payment made through it still counts (S-2).
   public shared(msg) func relayRecordJobPayment(
     quoteId: Text, payer: Principal, method: JobPaymentMethod, referralFeeCents: Nat, checkoutRef: Text
   ) : async Result.Result<JobPayment, Error> {
     if (not isPaymentRelay(msg.caller)) return #err(#NotAuthorized);
-    if (checkoutRef.size() == 0 or checkoutRef.size() > MAX_REF_CHARS) return #err(#InvalidInput("checkoutRef is invalid"));
+    if (checkoutRef.size() == 0 or checkoutRef.size() > JobPayments.MAX_REF_CHARS) return #err(#InvalidInput("checkoutRef is invalid"));
     let (q, r, _) = switch (payable(quoteId, payer)) { case (#err(e)) return #err(e); case (#ok(x)) x };
     if (referralFeeCents > q.amount) return #err(#InvalidInput("referralFeeCents is invalid"));
     let now = Time.now();
     let p : JobPayment = {
       quoteId; requestId = r.id; contractor = q.contractor; homeowner = r.homeowner; method;
       bidCents = q.amount;
-      amountCents = switch (method) { case (#Bank) q.amount; case (#Card) cardPrice(q.amount) };
-      platformFeeCents = platformFee(method, q.amount, referralFeeCents);
+      amountCents = JobPayments.amountFor(method, q.amount);
+      platformFeeCents = JobPayments.platformFee(method, q.amount, referralFeeCents);
       referralFeeCents; status = #Started; checkoutRef; paymentRef = "";
       createdAt = now; updatedAt = now;
     };
     jobPayments.add(quoteId, p);
+    let earlier = (checkoutAttempts.get(quoteId) ?? []).filter(func(a : JobPayments.CheckoutAttempt) : Bool { a.checkoutRef != checkoutRef });
+    let kept = if (earlier.size() >= JobPayments.MAX_ATTEMPTS) earlier.sliceToArray(earlier.size() - JobPayments.MAX_ATTEMPTS + 1 : Int, earlier.size()) else earlier;
+    checkoutAttempts.add(quoteId, kept.concat([{ checkoutRef; method; referralFeeCents; recordedAt = now }]));
     #ok(p)
   };
 
-  /// Relay only: Stripe reported the payment's progress. #Paid settles the
+  private func notifyPayment(p: JobPayment) {
+    let amountLabel = "$" # (p.bidCents / 100).toText();
+    switch (p.status) {
+      case (#Processing) { notify(NotifyKinds.JOB_PAYMENT_PROCESSING, ?p.contractor, p.quoteId, amountLabel) };
+      case (#Paid) {
+        notify(NotifyKinds.JOB_PAYMENT_PAID, ?p.contractor, p.quoteId, amountLabel);
+        notify(NotifyKinds.JOB_PAYMENT_RECEIPT, ?p.homeowner, p.requestId, amountLabel);
+      };
+      case (#Failed) { notify(NotifyKinds.JOB_PAYMENT_FAILED, ?p.homeowner, p.requestId, amountLabel) };
+      case (#Started) {};
+    };
+  };
+
+  /// Settle a paid payment's referral fee on the fee canister. Idempotent:
+  /// the fee canister answers the same for the same payment, so a retried
+  /// event settles a fee a failed call left open (S-1, security audit
+  /// 2026-11-30) and reports a refund that is still owed again.
+  private func settleFee(p: JobPayment) : async* Result.Result<PaymentUpdate, Error> {
+    let none = { payment = p; refundCents = 0; refundPayment = false };
+    if (feeCanisterId == "" or p.referralFeeCents == 0) return #ok(none);
+    let settled = try { await Canisters.fee(feeCanisterId).settleReferralFeeInApp(p.quoteId, "inapp:" # p.paymentRef) } catch (_) {
+      return #err(#Unavailable("Could not record the referral fee"))
+    };
+    switch (settled) {
+      case (#ok(true)) #ok(none);
+      case (#ok(false)) #ok({ none with refundCents = p.referralFeeCents });
+      case (#err(_)) #err(#Unavailable("Could not record the referral fee"));
+    }
+  };
+
+  /// Relay only: Stripe reported a checkout's progress. #Paid settles the
   /// referral fee on the fee canister; when it had already been paid another
-  /// way, refundCents says how much of HomeGentic's share to give back.
-  /// Repeating an update is harmless.
+  /// way, refundCents says how much of HomeGentic's share to give back. A
+  /// payment through a checkout this job no longer needs comes back with
+  /// refundPayment = true. Repeating an update is harmless, and a repeat
+  /// after a failed fee call finishes the settlement.
   public shared(msg) func relayUpdateJobPayment(
     quoteId: Text, checkoutRef: Text, status: JobPaymentStatus, paymentRef: Text
   ) : async Result.Result<PaymentUpdate, Error> {
     if (not isPaymentRelay(msg.caller)) return #err(#NotAuthorized);
-    if (paymentRef.size() > MAX_REF_CHARS) return #err(#InvalidInput("paymentRef is invalid"));
+    if (paymentRef.size() > JobPayments.MAX_REF_CHARS) return #err(#InvalidInput("paymentRef is invalid"));
     let p = switch (jobPayments.get(quoteId)) { case null return #err(#NotFound); case (?p) p };
-    // A late event for an older checkout of the same quote changes nothing.
-    if (p.checkoutRef != checkoutRef) return #ok({ payment = p; refundCents = 0 });
-    if (p.status == #Paid or p.status == status) return #ok({ payment = p; refundCents = 0 });
-    if (status == #Started) return #err(#InvalidInput("status is invalid"));
-    let updated = { p with status; paymentRef = if (paymentRef == "") p.paymentRef else paymentRef; updatedAt = Time.now() };
-    jobPayments.add(quoteId, updated);
-    let amountLabel = "$" # (p.bidCents / 100).toText();
-    switch (status) {
-      case (#Processing) { notify("job_payment_processing", ?p.contractor, quoteId, amountLabel) };
-      case (#Paid) {
-        notify("job_payment_paid", ?p.contractor, quoteId, amountLabel);
-        notify("job_payment_receipt", ?p.homeowner, p.requestId, amountLabel);
-      };
-      case (#Failed) { notify("job_payment_failed", ?p.homeowner, p.requestId, amountLabel) };
-      case (#Started) {};
-    };
-    if (feeCanisterId == "" or p.referralFeeCents == 0) return #ok({ payment = updated; refundCents = 0 });
-    let fee = Canisters.fee(feeCanisterId);
-    switch (status) {
-      case (#Paid) {
-        // The payment already went through; a fee-canister failure here is
-        // reported so the Worker retries the event (settling is idempotent).
-        let settled = try { await fee.settleReferralFeeInApp(quoteId, "inapp:" # updated.paymentRef) } catch (_) {
-          return #err(#Unavailable("Could not record the referral fee"))
-        };
-        switch (settled) {
-          case (#ok(true)) #ok({ payment = updated; refundCents = 0 });
-          case (#ok(false)) #ok({ payment = updated; refundCents = p.referralFeeCents });
-          case (#err(_)) #err(#Unavailable("Could not record the referral fee"));
+    let attempt = (checkoutAttempts.get(quoteId) ?? []).find(func(a : JobPayments.CheckoutAttempt) : Bool { a.checkoutRef == checkoutRef });
+    let unchanged = { payment = p; refundCents = 0; refundPayment = false };
+    switch (JobPayments.step(p, attempt, checkoutRef, status, paymentRef, Time.now())) {
+      case (#invalid(m)) #err(#InvalidInput(m));
+      case (#unchanged) #ok(unchanged);
+      case (#duplicate) #ok({ unchanged with refundPayment = true });
+      case (#settleAgain) await* settleFee(p);
+      case (#apply(next)) {
+        jobPayments.add(quoteId, next);
+        notifyPayment(next);
+        switch (next.status) {
+          case (#Paid) await* settleFee(next);
+          case (#Failed) {
+            if (feeCanisterId != "" and next.referralFeeCents > 0) {
+              try { ignore await Canisters.fee(feeCanisterId).releaseReferralFeeInApp(quoteId) } catch (_) {};
+            };
+            #ok({ unchanged with payment = next })
+          };
+          case _ #ok({ unchanged with payment = next });
         }
       };
-      case (#Failed) {
-        try { ignore await fee.releaseReferralFeeInApp(quoteId) } catch (_) {};
-        #ok({ payment = updated; refundCents = 0 })
-      };
-      case _ { #ok({ payment = updated; refundCents = 0 }) };
     }
   };
 
@@ -2175,13 +2129,48 @@ persistent actor Quote {
   public query(msg) func getJobPayments(quoteIds: [Text]) : async [JobPayment] {
     let out = List.empty<JobPayment>();
     let privileged = isPaymentRelay(msg.caller) or isNotifier(msg.caller);
-    for (id in quoteIds.sliceToArray(0, Nat.min(quoteIds.size(), MAX_PAYMENT_LOOKUP)).values()) {
+    for (id in quoteIds.sliceToArray(0, Nat.min(quoteIds.size(), JobPayments.MAX_LOOKUP)).values()) {
       switch (jobPayments.get(id)) {
-        case (?p) { if (privileged or p.contractor == msg.caller or p.homeowner == msg.caller) out.add(p) };
+        case (?p) {
+          let homeowner = switch (requests.get(p.requestId)) { case (?r) isRequester(r, msg.caller); case null false };
+          if (privileged or p.contractor == msg.caller or homeowner) out.add(p);
+        };
         case null {};
       };
     };
     out.toArray()
+  };
+
+  // ─── Home sales (S-6, security audit 2026-11-30) ──────────────────────────────
+
+  /// True when `caller` asked for `r` and still holds the home: a seller
+  /// stops reading the requests, quotes, visits and payments of a home they
+  /// sold (as job does since X-8). Co-owners and managers act through the
+  /// property canister (authorize), as before.
+  private func isRequester(r: QuoteRequest, caller: Principal) : Bool {
+    r.homeowner == caller and not soldHome(r.propertyId, caller)
+  };
+
+  private func soldHome(propertyId: Text, p: Principal) : Bool {
+    switch (homeSellers.get(propertyId)) {
+      case (?list) Option.isSome(list.find(func(x : Principal) : Bool { x == p }));
+      case null false;
+    }
+  };
+
+  /// The property canister reports that `from` sold `propertyId` to `to`.
+  /// `from` stops reading the home's quote records; `to` loses any earlier
+  /// mark, so buying a home back restores the view. Property canister and
+  /// admins only.
+  public shared(msg) func propertyTransferred(propertyId: Text, from: Principal, to: Principal) : async Result.Result<(), Error> {
+    if (msg.caller.toText() != propCanisterId and not isAdmin(msg.caller)) return #err(#NotAuthorized);
+    if (propertyId.size() == 0 or propertyId.size() > 100) return #err(#InvalidInput("invalid propertyId"));
+    let list = (homeSellers.get(propertyId) ?? []).filter(func(x : Principal) : Bool { x != from and x != to });
+    let grown = if (from == to) list else list.concat([from]);
+    // Keep the 100 most recent sellers of one home.
+    let next = if (grown.size() > 100) grown.sliceToArray(grown.size() - 100 : Int, grown.size()) else grown;
+    if (next.size() == 0) homeSellers.remove(propertyId) else homeSellers.add(propertyId, next);
+    #ok(())
   };
 
   // ─── Account Deletion ────────────────────────────────────────────────────────
@@ -2241,6 +2230,7 @@ persistent actor Quote {
         quoteSentByAgent.remove(qid);
         visitOfferedByAgent.remove(qid);
         jobPayments.remove(qid);
+        checkoutAttempts.remove(qid);
         deletedRefs.add(qid);
         removed += 1;
       };

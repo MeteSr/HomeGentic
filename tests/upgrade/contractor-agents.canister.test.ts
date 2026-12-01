@@ -21,6 +21,12 @@
  *  CA.12 the relay records an agent's web address (Agent Card) after the
  *        Worker's domain check; one business per domain; public lookup;
  *        removed by the contractor, the relay, revoke and deleteMyData
+ *  CA.14 S-3 (security audit 2026-11-30): a link is live only once the agent
+ *        key itself accepts it; an unaccepted link can be replaced by
+ *        another business, an accepted one can't, and a revoked key relinked
+ *        elsewhere stays dead until the agent accepts again
+ *  CA.15 S-5: agentGetMyQuotes leaves out the visit of a homeowner who
+ *        turned agent offers off
  *  (CA.2 also: anyone may check a key, but only the contractor, the agent,
  *  admins and quote see its quote limit)
  *
@@ -90,6 +96,12 @@ describe("contractor agent keys", () => {
     days: 30n,
     ...over,
   });
+  /** Link `agentId` for `who` and have the agent accept it (S-3). */
+  const linkLive = async (who: Identity, agentId: Identity, over: Record<string, unknown> = {}) => {
+    const l = ok<any>(await as("contractor", who).linkAgent(link(agentId.getPrincipal(), over)));
+    ok(await as("contractor", agentId).acceptAgentLink(who.getPrincipal()));
+    return l;
+  };
   const register = async (who: Identity, name: string) =>
     ok(
       await as("contractor", who).register({
@@ -160,7 +172,7 @@ describe("contractor agent keys", () => {
   });
 
   it("CA.2 a verified contractor links an agent, and nobody else can claim it", async () => {
-    const l = ok<any>(await as("contractor", pro).linkAgent(link(agent.getPrincipal())));
+    const l = await linkLive(pro, agent);
     expect(l.agent.toText()).toBe(agent.getPrincipal().toText());
     expect(l.contractor.toText()).toBe(pro.getPrincipal().toText());
     expect(l.name).toBe("Front desk");
@@ -195,11 +207,7 @@ describe("contractor agent keys", () => {
     expect((await as("contractor", pro).getMyAgents()).length).toBe(1);
 
     // Read-only agent (no quoting, so no cap needed).
-    ok(
-      await as("contractor", pro).linkAgent(
-        link(readOnlyAgent.getPrincipal(), { scopes: [{ ReadLeads: null }], maxQuoteCents: [] }),
-      ),
-    );
+    await linkLive(pro, readOnlyAgent, { scopes: [{ ReadLeads: null }], maxQuoteCents: [] });
 
     // At most 5 agents per contractor.
     for (let i = 0; i < 3; i++)
@@ -243,7 +251,7 @@ describe("contractor agent keys", () => {
         sourceDate: "2026-11-24",
       }),
     );
-    ok(await as("contractor", licensed).linkAgent(link(licensedAgent.getPrincipal())));
+    await linkLive(licensed, licensedAgent);
     const reg = (await as("contractor", stranger).getAgentRegistration(licensedAgent.getPrincipal()))[0];
     expect(reg.verifiedBy).toEqual({ License: "CAC1817000" });
 
@@ -265,7 +273,7 @@ describe("contractor agent keys", () => {
 
   it("CA.4 revoke and expiry end a registration", async () => {
     const temp = createIdentity("ca-temp");
-    ok(await as("contractor", pro).linkAgent(link(temp.getPrincipal(), { days: 1n })));
+    await linkLive(pro, temp, { days: 1n });
     expect(errKey(await as("contractor", stranger).revokeAgent(temp.getPrincipal()))).toBe("NotAuthorized");
     expect(errKey(await as("contractor", unverified).revokeAgent(temp.getPrincipal()))).toBe("NotAuthorized");
     expect((await as("contractor", stranger).getAgentRegistration(temp.getPrincipal())).length).toBe(1);
@@ -388,13 +396,19 @@ describe("contractor agent keys", () => {
     expect(pub.cardName).toBe("Acme front desk");
 
     // Another business can't claim the same domain.
-    ok(await as("contractor", unverified).linkAgent(link(otherAgent.getPrincipal())));
+    await linkLive(unverified, otherAgent);
     expect(errKey(await record(relay, unverified, {}, otherAgent.getPrincipal()))).toBe("AlreadyExists");
 
     // The relay lists endpoints for its weekly re-check; nobody else can.
     const listed = ok<any[]>(await as("contractor", relay).relayListAgentEndpoints(0n));
     expect(listed.map((x) => x.agent.toText())).toContain(a.toText());
     expect(errKey(await as("contractor", stranger).relayListAgentEndpoints(0n))).toBe("NotAuthorized");
+    // C-9: the same list paged by the last agent seen, so a drop mid-run doesn't skip one.
+    const first = ok<any[]>(await as("contractor", relay).relayListAgentEndpointsAfter([]));
+    expect(first.map((x) => x.agent.toText())).toEqual(listed.map((x) => x.agent.toText()));
+    const last = first[first.length - 1].agent;
+    expect(ok<any[]>(await as("contractor", relay).relayListAgentEndpointsAfter([last]))).toEqual([]);
+    expect(errKey(await as("contractor", stranger).relayListAgentEndpointsAfter([]))).toBe("NotAuthorized");
 
     // A failed re-check drops it; the contractor can remove it too. Either frees the domain.
     expect(errKey(await as("contractor", stranger).relayDropAgentEndpoint(a))).toBe("NotAuthorized");
@@ -430,6 +444,47 @@ describe("contractor agent keys", () => {
         .sort();
     expect(await domains(pro)).toEqual(["acme.example", "bot.acme-ro.example"]);
     expect(await domains(stranger)).toEqual([]);
+  });
+
+  it("CA.14 a link is live only once the agent accepts it", async () => {
+    const key = createIdentity("ca-pending-key");
+    const k = key.getPrincipal();
+    ok(await as("contractor", pro).linkAgent(link(k)));
+    // Not live yet: nobody, quote included, treats the key as Acme's.
+    expect(await as("contractor", stranger).getAgentRegistration(k)).toEqual([]);
+    expect(errKey(await as("quote", key).agentGetOpenRequests())).toBe("NotAuthorized");
+    expect((await as("contractor", pro).getMyPendingAgents()).map((p: Principal) => p.toText())).toEqual([k.toText()]);
+    // Only the key itself accepts, and only for the business that linked it.
+    expect(errKey(await as("contractor", stranger).acceptAgentLink(pro.getPrincipal()))).toBe("NotFound");
+    expect(errKey(await as("contractor", key).acceptAgentLink(unverified.getPrincipal()))).toBe("NotFound");
+    // An unaccepted link can't hold the key against the business that runs it.
+    ok(await as("contractor", unverified).linkAgent(link(k)));
+    expect(await as("contractor", pro).getMyPendingAgents()).toEqual([]);
+    ok(await as("contractor", key).acceptAgentLink(unverified.getPrincipal()));
+    expect((await as("contractor", stranger).getAgentRegistration(k))[0].contractor.toText()).toBe(
+      unverified.getPrincipal().toText(),
+    );
+    expect(await as("contractor", unverified).getMyPendingAgents()).toEqual([]);
+    // Accepted: held. Renewing by the same business keeps it live.
+    expect(errKey(await as("contractor", pro).linkAgent(link(k)))).toBe("AlreadyExists");
+    ok(await as("contractor", unverified).linkAgent(link(k, { days: 10n })));
+    expect((await as("contractor", stranger).getAgentRegistration(k)).length).toBe(1);
+    // Revoked, then linked by another business: dead until the key accepts that one.
+    ok(await as("contractor", unverified).revokeAgent(k));
+    ok(await as("contractor", pro).linkAgent(link(k)));
+    expect(await as("contractor", stranger).getAgentRegistration(k)).toEqual([]);
+    expect(errKey(await as("quote", key).agentGetOpenRequests())).toBe("NotAuthorized");
+    ok(await as("contractor", pro).revokeAgent(k));
+  });
+
+  it("CA.15 agentGetMyQuotes hides the visit of a homeowner who turned agent offers off", async () => {
+    ok(await as("quote", owner).setAgentOffersAllowed(false));
+    const rows = ok<any[]>(await as("quote", readOnlyAgent).agentGetMyQuotes());
+    expect(rows.find((r) => r.quote.id === quoteId).visit).toEqual([]);
+    // The contractor still sees it.
+    expect((await as("quote", pro).getVisitBookings([quoteId])).length).toBe(1);
+    ok(await as("quote", owner).setAgentOffersAllowed(true));
+    expect(ok<any[]>(await as("quote", readOnlyAgent).agentGetMyQuotes()).find((r) => r.quote.id === quoteId).visit).toHaveLength(1);
   });
 
   it("CA.10 links and stamps survive upgrades of both canisters", async () => {

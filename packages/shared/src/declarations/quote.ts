@@ -133,7 +133,7 @@ export const idlFactory = ({ IDL }: any) => {
     cardCents:        IDL.Nat,
     referralFeeCents: IDL.Nat,
   });
-  const PaymentUpdate = IDL.Record({ payment: JobPayment, refundCents: IDL.Nat });
+  const PaymentUpdate = IDL.Record({ payment: JobPayment, refundCents: IDL.Nat, refundPayment: IDL.Bool });
 
   // Contractor agents (an agent's key acts for its contractor; see contractor.linkAgent)
   const AgentStamp = IDL.Record({ agent: IDL.Principal, name: IDL.Text, at: IDL.Int });

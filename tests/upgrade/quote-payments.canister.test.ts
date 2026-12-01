@@ -17,6 +17,15 @@
  *  QP.7 getJobPayments shows a payment only to its homeowner, contractor and
  *       the relay; getPayoutReady and getMyPayoutAccount
  *  QP.8 payments survive an upgrade; deleteMyData drops them
+ *  QP.9 S-1 (security audit 2026-11-30): when the fee canister fails while
+ *       a payment is marked Paid, the retried event settles the referral fee
+ *       (and keeps reporting a refund that is still owed)
+ *  QP.10 S-2: a payment through a checkout that was replaced is applied when
+ *       the job isn't paid yet, and reported for a full refund when it is
+ *  QP.11 S-9: a hold taken for a payment that then can't go ahead is released
+ *  QP.12 S-6: after a sale the seller stops reading the home's quotes,
+ *       visits, payments and agent activity, and can't pay; buying back
+ *       restores it
  *
  * Run: cd tests/upgrade && npx vitest run quote-payments.canister.test.ts
  * (needs .dfx/local/canisters/{quote,fee}/*.wasm)
@@ -27,7 +36,7 @@ import { readFileSync } from "fs";
 import { PocketIc, createIdentity } from "@dfinity/pic";
 import { IDL } from "@icp-sdk/core/candid";
 import type { Identity } from "@icp-sdk/core/agent";
-import { createPic, wasmPath, CONTROLLER } from "./__helpers__/setup";
+import { createPic, wasmPath, CONTROLLER, sameRound } from "./__helpers__/setup";
 import { serviceFromWasm } from "./__helpers__/candid";
 
 type R<T> = { ok: T } | { err: Record<string, unknown> };
@@ -314,5 +323,116 @@ describe("quote: paying a contractor in the app", () => {
     expect(await as("quote", pro).getMyPayoutAccount()).toEqual([]);
     ok(await as("quote", owner).deleteMyData());
     expect(await as("quote", admin).getJobPayments([q])).toEqual([]);
+  });
+  it("QP.9 a referral fee left unsettled by a fee-canister failure is settled on the retry", async () => {
+    // QP.8 deleted the contractor's payout account.
+    ok(await as("quote", relay).relaySetPayoutAccount(pro.getPrincipal(), account()));
+    const q = await acceptedQuote(pro);
+    ok(await as("quote", relay).relayPrepareJobPayment(q, owner.getPrincipal()));
+    ok(await as("quote", relay).relayRecordJobPayment(q, owner.getPrincipal(), { Card: null }, REFERRAL, "cs_9"));
+    await pic.stopCanister({ canisterId: ids.fee, sender: CONTROLLER.getPrincipal() });
+    expect(errKey(await as("quote", relay).relayUpdateJobPayment(q, "cs_9", { Paid: null }, "pi_9"))).toBe(
+      "Unavailable",
+    );
+    await pic.startCanister({ canisterId: ids.fee, sender: CONTROLLER.getPrincipal() });
+    expect(tag((await referralFee(q)).status)).not.toBe("Paid");
+    await newEvents();
+    const retried = ok<any>(await as("quote", relay).relayUpdateJobPayment(q, "cs_9", { Paid: null }, "pi_9"));
+    expect(retried.refundCents).toBe(0n);
+    expect(retried.refundPayment).toBe(false);
+    const fee = await referralFee(q);
+    expect(tag(fee.status)).toBe("Paid");
+    expect(fee.paymentRef).toBe("inapp:pi_9");
+    // The retry doesn't notify anyone a second time.
+    expect(await newEvents()).toEqual([]);
+
+    // A refund owed because the fee was settled another way is reported again
+    // on a retry (the Worker's refund is idempotent per payment).
+    const q2 = await acceptedQuote(pro);
+    ok(await as("quote", relay).relayPrepareJobPayment(q2, owner.getPrincipal()));
+    ok(await as("quote", relay).relayRecordJobPayment(q2, owner.getPrincipal(), { Card: null }, REFERRAL, "cs_9b"));
+    ok(await as("fee", admin).waiveReferralFee((await referralFee(q2)).id, "goodwill"));
+    expect(ok<any>(await as("quote", relay).relayUpdateJobPayment(q2, "cs_9b", { Paid: null }, "pi_9b")).refundCents).toBe(
+      REFERRAL,
+    );
+    expect(ok<any>(await as("quote", relay).relayUpdateJobPayment(q2, "cs_9b", { Paid: null }, "pi_9b")).refundCents).toBe(
+      REFERRAL,
+    );
+  });
+
+  it("QP.10 a payment through a replaced checkout is applied, or refunded when the job is already paid", async () => {
+    const q = await acceptedQuote(pro);
+    ok(await as("quote", relay).relayPrepareJobPayment(q, owner.getPrincipal()));
+    ok(await as("quote", relay).relayRecordJobPayment(q, owner.getPrincipal(), { Bank: null }, REFERRAL, "cs_a"));
+    ok(await as("quote", relay).relayPrepareJobPayment(q, owner.getPrincipal()));
+    ok(await as("quote", relay).relayRecordJobPayment(q, owner.getPrincipal(), { Card: null }, REFERRAL, "cs_b"));
+
+    // An unknown checkout, or a replaced one expiring, changes nothing.
+    let u = ok<any>(await as("quote", relay).relayUpdateJobPayment(q, "cs_zz", { Paid: null }, "pi_zz"));
+    expect(u).toMatchObject({ refundPayment: false, refundCents: 0n });
+    expect(u.payment.checkoutRef).toBe("cs_b");
+    u = ok<any>(await as("quote", relay).relayUpdateJobPayment(q, "cs_a", { Failed: null }, ""));
+    expect(tag(u.payment.status)).toBe("Started");
+
+    // The homeowner paid through the replaced bank checkout: that payment counts.
+    u = ok<any>(await as("quote", relay).relayUpdateJobPayment(q, "cs_a", { Paid: null }, "pi_a"));
+    expect(u.refundPayment).toBe(false);
+    expect(tag(u.payment.status)).toBe("Paid");
+    expect(u.payment).toMatchObject({ checkoutRef: "cs_a", paymentRef: "pi_a", amountCents: BID, platformFeeCents: REFERRAL });
+    expect(tag(u.payment.method)).toBe("Bank");
+    expect((await referralFee(q)).paymentRef).toBe("inapp:pi_a");
+
+    // Then the newer card checkout was paid too: refund that one in full.
+    u = ok<any>(await as("quote", relay).relayUpdateJobPayment(q, "cs_b", { Paid: null }, "pi_b"));
+    expect(u.refundPayment).toBe(true);
+    expect(u.payment.checkoutRef).toBe("cs_a");
+    expect(((await as("quote", owner).getJobPayments([q])) as any[])[0].paymentRef).toBe("pi_a");
+  });
+
+  it("QP.11 a hold taken for a payment that can't go ahead is released", async () => {
+    const q = await acceptedQuote(pro);
+    await pic.advanceTime(61 * 24 * 3600 * 1000);
+    await pic.tick();
+    const { idlFactory } = serviceFromWasm(wasmPath("quote"));
+    const [prep] = await sameRound(pic, idlFactory, ids.quote, [
+      { as: relay, method: "relayPrepareJobPayment", args: [q, owner.getPrincipal()] },
+      { as: relay, method: "relaySetPayoutAccount", args: [pro.getPrincipal(), account(false)] },
+    ]);
+    if ("err" in prep) {
+      const due = ok<any[]>(await as("fee", admin).takeDueReferralFees());
+      expect(due.map((d) => d.fee.quoteId)).toContain(q);
+    }
+    ok(await as("quote", relay).relaySetPayoutAccount(pro.getPrincipal(), account(true)));
+  });
+
+  it("QP.12 after a sale the seller stops reading and paying the home's quotes", async () => {
+    const buyer = createIdentity("qp-buyer");
+    const q = await acceptedQuote(pro);
+    ok(await as("quote", relay).relayPrepareJobPayment(q, owner.getPrincipal()));
+    ok(await as("quote", relay).relayRecordJobPayment(q, owner.getPrincipal(), { Bank: null }, REFERRAL, "cs_12"));
+    const now = await nowNs();
+    ok(await as("quote", pro).offerVisitTimes(q, [{ startsAt: now + 2n * DAY_NS, endsAt: now + 2n * DAY_NS + 3_600_000_000_000n }], ""));
+    const reqId = ((await as("quote", owner).getJobPayments([q])) as any[])[0].requestId;
+    expect((await as("quote", owner).getVisitBookings([q])).length).toBe(1);
+
+    expect(errKey(await as("quote", stranger).propertyTransferred("PROP-QP", owner.getPrincipal(), buyer.getPrincipal()))).toBe(
+      "NotAuthorized",
+    );
+    ok(await as("quote", admin).propertyTransferred("PROP-QP", owner.getPrincipal(), buyer.getPrincipal()));
+
+    expect(await as("quote", owner).getVisitBookings([q])).toEqual([]);
+    expect(await as("quote", owner).getJobPayments([q])).toEqual([]);
+    expect(await as("quote", owner).getAgentActivity([q])).toEqual([]);
+    expect(((await as("quote", owner).getMyQuoteRequests()) as any[]).map((r) => r.id)).not.toContain(reqId);
+    expect(ok<any[]>(await as("quote", owner).getQuotesForRequest(reqId)).map((x) => x.id)).not.toContain(q);
+    expect(ok<any>(await as("quote", owner).getQuoteRequest(reqId)).propertyId).toBe("");
+    expect(errKey(await as("quote", relay).relayPrepareJobPayment(q, owner.getPrincipal()))).toBe("NotAuthorized");
+    // The contractor keeps their view.
+    expect((await as("quote", pro).getVisitBookings([q])).length).toBe(1);
+
+    // Buying the home back restores it.
+    ok(await as("quote", admin).propertyTransferred("PROP-QP", buyer.getPrincipal(), owner.getPrincipal()));
+    expect((await as("quote", owner).getVisitBookings([q])).length).toBe(1);
+    expect((await as("quote", owner).getJobPayments([q])).length).toBe(1);
   });
 });

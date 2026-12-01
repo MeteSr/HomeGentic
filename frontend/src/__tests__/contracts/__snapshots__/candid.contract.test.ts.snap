@@ -563,6 +563,15 @@ exports[`bills IDL factory > full signature snapshot 1`] = `
 
 exports[`contractor IDL factory > full signature snapshot 1`] = `
 {
+  "acceptAgentLink": {
+    "args": [
+      "principal",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; AlreadyExists; RateLimited; Unavailable:text}}",
+    ],
+  },
   "addLicenseRelay": {
     "args": [
       "principal",
@@ -739,6 +748,15 @@ exports[`contractor IDL factory > full signature snapshot 1`] = `
       "vec record {expiresAt:int; agent:principal; maxQuoteCents:opt nat; scopes:vec variant {SubmitQuote; OfferVisitTimes; ReadLeads}; name:text; createdAt:int; contractor:principal}",
     ],
   },
+  "getMyPendingAgents": {
+    "args": [],
+    "mode": [
+      "query",
+    ],
+    "rets": [
+      "vec principal",
+    ],
+  },
   "getMyProfile": {
     "args": [],
     "mode": [
@@ -844,6 +862,17 @@ exports[`contractor IDL factory > full signature snapshot 1`] = `
   "relayListAgentEndpoints": {
     "args": [
       "nat",
+    ],
+    "mode": [
+      "query",
+    ],
+    "rets": [
+      "variant {ok:vec record {agent:principal; domain:text; cardName:text; serviceUrl:text; checkedAt:int; cardUrl:text; contractor:principal}; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; AlreadyExists; RateLimited; Unavailable:text}}",
+    ],
+  },
+  "relayListAgentEndpointsAfter": {
+    "args": [
+      "opt principal",
     ],
     "mode": [
       "query",
@@ -1007,6 +1036,15 @@ exports[`contractor IDL factory > full signature snapshot 1`] = `
 
 exports[`contractor IDL factory — notification preferences (#279) > ContractorProfile includes notifyEmail, notifyPush, alertZips fields in snapshot 1`] = `
 {
+  "acceptAgentLink": {
+    "args": [
+      "principal",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; AlreadyExists; RateLimited; Unavailable:text}}",
+    ],
+  },
   "addLicenseRelay": {
     "args": [
       "principal",
@@ -1183,6 +1221,15 @@ exports[`contractor IDL factory — notification preferences (#279) > Contractor
       "vec record {expiresAt:int; agent:principal; maxQuoteCents:opt nat; scopes:vec variant {SubmitQuote; OfferVisitTimes; ReadLeads}; name:text; createdAt:int; contractor:principal}",
     ],
   },
+  "getMyPendingAgents": {
+    "args": [],
+    "mode": [
+      "query",
+    ],
+    "rets": [
+      "vec principal",
+    ],
+  },
   "getMyProfile": {
     "args": [],
     "mode": [
@@ -1288,6 +1335,17 @@ exports[`contractor IDL factory — notification preferences (#279) > Contractor
   "relayListAgentEndpoints": {
     "args": [
       "nat",
+    ],
+    "mode": [
+      "query",
+    ],
+    "rets": [
+      "variant {ok:vec record {agent:principal; domain:text; cardName:text; serviceUrl:text; checkedAt:int; cardUrl:text; contractor:principal}; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; AlreadyExists; RateLimited; Unavailable:text}}",
+    ],
+  },
+  "relayListAgentEndpointsAfter": {
+    "args": [
+      "opt principal",
     ],
     "mode": [
       "query",
@@ -5084,7 +5142,7 @@ exports[`quote IDL factory > full signature snapshot 1`] = `
     ],
     "mode": [],
     "rets": [
-      "variant {ok:record {refundCents:nat; payment:record {status:variant {Started; Failed; Paid; Processing}; method:variant {Bank; Card}; requestId:text; platformFeeCents:nat; createdAt:int; quoteId:text; referralFeeCents:nat; amountCents:nat; updatedAt:int; checkoutRef:text; bidCents:nat; homeowner:principal; paymentRef:text; contractor:principal}}; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; RateLimited; Unavailable:text}}",
+      "variant {ok:record {refundCents:nat; payment:record {status:variant {Started; Failed; Paid; Processing}; method:variant {Bank; Card}; requestId:text; platformFeeCents:nat; createdAt:int; quoteId:text; referralFeeCents:nat; amountCents:nat; updatedAt:int; checkoutRef:text; bidCents:nat; homeowner:principal; paymentRef:text; contractor:principal}; refundPayment:bool}; err:variant {Paused; InvalidInput:text; NotFound; NotAuthorized; RateLimited; Unavailable:text}}",
     ],
   },
   "removePaymentRelay": {

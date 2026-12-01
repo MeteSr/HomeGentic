@@ -317,6 +317,12 @@ export function ContractorAgentsSettings() {
                   <p style={{ fontFamily: V2_FONTS.body, fontWeight: 600, color: V2_COLORS.ink }}>{l.name}</p>
                   <p style={{ ...text, fontSize: "0.8125rem" }}>{scopeSummary(l).join(" · ")}</p>
                   <p style={{ ...text, fontSize: "0.8125rem" }}>{expiry(l)}</p>
+                  {l.pending && (
+                    <p style={{ ...text, fontSize: "0.8125rem", color: V2_COLORS.ink }}>
+                      Waiting for the agent to accept. It can't act for you until its key calls acceptAgentLink with
+                      your principal.
+                    </p>
+                  )}
                   <p
                     style={{
                       fontFamily: V2_FONTS.mono,

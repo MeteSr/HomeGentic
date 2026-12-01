@@ -508,6 +508,10 @@ persistent actor Property {
   /// Listing canister ID — set post-deploy via setListingCanisterId(). A
   /// claimed transfer tells it to take the seller's FSBO listing down (M-6).
   private var listingCanisterId        : Text        = "";
+  /// S-6 (security audit 2026-11-30): told of each sale, so the seller stops
+  /// reading the home's quote requests, visits and payments. Set with
+  /// setQuoteCanisterId (and re-read from PUBLIC_CANISTER_ID:quote).
+  private var quoteCanisterId          : Text        = "";
   /// Photo canister ID (setPhotoCanisterId / PUBLIC_CANISTER_ID:photo). M-1
   /// (security audit 2026-11-10): a hand-over tells it to keep the previous
   /// household's personal papers private to them (photo.propertyTransferred).
@@ -1009,6 +1013,7 @@ persistent actor Property {
       #setPaymentCanisterId : Any;
       #setPhotoCanisterId : Any;
       #setPropertyTaxYear : Any;
+      #setQuoteCanisterId : Any;
       #setSuccessor : Any;
       #setSystemYears : Any;
       #setUpdateRateLimit : Any;
@@ -1946,6 +1951,11 @@ persistent actor Property {
       };
       case _ {};
     };
+    // S-6 (security audit 2026-11-30): likewise for the quote records.
+    if (sale and quoteCanisterId != "") {
+      let quote : actor { propertyTransferred : shared (Text, Principal, Principal) -> async { #ok : Any; #err : Any } } = actor (quoteCanisterId);
+      try { ignore await quote.propertyTransferred(propertyId, prop.owner, to) } catch _ { Debug.print("[property] quote transfer call failed") };
+    };
     if (listingCanisterId != "") {
       let listing : actor { propertyTransferred : shared Text -> async { #ok : Any; #err : Any } } = actor (listingCanisterId);
       try { ignore await listing.propertyTransferred(propertyId) } catch _ { Debug.print("[property] listing transfer call failed") };
@@ -2874,6 +2884,13 @@ persistent actor Property {
   public shared(msg) func setJobCanisterId(id: Principal) : async Result.Result<(), Error> {
     if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
     jobCanisterId := ?id;
+    #ok(())
+  };
+
+  /// Wire the quote canister, which is told of each sale (S-6). Admin only.
+  public shared(msg) func setQuoteCanisterId(id: Principal) : async Result.Result<(), Error> {
+    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
+    quoteCanisterId := id.toText();
     #ok(())
   };
 
@@ -4793,6 +4810,7 @@ persistent actor Property {
     payCanisterId := Canisters.envId<system>("payment", payCanisterId);
     jobCanisterId := Canisters.envPrincipal<system>("job", jobCanisterId);
     listingCanisterId := Canisters.envId<system>("listing", listingCanisterId);
+    quoteCanisterId := Canisters.envId<system>("quote", quoteCanisterId);
     photoCanisterId := Canisters.envId<system>("photo", photoCanisterId);
   };
   syncCanisterIds<system>();

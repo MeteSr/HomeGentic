@@ -127,6 +127,9 @@ persistent actor Fee {
   private var listingCanisterId: Text = "";
 
   private let fees = Map.empty<Text, FeeRecord>();
+  /// S-8 (security audit 2026-11-30): feeId → the Stripe payment that paid
+  /// the platform fee, so a second payment for the same fee is refunded.
+  private let platformFeePayments = Map.empty<Text, Text>();
 
   // Secondary indexes over `fees` (transient, rebuilt on every upgrade).
   // Writes go through Index.put / Index.delete so they stay in step.
@@ -341,11 +344,34 @@ persistent actor Fee {
   /// different bid, or the fee was waived) and needs a refund, not a retry.
   public shared(msg) func relayMarkPlatformFeePaid(feeId: Text, proposalId: Text) : async Result.Result<FeeRecord, Error> {
     if (not isReferralRelay(msg.caller)) return #err(#NotAuthorized);
+    await* markPlatformFeePaid(feeId, proposalId, null)
+  };
+
+  /// As relayMarkPlatformFeePaid, naming the Stripe payment (S-8, security
+  /// audit 2026-11-30). The first payment recorded for a fee is the one that
+  /// counts: the same payment again is a harmless retry, and a different one
+  /// is #AlreadyExists, so the Worker refunds it instead of keeping a second
+  /// charge.
+  public shared(msg) func relayMarkPlatformFeePaidBy(feeId: Text, proposalId: Text, paymentRef: Text) : async Result.Result<FeeRecord, Error> {
+    if (not isReferralRelay(msg.caller)) return #err(#NotAuthorized);
+    if (paymentRef.size() == 0 or paymentRef.size() > 255) return #err(#InvalidInput("paymentRef is invalid"));
+    await* markPlatformFeePaid(feeId, proposalId, ?paymentRef)
+  };
+
+  private func markPlatformFeePaid(feeId: Text, proposalId: Text, paymentRef: ?Text) : async* Result.Result<FeeRecord, Error> {
+    switch (paymentRef, platformFeePayments.get(feeId)) {
+      case (?ref, ?first) { if (ref != first) return #err(#AlreadyExists) };
+      case _ {};
+    };
     let paid = switch (fees.get(feeId)) {
       case null { return #err(#NotFound) };
       case (?f) {
         if (f.proposalId != proposalId) return #err(#InvalidInput("This payment was for a different bid than the one the seller chose"));
         if (f.status == #Waived) return #err(#InvalidInput("This fee was waived"));
+        switch (paymentRef) {
+          case (?ref) { if (platformFeePayments.get(feeId) == null) platformFeePayments.add(feeId, ref) };
+          case null {};
+        };
         if (f.status == #Paid) f else {
           let updated = { f with status = #Paid; updatedAt = Time.now() };
           Index.put(fees, feesIndexes, feeId, updated);

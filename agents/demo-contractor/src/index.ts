@@ -22,7 +22,7 @@
  * the key directory at HOMEGENTIC_ORIGIN. Nothing is stored. The slots and
  * prices are made up for the demo.
  */
-import { verifyRequest, DIRECTORY_PATH, type PublicJwk } from "../../voice/src/a2aIdentity.ts";
+import { verifyRequest, signatureNonce, DIRECTORY_PATH, type PublicJwk } from "../../voice/src/a2aIdentity.ts";
 import { SERVICE_TYPES } from "../../../packages/shared/src/serviceTypes.ts";
 import { icOfferVisitTimes } from "./ic.ts";
 
@@ -92,12 +92,32 @@ async function homegenticKeys(env: Env, deps: Deps): Promise<PublicJwk[]> {
   return keys;
 }
 
-async function fromHomeGentic(request: Request, env: Env, deps: Deps): Promise<boolean> {
+/**
+ * Nonces of signatures already accepted, until they expire. A signature is
+ * good for a minute, so remembering two minutes is enough to refuse a
+ * replay. Per isolate: a real agent would keep it in shared storage.
+ */
+const seenNonces = new Map<string, number>();
+const NONCE_TTL_MS = 120_000;
+
+/**
+ * True when `body` arrived in a request HomeGentic signed: the signature
+ * must cover the method, path and body (S-4, security audit 2026-11-30)
+ * and its nonce must be new.
+ */
+async function fromHomeGentic(request: Request, body: string, env: Env, deps: Deps): Promise<boolean> {
   if (request.headers.get("Signature-Agent")?.trim() !== `"${env.HOMEGENTIC_ORIGIN}"`) return false;
   try {
     const keys = await homegenticKeys(env, deps);
-    const host = new URL(request.url).host;
-    return (await verifyRequest(request.headers, host, keys, Math.floor(deps.now() / 1000))).ok;
+    const url = new URL(request.url);
+    const req = { method: request.method, path: url.pathname + url.search, body };
+    if (!(await verifyRequest(request.headers, url.host, keys, Math.floor(deps.now() / 1000), req)).ok) return false;
+    const now = deps.now();
+    for (const [n, at] of seenNonces) if (now - at > NONCE_TTL_MS) seenNonces.delete(n);
+    const nonce = signatureNonce(request.headers);
+    if (!nonce || seenNonces.has(nonce)) return false;
+    seenNonces.set(nonce, now);
+    return true;
   } catch {
     return false;
   }
@@ -228,9 +248,10 @@ async function answer(ask: Ask, env: Env, deps: Deps): Promise<{ text: string; d
 // ── JSON-RPC ─────────────────────────────────────────────────────────────────
 
 async function a2a(request: Request, env: Env, deps: Deps): Promise<Response> {
-  if (!(await fromHomeGentic(request, env, deps))) return json({ error: "Only HomeGentic's signed requests" }, 401);
   const text = await request.text();
   if (text.length > MAX_BODY_BYTES) return json({ error: "Request too large" }, 413);
+  if (!(await fromHomeGentic(request, text, env, deps)))
+    return json({ error: "Only HomeGentic's signed requests" }, 401);
   let body: any;
   try {
     body = JSON.parse(text);

@@ -43,7 +43,7 @@ import {
 import type { BuyerTruthKitRequest } from "../buyersTruthKit";
 import type { ChatRequest } from "../types";
 import { logger } from "../../../packages/shared/src/logger";
-import { checkGlobalRateLimit, checkAgentRateLimit, checkChatRateLimit, checkAuxAiRateLimit, getAgentUsage, beginOnce, finishOnce, abortOnce, hitCounter } from "./rateLimiter";
+import { checkGlobalRateLimit, checkAgentRateLimit, checkChatRateLimit, checkAuxAiRateLimit, getAgentUsage, beginOnce, finishOnce, abortOnce, hitCounter, claimOnce, releaseClaim } from "./rateLimiter";
 import { resolveSessionPrincipal, SESSION_HEADER } from "./session";
 import { resolveTier } from "./tier";
 import { lookupRentcast } from "./rentcast";
@@ -1624,9 +1624,15 @@ Rules:
       return json({ error: "returnUrl must be on the frontend origin" }, 400, cors);
     }
     try {
+      // S-2: one start per job at a time; the claim lapses after a minute
+      // if the Worker dies mid-start.
+      const lock = {
+        claim: (k: string) => claimOnce(env, k, 60),
+        release: (k: string) => releaseClaim(env, k),
+      };
       const out = await startJobPayment(
         sessionPrincipal!, String(quoteId ?? ""), payBy as "bank" | "card", returnUrl as string,
-        await stripeClient(sk), canisterPaymentLedger(),
+        await stripeClient(sk), canisterPaymentLedger(), lock,
       );
       return json(out.body, out.status, cors);
     } catch (err) {
@@ -1642,8 +1648,15 @@ Rules:
     if (!sk) return json({ error: "Payments are not configured" }, 500, cors);
     const { proposalId } = await readJsonBody<{ proposalId?: string }>(request);
     try {
+      // S-8: the session each fee's checkout opened, for a day (Checkout
+      // sessions expire after 24 hours).
+      const feeSessions = {
+        get: (feeId: string) => env.RATE_LIMIT.get(`pfee:session:${feeId}`),
+        set: (feeId: string, id: string) => env.RATE_LIMIT.put(`pfee:session:${feeId}`, id, { expirationTtl: 86_400 }),
+      };
       const out = await startPlatformFeeCheckout(
         sessionPrincipal!, String(proposalId ?? ""), env.FRONTEND_ORIGIN, await stripeClient(sk), canisterPlatformFeeLedger(),
+        feeSessions,
       );
       return json(out.body, out.status, cors);
     } catch (err) {
@@ -1922,7 +1935,7 @@ Rules:
         case "checkout.session.async_payment_failed":
         case "checkout.session.expired": {
           if (event.type === "checkout.session.async_payment_succeeded"
-              && await settlePlatformFee(event.data.object, canisterPlatformFeeLedger())) break;
+              && await settlePlatformFee(event.data.object, canisterPlatformFeeLedger(), stripe)) break;
           await handleJobPaymentEvent(event.type, event.data.object, stripe, canisterPaymentLedger());
           break;
         }
@@ -1932,7 +1945,7 @@ Rules:
         }
         case "checkout.session.completed": {
           const session = event.data.object;
-          if (await settlePlatformFee(session, canisterPlatformFeeLedger())) {
+          if (await settlePlatformFee(session, canisterPlatformFeeLedger(), stripe)) {
             // Bid to List platform fee (src/platformFee.ts).
           } else if (session.metadata?.type === "job_payment") {
             await handleJobPaymentEvent(event.type, session, stripe, canisterPaymentLedger());

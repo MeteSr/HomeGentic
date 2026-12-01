@@ -187,6 +187,7 @@ export type PaymentTerms = {
 export type PaymentUpdate = {
   refundCents: bigint;
   payment: JobPayment;
+  refundPayment: boolean;
 };
 
 export type SealedBidReveal = {

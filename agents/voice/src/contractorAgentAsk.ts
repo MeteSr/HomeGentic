@@ -18,6 +18,7 @@
 import { Actor } from "@icp-sdk/core/agent";
 import { Principal } from "@icp-sdk/core/principal";
 import { idlFactory } from "../../../packages/shared/src/declarations/contractor";
+import type { _SERVICE as ContractorService } from "../../../packages/shared/src/types/contractor";
 import { SERVICE_TYPES } from "../../../packages/shared/src/serviceTypes";
 import { getAgent } from "../paymentCanister";
 import { hitCounter } from "./rateLimiter";
@@ -50,8 +51,8 @@ export function canisterAskDeps(): AskDeps {
     async endpoints(contractor) {
       const canisterId = process.env.CANISTER_ID_CONTRACTOR;
       if (!canisterId) throw new Error("CANISTER_ID_CONTRACTOR is not set");
-      const actor = Actor.createActor(idlFactory, { agent: await getAgent(), canisterId }) as any;
-      const list = (await actor.getContractorAgentEndpoints(Principal.fromText(contractor))) as any[];
+      const actor = Actor.createActor<ContractorService>(idlFactory, { agent: await getAgent(), canisterId });
+      const list = await actor.getContractorAgentEndpoints(Principal.fromText(contractor));
       return list.map((e) => ({
         agent: e.agent.toText(),
         serviceUrl: e.serviceUrl,
@@ -199,10 +200,13 @@ export async function askContractorAgent(
       },
     },
   };
+  const rpcBody = JSON.stringify(rpc);
+  const url = new URL(target.serviceUrl);
   const sig = await signRequest(key, {
-    authority: new URL(target.serviceUrl).host,
+    authority: url.host,
     signatureAgent: origin,
     now: Math.floor(nowMs / 1000),
+    request: { method: "POST", path: url.pathname + url.search, body: rpcBody },
   });
 
   let json: unknown;
@@ -211,7 +215,7 @@ export async function askContractorAgent(
       method: "POST",
       redirect: "manual",
       headers: { "content-type": "application/json", accept: "application/json", ...sig },
-      body: JSON.stringify(rpc),
+      body: rpcBody,
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
     if (res.status !== 200) throw new Error(`HTTP ${res.status}`);

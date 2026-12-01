@@ -242,7 +242,8 @@ persistent actor Contractor {
   /// takes it; a second one is refused until an admin moves it
   /// (setLicenseHolder) or the holder's profile stops carrying the number.
   private let licenseHolders = Map.empty<Text, Principal>();
-  /// Principals (the voice Worker) allowed to record licence checks.
+  /// Principals (the voice Worker) allowed to record licence checks and, after
+  /// its domain check, contractors' agent web addresses (isLicenseRelay).
   private var licenseRelayEntries : [Principal] = [];
   /// Principals (the notification relay) allowed to read contractors' email
   /// addresses, to send lead alerts.
@@ -264,6 +265,11 @@ persistent actor Contractor {
   /// and which contractor holds each domain (one business per domain).
   private let agentEndpoints = Map.empty<Principal, AgentEndpoint>();
   private let endpointDomains = Map.empty<Text, Principal>();
+  /// S-3 (security audit 2026-11-30): agent → the contractor whose link the
+  /// agent key itself accepted (acceptAgentLink). A link is live only when
+  /// this names its contractor, so a business can't claim a key it doesn't
+  /// run, or pick up another business's revoked key.
+  private let agentAcceptedBy = Map.empty<Principal, Principal>();
 
   // ─── Private Helpers ──────────────────────────────────────────────────────────
 
@@ -958,7 +964,7 @@ persistent actor Contractor {
   /// only. Refused when the number no longer matches the profile, so a check
   /// can't attach to a number the contractor has since changed.
   public shared(msg) func relayRecordLicenseCheck(contractor: Principal, input: LicenseCheckInput) : async Result.Result<LicenseCheck, Error> {
-    if (not Admin.contains(licenseRelayEntries, msg.caller) and not isAdmin(msg.caller)) return #err(#NotAuthorized);
+    if (not isLicenseRelay(msg.caller)) return #err(#NotAuthorized);
     switch (requireActive(msg.caller)) { case (#err e) return #err e; case _ {} };
     let tooLong = func(t: Text) : Bool { t.size() > 200 };
     if (tooLong(input.licenseNumber) or tooLong(input.licenseeName) or tooLong(input.dbaName)
@@ -1119,6 +1125,7 @@ persistent actor Contractor {
     if (portfolios.get(caller) != null) { portfolios.remove(caller); removed += 1 };
     for (a in (agentsByContractor.get(caller) ?? []).values()) {
       if (agentLinks.get(a) != null) { agentLinks.remove(a); removed += 1 };
+      agentAcceptedBy.remove(a);
       dropEndpoint(a);
     };
     agentsByContractor.remove(caller);
@@ -1319,10 +1326,11 @@ persistent actor Contractor {
     }
   };
 
-  /// A guide for AI assistants and other integrators to how this canister
-  /// behaves: units, auth, what can't be undone, fees (service-discoverability
-  /// skill, Layer 3; read through ICP MCP). Text in ./ApiDoc.mo.
   // ─── Agent keys ────────────────────────────────────────────────────────────
+
+  private func isLicenseRelay(p: Principal) : Bool {
+    isAdmin(p) or Admin.contains(licenseRelayEntries, p)
+  };
 
   /// Why the contractor counts as a verified business, or null.
   private func agentVerification(c: Principal) : ?AgentVerification {
@@ -1338,12 +1346,33 @@ persistent actor Contractor {
     }
   };
 
+  private func accepted(l: AgentLink) : Bool {
+    agentAcceptedBy.get(l.agent) == ?l.contractor
+  };
+
+  /// The agent's link when it is live: accepted by the agent key, not
+  /// expired, and its contractor still a verified business.
+  private func liveLink(agent: Principal) : ?(AgentLink, AgentVerification) {
+    let l = switch (agentLinks.get(agent)) { case null { return null }; case (?l) l };
+    if (not accepted(l) or l.expiresAt <= Time.now()) return null;
+    switch (agentVerification(l.contractor)) { case (?v) ?(l, v); case null null }
+  };
+
+  /// Take `agent` off its contractor's list.
+  private func unlist(l: AgentLink) {
+    let rest = (agentsByContractor.get(l.contractor) ?? []).filter(func a = a != l.agent);
+    if (rest.size() == 0) agentsByContractor.remove(l.contractor) else agentsByContractor.add(l.contractor, rest);
+  };
+
   /// Let an AI agent act for the caller in the quote canister: read leads,
   /// offer visit times and send quotes up to a cap, as the scopes allow. The
   /// caller must be a verified business (admin-verified, or an active Florida
-  /// licence under their name). Linking a key the caller already linked
-  /// renews it with the new name, scopes and length. Every action the agent
-  /// takes is labelled as the agent's on the record. Revoke with revokeAgent.
+  /// licence under their name). The link starts pending: it works once the
+  /// agent key itself calls acceptAgentLink (S-3). A key whose link was never
+  /// accepted can be linked by another business; an accepted key is held.
+  /// Linking a key the caller already linked renews it with the new name,
+  /// scopes and length. Every action the agent takes is labelled as the
+  /// agent's on the record. Revoke with revokeAgent.
   public shared(msg) func linkAgent(input: AgentLinkInput) : async Result.Result<AgentLink, Error> {
     switch (requireActive(msg.caller)) { case (#err e) return #err e; case _ {} };
     let caller = msg.caller;
@@ -1352,14 +1381,21 @@ persistent actor Contractor {
     switch (Agents.validate(input, caller)) { case (?m) return #err(#InvalidInput(m)); case null {} };
     if (contractors.get(input.agent) != null)
       return #err(#InvalidInput("That key belongs to a contractor account. Generate a separate key for the agent."));
-    let mine = agentsByContractor.get(caller) ?? [];
     switch (agentLinks.get(input.agent)) {
-      case (?l) { if (l.contractor != caller) return #err(#AlreadyExists) };
-      case null {
-        if (mine.size() >= Agents.MAX_AGENTS_PER_CONTRACTOR)
-          return #err(#InvalidInput("You can have at most 5 agents. Revoke one first."));
+      case (?l) {
+        if (l.contractor != caller) {
+          if (accepted(l)) return #err(#AlreadyExists);
+          // Never accepted: the other business doesn't run this key.
+          unlist(l);
+          dropEndpoint(input.agent);
+        };
       };
+      case null {};
     };
+    let mine = agentsByContractor.get(caller) ?? [];
+    let renewing = Option.isSome(mine.find(func a = a == input.agent));
+    if (not renewing and mine.size() >= Agents.MAX_AGENTS_PER_CONTRACTOR)
+      return #err(#InvalidInput("You can have at most " # Agents.MAX_AGENTS_PER_CONTRACTOR.toText() # " agents. Revoke one first."));
     let now = Time.now();
     let l : AgentLink = {
       agent = input.agent; contractor = caller; name = input.name;
@@ -1368,48 +1404,62 @@ persistent actor Contractor {
       createdAt = now; expiresAt = now + input.days * oneDayNs;
     };
     agentLinks.add(input.agent, l);
-    if (Option.isNull(mine.find(func a = a == input.agent))) {
-      agentsByContractor.add(caller, mine.concat([input.agent]));
-    };
+    if (not renewing) agentsByContractor.add(caller, mine.concat([input.agent]));
     #ok(l)
   };
 
-  /// End an agent's access at once. Its contractor or an admin.
+  /// Called by the agent key itself: accept the link `contractor` made, so
+  /// the key starts acting for that business. Proves the business runs the
+  /// key. Accepting again is harmless.
+  public shared(msg) func acceptAgentLink(contractor: Principal) : async Result.Result<(), Error> {
+    switch (requireActive(msg.caller)) { case (#err e) return #err e; case _ {} };
+    switch (agentLinks.get(msg.caller)) {
+      case (?l) { if (l.contractor != contractor) return #err(#NotFound) };
+      case null return #err(#NotFound);
+    };
+    agentAcceptedBy.add(msg.caller, contractor);
+    #ok(())
+  };
+
+  /// End an agent's access at once. Its contractor or an admin. The key has
+  /// to accept again before it acts for anyone.
   public shared(msg) func revokeAgent(agent: Principal) : async Result.Result<(), Error> {
     switch (requireActive(msg.caller)) { case (#err e) return #err e; case _ {} };
     let l = switch (agentLinks.get(agent)) { case null { return #err(#NotFound) }; case (?l) l };
     if (l.contractor != msg.caller and not isAdmin(msg.caller)) return #err(#NotAuthorized);
     agentLinks.remove(agent);
+    agentAcceptedBy.remove(agent);
     dropEndpoint(agent);
-    let rest = (agentsByContractor.get(l.contractor) ?? []).filter(func a = a != agent);
-    if (rest.size() == 0) agentsByContractor.remove(l.contractor) else agentsByContractor.add(l.contractor, rest);
+    unlist(l);
     #ok(())
   };
 
-  /// The caller's agents, expired ones included (so they can be renewed).
+  /// The caller's agents, expired and pending ones included (so they can be
+  /// renewed, or followed up).
   public query(msg) func getMyAgents() : async [AgentLink] {
     (agentsByContractor.get(msg.caller) ?? []).filterMap(func a = agentLinks.get(a))
   };
 
-  /// Who an agent key acts for, if it is live: not expired, and its contractor
-  /// is still a verified business. Public: anyone can check that an agent
-  /// really represents a business (the quote canister checks every agent call
-  /// with it). The quote limit is shown only to the contractor, the agent
-  /// itself, admins and the quote canister; everyone else gets null there.
+  /// The caller's agents whose key hasn't accepted the link yet.
+  public query(msg) func getMyPendingAgents() : async [Principal] {
+    (agentsByContractor.get(msg.caller) ?? []).filter(func a =
+      switch (agentLinks.get(a)) { case (?l) not accepted(l); case null false })
+  };
+
+  /// Who an agent key acts for, if it is live: accepted by the key, not
+  /// expired, and its contractor still a verified business. Public: anyone
+  /// can check that an agent really represents a business (the quote
+  /// canister checks every agent call with it). The quote limit is shown
+  /// only to the contractor, the agent itself, admins and the quote canister;
+  /// everyone else gets null there.
   public query(msg) func getAgentRegistration(agent: Principal) : async ?AgentRegistration {
-    let l = switch (agentLinks.get(agent)) { case null { return null }; case (?l) l };
+    let (l, v) = switch (liveLink(agent)) { case null { return null }; case (?x) x };
+    let p = switch (contractors.get(l.contractor)) { case null { return null }; case (?p) p };
     let seesCap = msg.caller == l.contractor or msg.caller == l.agent or isAdmin(msg.caller)
       or (quoteCanisterId != "" and msg.caller.toText() == quoteCanisterId);
-    if (l.expiresAt <= Time.now()) return null;
-    let p = switch (contractors.get(l.contractor)) { case null { return null }; case (?p) p };
-    switch (agentVerification(l.contractor)) {
-      case null null;
-      case (?v) {
-        ?{ agent = l.agent; contractor = l.contractor; businessName = p.name; name = l.name;
-           scopes = l.scopes; maxQuoteCents = if seesCap l.maxQuoteCents else null;
-           expiresAt = l.expiresAt; verifiedBy = v }
-      };
-    }
+    ?{ agent = l.agent; contractor = l.contractor; businessName = p.name; name = l.name;
+       scopes = l.scopes; maxQuoteCents = if seesCap l.maxQuoteCents else null;
+       expiresAt = l.expiresAt; verifiedBy = v }
   };
 
   // ─── Agent web addresses (Phase 2) ──────────────────────────────────────────
@@ -1435,7 +1485,7 @@ persistent actor Contractor {
   /// Relay only (the Worker's identity, as for licence checks). A domain
   /// belongs to one business at a time. Recording again refreshes checkedAt.
   public shared(msg) func relayRecordAgentEndpoint(contractor: Principal, input: AgentEndpointInput) : async Result.Result<AgentEndpoint, Error> {
-    if (not Admin.contains(licenseRelayEntries, msg.caller) and not isAdmin(msg.caller)) return #err(#NotAuthorized);
+    if (not isLicenseRelay(msg.caller)) return #err(#NotAuthorized);
     switch (requireActive(msg.caller)) { case (#err e) return #err e; case _ {} };
     switch (agentLinks.get(input.agent)) {
       case (?l) { if (l.contractor != contractor) return #err(#InvalidInput("That agent isn't linked to this business.")) };
@@ -1463,16 +1513,32 @@ persistent actor Contractor {
 
   /// Drop an agent's web address after a failed re-check. Relay or admin.
   public shared(msg) func relayDropAgentEndpoint(agent: Principal) : async Result.Result<(), Error> {
-    if (not Admin.contains(licenseRelayEntries, msg.caller) and not isAdmin(msg.caller)) return #err(#NotAuthorized);
+    if (not isLicenseRelay(msg.caller)) return #err(#NotAuthorized);
     dropEndpoint(agent);
     #ok(())
   };
 
-  /// Up to 100 recorded web addresses from `offset`, oldest check first is not
-  /// guaranteed. Relay or admin, for the weekly re-check.
+  /// Up to 100 recorded web addresses from `offset`, in agent order. Kept
+  /// for older Worker builds; use relayListAgentEndpointsAfter. Relay or admin.
   public query(msg) func relayListAgentEndpoints(offset: Nat) : async Result.Result<[AgentEndpoint], Error> {
-    if (not Admin.contains(licenseRelayEntries, msg.caller) and not isAdmin(msg.caller)) return #err(#NotAuthorized);
-    #ok(agentEndpoints.values().drop(offset).take(100).toArray())
+    if (not isLicenseRelay(msg.caller)) return #err(#NotAuthorized);
+    #ok(agentEndpoints.values().drop(offset).take(ENDPOINT_PAGE).toArray())
+  };
+
+  private transient let ENDPOINT_PAGE = 100;
+
+  /// Up to 100 recorded web addresses after agent `after` (from the start
+  /// when null), in agent order, for the weekly re-check. A cursor, so an
+  /// address dropped between pages doesn't make the next page skip one
+  /// (C-9, security audit 2026-11-30). Relay or admin.
+  public query(msg) func relayListAgentEndpointsAfter(after: ?Principal) : async Result.Result<[AgentEndpoint], Error> {
+    if (not isLicenseRelay(msg.caller)) return #err(#NotAuthorized);
+    let page = switch (after) {
+      case null agentEndpoints.values();
+      case (?a) agentEndpoints.entriesFrom(a).filter(func((k, _) : (Principal, AgentEndpoint)) : Bool { k != a })
+        .map(func((_, e) : (Principal, AgentEndpoint)) : AgentEndpoint { e });
+    };
+    #ok(page.take(ENDPOINT_PAGE).toArray())
   };
 
   /// Stop listing the agent's web address. Its contractor or an admin.
@@ -1487,8 +1553,7 @@ persistent actor Contractor {
   /// Where a live agent can be reached, if its domain has been checked.
   /// Public, like getAgentRegistration. Null when the agent isn't live.
   public query func getAgentEndpoint(agent: Principal) : async ?AgentEndpoint {
-    let l = switch (agentLinks.get(agent)) { case null { return null }; case (?l) l };
-    if (l.expiresAt <= Time.now() or agentVerification(l.contractor) == null) return null;
+    let (l, _) = switch (liveLink(agent)) { case null { return null }; case (?x) x };
     switch (agentEndpoints.get(agent)) {
       case (?e) { if (e.contractor == l.contractor) ?e else null };
       case null null;
@@ -1498,16 +1563,16 @@ persistent actor Contractor {
   /// A contractor's live agents that have a checked web address, so the
   /// homeowner's assistant can offer to ask them. Public, like getAgentEndpoint.
   public query func getContractorAgentEndpoints(contractor: Principal) : async [AgentEndpoint] {
-    let now = Time.now();
-    if (agentVerification(contractor) == null) return [];
-    agentEndpoints.values().filter(func e =
-      e.contractor == contractor and (switch (agentLinks.get(e.agent)) {
-        case (?l) l.contractor == contractor and l.expiresAt > now;
-        case null false;
+    (agentsByContractor.get(contractor) ?? []).filterMap(func a =
+      switch (liveLink(a), agentEndpoints.get(a)) {
+        case (?(l, _), ?e) { if (l.contractor == contractor and e.contractor == contractor) ?e else null };
+        case _ null;
       })
-    ).toArray()
   };
 
+  /// A guide for AI assistants and other integrators to how this canister
+  /// behaves: units, auth, what can't be undone, fees (service-discoverability
+  /// skill, Layer 3; read through ICP MCP). Text in ./ApiDoc.mo.
   public query func getApiDoc() : async Text { ApiDoc.text() };
 
   // ─── Sibling canister IDs (M-5) ─────────────────────────────────────────────

@@ -120,3 +120,30 @@ describe("A2AID.4 public routes", () => {
     expect(off!.status).toBe(503);
   });
 });
+
+describe("A2AID.4 S-4 (security audit 2026-11-30): the signature covers what was sent", () => {
+  const BODY = JSON.stringify({ jsonrpc: "2.0", id: "1", method: "message/send" });
+  const REQ = { method: "POST", path: "/a2a", body: BODY };
+
+  it("signs @method, @path and a Content-Digest of the body too", async () => {
+    const k = await key();
+    const h = await signRequest(k, { authority: "a2a.acme.example", signatureAgent: ORIGIN, now: NOW, nonce: "n2", request: REQ });
+    expect(h["Content-Digest"]).toMatch(/^sha-256=:[A-Za-z0-9+/]+=*:$/);
+    expect(h["Signature-Input"]).toMatch(
+      /^sig1=\("@method" "@authority" "@path" "content-digest" "signature-agent"\);created=/,
+    );
+    expect(await verifyRequest(new Headers(h), "a2a.acme.example", [k.jwk], NOW, REQ)).toEqual({ ok: true, keyid: k.kid });
+  });
+
+  it("fails for a changed body, path or method, and when the content isn't covered but is required", async () => {
+    const k = await key();
+    const h = await signRequest(k, { authority: "a2a.acme.example", signatureAgent: ORIGIN, now: NOW, request: REQ });
+    const v = (req: typeof REQ) => verifyRequest(new Headers(h), "a2a.acme.example", [k.jwk], NOW, req);
+    expect((await v({ ...REQ, body: BODY + " " })).ok).toBe(false);
+    expect((await v({ ...REQ, path: "/other" })).ok).toBe(false);
+    expect((await v({ ...REQ, method: "PUT" })).ok).toBe(false);
+    // A host-only signature doesn't vouch for a request's content.
+    const hostOnly = await signRequest(k, { authority: "a2a.acme.example", signatureAgent: ORIGIN, now: NOW });
+    expect((await verifyRequest(new Headers(hostOnly), "a2a.acme.example", [k.jwk], NOW, REQ)).ok).toBe(false);
+  });
+});
