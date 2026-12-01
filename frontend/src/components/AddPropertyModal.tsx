@@ -10,6 +10,8 @@ import { useBreakpoint } from "@/hooks/useBreakpoint";
 import { AddressAutocomplete } from "@/components/AddressAutocomplete";
 import { ConstructionPhotoUpload } from "@/components/ConstructionPhotoUpload";
 import PermitCoverageIndicator from "@/components/PermitCoverageIndicator";
+import { PermitImportCard } from "@/components/PermitImportCard";
+import { triggerPermitImport, type ImportedPermit } from "@/services/permitImport";
 import { isValidZip, isValidUsState } from "@/utils/validators";
 import toast from "react-hot-toast";
 import { V2_COLORS, V2_FONTS } from "@/theme";
@@ -523,6 +525,7 @@ export default function AddPropertyModal({ open, onClose }: Props) {
   const [savingAges,   setSavingAges]   = useState(false);
   const [boughtRecently, setBoughtRecently] = useState<"yes" | "no" | undefined>(undefined);
   const [moveInStarted,  setMoveInStarted]  = useState(false);
+  const [foundPermits,   setFoundPermits]   = useState<ImportedPermit[]>([]);
   const [inboxAddress,   setInboxAddress]   = useState<string | null>(null);
   const [loadingInbox,   setLoadingInbox]   = useState(false);
 
@@ -619,6 +622,10 @@ export default function AddPropertyModal({ open, onClose }: Props) {
           .then(() => setMoveInStarted(true))
           .catch((e) => console.error("[AddPropertyModal] startMoveInPlan:", e));
       }
+      // Public permits on file for the address: the owner picks which to add.
+      triggerPermitImport(property)
+        .then((r) => { if (r.citySupported) setFoundPermits(r.permits); })
+        .catch(() => {});   // enrichment only: a failed lookup never blocks setup
       photoService.getQuota().then(setQuota).catch(() => {});
       toast.success("Property saved!");
       setStep("saved");
@@ -934,6 +941,10 @@ export default function AddPropertyModal({ open, onClose }: Props) {
             <p style={{ font: `400 13.5px/1.6 ${F.body}`, color: T.muted, margin: "0 0 24px" }}>
               The required record is complete. Add optional details to unlock predictions and strengthen the record.
             </p>
+
+            {registeredId && foundPermits.length > 0 && (
+              <PermitImportCard propertyId={registeredId} permits={foundPermits} onDone={() => setFoundPermits([])} />
+            )}
 
             {/* Score */}
             <div style={{

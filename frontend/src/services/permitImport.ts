@@ -11,6 +11,7 @@
 import type { Job, JobStatus, JobCreateInput } from "./job";
 import { jobService } from "./job";
 import type { Property } from "./property";
+import { e2eMock } from "@/utils/e2eMock";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -357,12 +358,14 @@ export async function createJobsFromPermits(
 /**
  * Run after property registration. Fetches permits for the property and
  * returns them for user review — does NOT auto-create jobs.
- * The caller shows the PermitImportReviewPanel, then calls createJobsFromPermits
- * with the confirmed subset.
+ * AddPropertyModal shows them in PermitImportCard, which calls
+ * createJobsFromPermits with the ones the owner keeps.
  */
 export async function triggerPermitImport(
   property: Pick<Property, "id" | "address" | "city" | "state" | "zipCode">,
 ): Promise<PermitImportResult> {
+  const injected = e2eMock<PermitImportResult>("permit_import");
+  if (injected) return injected;
   return importPermitsForProperty(
     String(property.id),
     property.address,

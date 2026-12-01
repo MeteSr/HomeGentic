@@ -182,6 +182,13 @@ Internet Identity window closes.
 | 2 | Open the same home in another browser and on the phone | The same HVAC year shows (system years live on the canister, not in one browser) |
 | 3 | Open `/maintenance` | HVAC urgency reflects the year you entered, not the year built |
 
+### ONB-06 — Public permits after adding a home · P1 · Web
+| # | Step | Expected |
+|---|---|---|
+| 1 | Add a home at a real address in a covered city (for example a City of Orlando address) | After saving, "Public permits found" lists the permits on file, all ticked |
+| 2 | Untick one and choose Add | Only the ticked permits appear as jobs on the property page |
+| 3 | Add a home in a city that isn't covered | No permit card appears, and nothing else in setup is held up |
+
 ### ONB-03 — Honest first dashboard · P1 · Web
 | # | Step | Expected |
 |---|---|---|
