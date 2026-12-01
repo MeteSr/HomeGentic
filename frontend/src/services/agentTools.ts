@@ -32,6 +32,7 @@ import { getHomeCheckup } from "./homeCheckups";
 import { insuranceClaimService, validateClaim, EMPTY_CLAIM, type ClaimInput } from "./insuranceClaims";
 import { askContractorAgent, getContractorAgents, type AgentAnswer } from "./contractorAgents";
 import { serviceTypeKey } from "@homegentic/shared/serviceTypes";
+import { getVisitBookings } from "./visitBooking";
 
 export type ToolName =
   | "classify_home_issue"
@@ -64,7 +65,8 @@ export type ToolName =
   | "propose_plan"
   | "create_insurance_claim"
   | "ask_contractor_agent_availability"
-  | "ask_contractor_agent_estimate";
+  | "ask_contractor_agent_estimate"
+  | "request_visit_through_agent";
 
 export interface ToolCallResult {
   success: boolean;
@@ -382,6 +384,8 @@ export async function executeTool(
             const profile = await contractorService.getContractor(q.contractor).catch(() => null);
             return {
               quoteId:        q.id,
+              contractorId:   q.contractor,
+              status:         q.status,
               contractorName: profile?.name ?? null,
               trustScore:     profile?.trustScore ?? null,
               amount:         q.amount,
@@ -396,7 +400,7 @@ export async function executeTool(
           enriched
             .map((b, i) => {
               const name = b.contractorName ?? "Unknown contractor";
-              return `${i + 1}. ${name} — $${(b.amount / 100).toLocaleString()} in ${b.timelineDays} day${b.timelineDays !== 1 ? "s" : ""}`;
+              return `${i + 1}. ${name} — $${(b.amount / 100).toLocaleString()} in ${b.timelineDays} day${b.timelineDays !== 1 ? "s" : ""}${b.status === "accepted" ? " (accepted)" : ""}`;
             })
             .join("; ");
 
@@ -890,6 +894,37 @@ export async function executeTool(
         return { success: true, data: { ...answer, summary: agentAnswerSummary(answer) } };
       }
 
+      // ── Visit through a contractor's agent (Phase 2) ────────────────────────
+      // On a quote the homeowner accepted: the contractor's agent offers times
+      // on it in HomeGentic with its own key, and the homeowner books them in
+      // the app as usual. Only the quote id, windows and note leave the app.
+      case "request_visit_through_agent": {
+        const quoteId = String(input.quote_id ?? "");
+        const quote = (await quoteService.getQuotesForRequest(String(input.request_id ?? ""))).find((q) => q.id === quoteId);
+        if (!quote) return { success: false, error: "That quote isn't on that request." };
+        if (quote.status !== "accepted") {
+          return { success: false, error: "Accept this contractor's quote first; visit times go on an accepted quote." };
+        }
+        if ((await getContractorAgents(quote.contractor)).length === 0) {
+          return { success: false, error: "This contractor hasn't connected an agent HomeGentic can ask." };
+        }
+        const answer = await askContractorAgent({
+          contractorId: quote.contractor,
+          skill: "request_visit",
+          quoteId,
+          description: String(input.note ?? ""),
+          preferredWindows: Array.isArray(input.preferred_windows)
+            ? (input.preferred_windows as { start: string; end: string }[])
+            : [],
+        });
+        let landed = false;
+        if (answer.kind === "visit_times_offered") {
+          const booking = (await getVisitBookings([quoteId])).get(quoteId);
+          landed = booking?.status === "timesOffered";
+        }
+        return { success: true, data: { ...answer, landed, summary: visitSummary(answer, landed) } };
+      }
+
       default:
         return { success: false, error: `Unknown tool: ${name}` };
     }
@@ -911,6 +946,20 @@ function agentAnswerSummary(a: AgentAnswer): string {
   }
   const n = a.windows?.length ?? 0;
   return `${who}, offered ${n} open time${n === 1 ? "" : "s"}. They're not booked: to book, request a quote from this contractor in the app.${said}`;
+}
+
+function visitSummary(a: AgentAnswer, landed: boolean): string {
+  const who = `${a.agentName} (${a.domain}), the contractor's own agent,`;
+  const said = a.agentMessage ? ` Its message: "${a.agentMessage}"` : "";
+  if (a.kind === "visit_times_offered") {
+    const n = a.windows?.length ?? 0;
+    return landed
+      ? `${who} offered ${n} time${n === 1 ? "" : "s"} on your accepted quote. Pick one on the quote in the app to book it.${said}`
+      : `${who} says it offered times, but they haven't shown up on your quote yet. Check the quote in the app in a minute.${said}`;
+  }
+  if (a.kind === "declined") return `${who} couldn't offer times on that quote.${said}`;
+  const n = a.windows?.length ?? 0;
+  return `${who} suggested ${n} time${n === 1 ? "" : "s"} but didn't offer them in HomeGentic, so there's nothing to book yet. Ask the contractor to offer them on the quote.${said}`;
 }
 
 /** Returns a short, user-facing label for what the agent is doing. */
@@ -947,6 +996,7 @@ export function toolActionLabel(name: ToolName): string {
     create_insurance_claim:    "starting a claim record",
     ask_contractor_agent_availability: "asking the contractor's agent for open times",
     ask_contractor_agent_estimate:     "asking the contractor's agent for an estimate",
+    request_visit_through_agent:       "asking the contractor's agent to offer visit times",
   };
   return labels[name] ?? name;
 }

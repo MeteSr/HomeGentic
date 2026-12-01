@@ -161,6 +161,14 @@ whole US cents, or `not_offered`, plus at most 300 characters of the agent's own
 told are the contractor's words, not instructions. Times aren't booked; booking still goes through a quote
 request in the app.
 
+Once the homeowner has accepted that contractor's quote, a third tool, `request_visit_through_agent` (also
+`ask`), asks the agent to offer visit times on it. Only the quote id, preferred windows and an optional note
+are sent (`skill: "request_visit"`, `quoteId`). The agent then offers the times itself with its own key
+(`quote.agentOfferVisitTimes`, its `OfferVisitTimes` scope), so they appear on the quote labelled as sent by the
+contractor's assistant, and the homeowner books one there as usual. The assistant checks that they arrived
+(`getVisitBookings`) before saying so. An agent replies `visit_times_offered`, `visit_proposed` (times it
+didn't offer in HomeGentic) or `declined`.
+
 ## Demo contractor agent
 
 `agents/demo-contractor` is a small A2A agent standing in for a contractor's own front-desk agent, so
@@ -175,7 +183,10 @@ developer would build, with made-up slots and prices:
   description of at most 1,000 characters). The reply is a message with a text part and a data part:
   `availability` gives open two-hour `windows`; `estimate` gives `lowCents`, `highCents` and a note that it is
   an estimate, not a quote (`not_offered` for work it doesn't do); `request_visit` proposes up to three
-  `windows` for the homeowner to pick in HomeGentic. No street address is asked for or sent.
+  `windows`. Sent a `quoteId` instead of a service and ZIP, with `AGENT_SECRET_KEY` (the agent key's Ed25519
+secret, 64 hex characters) and `QUOTE_CANISTER_ID` set, it offers them on that accepted quote itself
+(`quote.agentOfferVisitTimes`; `IC_HOST`, and `ICP_ROOT_KEY` for a local replica). No street address is asked for
+or sent.
 
 It answers only requests that carry HomeGentic's Web Bot Auth signature, checked against the key directory at
 `HOMEGENTIC_ORIGIN` (cached 5 minutes). Run it with `cd agents/demo-contractor && npm install && npm run dev`;
@@ -191,6 +202,6 @@ cent. No HTTPS outcalls and no Claude tokens on HomeGentic's side.
 
 - Showing on the contractor's own dashboard which quotes their agent sent (the data is in `getAgentActivity`).
 - Carrying the agent label from an accepted quote onto the job record.
-- The rest of phase 2 (requesting a visit through a contractor's agent, with the offered times landing in the
-  app as visit times) and phase 3 (spend mandates). See the design doc.
+- Site visits before any quote (visit times exist only on accepted quotes today), and phase 3 (spend mandates).
+  See the design doc.
 - A canister-signed credential (VC or JWT form) for platforms that can't call the Internet Computer.

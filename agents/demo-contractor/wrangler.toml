@@ -10,3 +10,5 @@ HOMEGENTIC_ORIGIN = "http://localhost:8787"
 BUSINESS_NAME = "Acme Plumbing"
 # AGENT_PRINCIPAL: the agent key linked in HomeGentic (Settings → AI agents).
 # Set with `wrangler deploy --var AGENT_PRINCIPAL:<principal>` or in .dev.vars.
+# To offer visit times on accepted quotes in HomeGentic, also set QUOTE_CANISTER_ID (a var) and the
+# agent key's Ed25519 secret as a secret: `wrangler secret put AGENT_SECRET_KEY` (64 hex characters).

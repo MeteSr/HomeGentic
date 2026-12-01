@@ -290,18 +290,6 @@ persistent actor MarketIntelligence {
     { name = "Solar Installation";          category = "Solar";      baseCostCents = 2_500_000; roiPercent = 50;  paybackMonths = 60; requiresPermit = true;  minPropertyAge = 0  },
   ];
 
-  // System lifespans in years (used for modernization scoring).
-  private type SystemLifespan = { category: Text; lifespanYears: Nat; weight: Nat };
-
-  private transient let SYSTEM_LIFESPANS : [SystemLifespan] = [
-    { category = "HVAC";      lifespanYears = 18; weight = 25 },
-    { category = "Roofing";   lifespanYears = 25; weight = 25 },
-    { category = "Plumbing";  lifespanYears = 50; weight = 15 },
-    { category = "Electrical";lifespanYears = 35; weight = 15 },
-    { category = "Windows";   lifespanYears = 22; weight = 10 },
-    { category = "Flooring";  lifespanYears = 25; weight = 10 },
-  ];
-
   // State market multipliers (percentage applied on top of base ROI).
   // Hot / appreciating markets see ROI captured faster.
   private func stateMultiplier(state: Text) : Nat {
@@ -474,11 +462,12 @@ persistent actor MarketIntelligence {
       } else {
 
         // 2. Check if it's already been done within its expected lifespan
+        // Lifespans come from the one score formula (shared/Score.mo).
         let lifespan = switch (
-          SYSTEM_LIFESPANS.find(func(s) { s.category == tmpl.category })
+          Score.SYSTEM_LIFESPANS.find(func((sys, _, _)) = sys == tmpl.category)
         ) {
-          case null    { 999 };   // no lifespan entry = never auto-skip
-          case (?sys)  { sys.lifespanYears };
+          case null               { 999 };   // no lifespan entry = never auto-skip
+          case (?(_, years, _))   { years };
         };
 
         let alreadyDone = Option.isSome(currentJobs.find(func(j) {

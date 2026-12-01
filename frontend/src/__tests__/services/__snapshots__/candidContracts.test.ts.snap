@@ -339,6 +339,7 @@ uploadWaiver(4) -> (1)"
 
 exports[`Candid contract snapshots — method arity > property 1`] = `
 "addArchitecturalReview(2) -> (1)
+addFixture(2) -> (1)
 addHomeWarrantyClaim(2) -> (1)
 addInsuranceClaimLog(3) -> (1)
 addInventoryItem(2) -> (1)
@@ -352,6 +353,7 @@ claimTransfer(1) -> (1)
 completeSuccessionClaim(1) -> (1)
 createHouseGuideLink(3) -> (1)
 createInsuranceClaim(2) -> (1)
+createRoom(1) -> (1)
 deleteArchitecturalReview(1) -> (1)
 deleteHomeWarrantyClaim(1) -> (1)
 deleteInsuranceClaim(1) -> (1)
@@ -359,6 +361,7 @@ deleteInventoryItem(1) -> (1)
 deleteMoveInTask(2) -> (1)
 deleteMyData(0) -> (1)
 deletePropertyTaxYear(2) -> (1)
+deleteRoom(1) -> (1)
 deleteSpecialAssessment(1) -> (1)
 dismissNotifications(1) -> (1)
 endMoveInPlan(1) -> (1)
@@ -407,6 +410,8 @@ getPulseInsurance(1) -> (1) [query]
 getPulseProperties(1) -> (1) [query]
 getPulsePropertyTax(1) -> (1) [query]
 getPulseSetup(1) -> (1) [query]
+getRoom(1) -> (1) [query]
+getRoomMetrics(0) -> (1) [query]
 getRoomsByProperty(1) -> (1) [query]
 getSharedHouseGuide(1) -> (1) [query]
 getSpecialAssessments(1) -> (1) [query]
@@ -430,6 +435,7 @@ registerProperty(1) -> (1)
 relayFloodTarget(2) -> (1) [query]
 relayMarkIdentityCleared(4) -> (1)
 relaySetFloodZone(3) -> (1)
+removeFixture(2) -> (1)
 removeManager(2) -> (1)
 removeSuccessor(1) -> (1)
 requestApproval(3) -> (1)
@@ -450,10 +456,12 @@ setSystemYears(2) -> (1)
 startMoveInPlan(1) -> (1)
 submitVerification(4) -> (1)
 updateArchitecturalReview(2) -> (1)
+updateFixture(3) -> (1)
 updateHomeWarrantyClaim(2) -> (1)
 updateInsuranceClaim(2) -> (1)
 updateInventoryItem(2) -> (1)
 updateManagerRole(4) -> (1)
+updateRoom(2) -> (1)
 updateSpecialAssessment(2) -> (1)
 verifyProperty(3) -> (1)"
 `;
@@ -546,11 +554,13 @@ getReportCloseout(1) -> (1) [query]
 getReportScore(1) -> (1) [query]
 getRiskProfile(1) -> (1) [query]
 hasActivePublicShareLink(1) -> (1) [query]
+issueCert(2) -> (1)
 listShareLinks(1) -> (1)
 refreshAttestationKey(0) -> (1)
 revokeShareLink(1) -> (1)
 setAllowPublicReports(1) -> (1)
-setAttestationKeyName(1) -> (1)"
+setAttestationKeyName(1) -> (1)
+verifyCert(1) -> (1) [query]"
 `;
 
 exports[`Candid contract snapshots — method arity > sensor 1`] = `

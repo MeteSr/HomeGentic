@@ -9,14 +9,15 @@
  * DCA.4 estimate: a range labelled as an estimate, not a quote
  * DCA.5 request_visit: proposes times; never asks for the street address
  * DCA.6 rejects bad input and other JSON-RPC methods
- * DCA.7 S-4 (security audit 2026-11-30): the signature must cover the body,
+ * DCA.7 request_visit on an accepted quote: offers times in HomeGentic with the agent's own key
+ * DCA.8 S-4 (security audit 2026-11-30): the signature must cover the body,
  *       and a signature is used once (replayed nonce refused)
  *
  * Run: cd agents/demo-contractor && npm test  (Node's test runner)
  */
 import { describe, it, before } from "node:test";
 import assert from "node:assert/strict";
-import demo, { handle, type Env } from "../src/index.ts";
+import demo, { handle, type Env, type Deps } from "../src/index.ts";
 import {
   generateSigningKeyPkcs8,
   importSigningKey,
@@ -45,7 +46,7 @@ const fakeFetch = async (url: string | URL | Request) => {
   }
   return new Response("not found", { status: 404 });
 };
-const deps = () => ({ fetch: fakeFetch as typeof fetch, now: () => NOW_MS });
+const deps = (over: Partial<Deps> = {}): Deps => ({ fetch: fakeFetch as typeof fetch, now: () => NOW_MS, ...over });
 
 before(async () => {
   hgKey = await importSigningKey(await generateSigningKeyPkcs8());
@@ -71,9 +72,9 @@ async function signedRequest(
   return { headers: { "content-type": "application/json", ...sig } as Record<string, string>, body };
 }
 
-async function rpc(data: unknown, o: Parameters<typeof signedRequest>[1] = {}) {
+async function rpc(data: unknown, o: Parameters<typeof signedRequest>[1] & { deps?: Partial<Deps> } = {}) {
   const { headers, body } = await signedRequest(data, o);
-  return handle(new Request(`https://${HOST}/a2a`, { method: "POST", headers, body }), env, deps());
+  return handle(new Request(`https://${HOST}/a2a`, { method: "POST", headers, body }), env, deps(o.deps));
 }
 
 /** The data part of a successful reply. */
@@ -224,23 +225,57 @@ describe("DCA.6 input checks", () => {
   });
 });
 
-describe("DCA.7 the signature covers the request, once", () => {
+describe("DCA.7 request_visit on an accepted quote", () => {
+  it("offers up to three times on the quote with the agent's own key", async () => {
+    const calls: any[] = [];
+    const offerVisitTimes = async (quoteId: string, windows: { start: string; end: string }[], note: string) => {
+      calls.push({ quoteId, windows, note });
+    };
+    const d = await dataOf(await rpc({ skill: "request_visit", quoteId: "QUOTE_7" }, { deps: { offerVisitTimes } }));
+    assert.equal(d.kind, "visit_times_offered");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].quoteId, "QUOTE_7");
+    assert.ok(calls[0].windows.length > 0 && calls[0].windows.length <= 3);
+    assert.deepEqual(d.windows, calls[0].windows);
+    assert.match(calls[0].note, /Acme Plumbing/);
+  });
+
+  it("declines, saying why, when HomeGentic refuses the offer", async () => {
+    const offerVisitTimes = async () => {
+      throw new Error("That quote isn't accepted");
+    };
+    const d = await dataOf(await rpc({ skill: "request_visit", quoteId: "QUOTE_7" }, { deps: { offerVisitTimes } }));
+    assert.equal(d.kind, "declined");
+  });
+
+  it("only proposes times when it has no HomeGentic key configured", async () => {
+    const d = await dataOf(await rpc({ skill: "request_visit", quoteId: "QUOTE_7" }));
+    assert.equal(d.kind, "visit_proposed");
+  });
+
+  it("needs no service or ZIP for a quote, and rejects a bad quote id", async () => {
+    const e = await errorOf(await rpc({ skill: "request_visit", quoteId: "x y" }));
+    assert.equal(e.code, -32602);
+  });
+});
+
+describe("DCA.8 the signature covers the request, once", () => {
   const ask = { skill: "availability", serviceType: "HVAC", zip: "32801", description: "AC out", preferredWindows: [] };
 
   it("refuses a host-only signature", async () => {
-    const res = await rpc(ask, { hostOnly: true, nonce: "dca7-a" });
+    const res = await rpc(ask, { hostOnly: true, nonce: "dca8-a" });
     assert.equal(res.status, 401);
   });
 
   it("refuses a signed request whose body was changed", async () => {
-    const { headers } = await signedRequest(ask, { nonce: "dca7-b" });
+    const { headers } = await signedRequest(ask, { nonce: "dca8-b" });
     const other = JSON.stringify({ jsonrpc: "2.0", id: "x", method: "message/send", params: {} });
     const res = await handle(new Request(`https://${HOST}/a2a`, { method: "POST", headers, body: other }), env, deps());
     assert.equal(res.status, 401);
   });
 
   it("refuses the same signature twice", async () => {
-    const { headers, body } = await signedRequest(ask, { nonce: "dca7-c" });
+    const { headers, body } = await signedRequest(ask, { nonce: "dca8-c" });
     const send = () => handle(new Request(`https://${HOST}/a2a`, { method: "POST", headers, body }), env, deps());
     assert.equal((await send()).status, 200);
     assert.equal((await send()).status, 401);

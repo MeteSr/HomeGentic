@@ -29,7 +29,7 @@ import { idlFactory as contractorIdl }  from "@homegentic/shared/declarations/co
 import { idlFactory as agentIdl }       from "@homegentic/shared/declarations/agent";
 import { idlFactory as propertyIdl }    from "@homegentic/shared/declarations/property";
 import { idlFactory as authIdl }        from "@homegentic/shared/declarations/auth";
-import { neighbourhoodIdlFactory as marketIdl } from "./market";
+import { idlFactory as marketIdl }     from "@homegentic/shared/declarations/market";
 import { forgetNotificationAccount } from "./notificationPrefs";
 import type { ActorMethod } from "@icp-sdk/core/agent";
 

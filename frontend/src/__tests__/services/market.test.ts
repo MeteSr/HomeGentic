@@ -293,3 +293,66 @@ describe("formatCost", () => {
     expect(marketService.formatCost(100)).toBe("$1");
   });
 });
+
+// ─── One score formula ────────────────────────────────────────────────────────
+// The Market Intelligence page must show the same score as the dashboard, the
+// mobile app and the market canister: @homegentic/shared/score.
+
+import { scoreBreakdown } from "@homegentic/shared/score";
+import { jobToSummary } from "@/services/market";
+import type { Job } from "@/services/job";
+
+describe("analyzeCompetitivePosition uses the shared score formula", () => {
+  const vectors: { name: string; jobs: JobSummary[]; yearBuilt: number }[] = [
+    { name: "no jobs", jobs: [], yearBuilt: 2000 },
+    {
+      name: "100 verified filter changes don't make the furnace new",
+      jobs: Array.from({ length: 100 }, () => job({ serviceType: "HVAC", completedYear: YEAR - 1, amountCents: 9_000, isVerified: true })),
+      yearBuilt: 2000,
+    },
+    {
+      name: "best job per system wins, whatever the order",
+      jobs: [job({ serviceType: "HVAC", isVerified: false }), job({ serviceType: "HVAC", isVerified: true })],
+      yearBuilt: 1995,
+    },
+    {
+      name: "mixed",
+      jobs: [
+        job({ serviceType: "HVAC",       completedYear: YEAR - 6, amountCents: 800_000, isVerified: true }),
+        job({ serviceType: "Plumbing",   completedYear: YEAR - 3, amountCents: 30_000,  isDiy: true }),
+        job({ serviceType: "Electrical", completedYear: YEAR - 4, amountCents: 250_000 }),
+        job({ serviceType: "Painting",   completedYear: YEAR - 2, amountCents: 150_000, isVerified: true }),
+      ],
+      yearBuilt: 1995,
+    },
+  ];
+
+  for (const v of vectors) {
+    it(v.name, () => {
+      const shared = scoreBreakdown(v.jobs, v.yearBuilt, YEAR);
+      const r = marketService.analyzeCompetitivePosition(subject(v.jobs, v.yearBuilt), []);
+      expect({
+        maintenance:   r.maintenanceScore.score,
+        modernization: r.systemModernization.score,
+        verification:  r.verificationDepth.score,
+        total:         r.overallScore,
+      }).toEqual(shared);
+    });
+  }
+
+  it("ranks comparison homes with the same formula", () => {
+    const strong = subject([job({ serviceType: "Roofing", completedYear: YEAR - 1, amountCents: 1_400_000, isVerified: true })]);
+    const filters = subject(Array.from({ length: 30 }, () => job({ serviceType: "HVAC", completedYear: YEAR - 1, amountCents: 9_000, isVerified: true })));
+    // The roof outscores the filters under the shared formula, so the filters home ranks second.
+    expect(marketService.analyzeCompetitivePosition(filters, [strong]).rankOutOf).toBe(2);
+  });
+});
+
+describe("jobToSummary", () => {
+  it("counts a job as verified the way the dashboard score does", () => {
+    const base = { id: "1", propertyId: "p", homeowner: "h", serviceType: "HVAC", amount: 500_000, date: "2024-05-01", isDiy: false } as unknown as Job;
+    expect(jobToSummary({ ...base, status: "verified", verified: true }).isVerified).toBe(true);
+    // R2: signed by an unverified contractor profile — the shared score ignores it.
+    expect(jobToSummary({ ...base, status: "verified", verified: true, contractorUnverified: true }).isVerified).toBe(false);
+  });
+});

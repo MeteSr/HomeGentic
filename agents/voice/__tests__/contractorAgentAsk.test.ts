@@ -11,6 +11,7 @@
  * ASK.2 sends only the approved fields, signed, without following redirects
  * ASK.3 input checks, no agent, rate limit, no signing key
  * ASK.4 a bad or failing reply is a 502, and odd fields never reach the assistant
+ * ASK.6 request_visit on an accepted quote: the agent offers times in HomeGentic itself
  */
 import { describe, it, expect, jest, beforeAll } from "@jest/globals";
 import { askContractorAgent, ASKS_PER_HOUR, type AskDeps } from "../src/contractorAgentAsk";
@@ -49,7 +50,7 @@ const deps = (
 });
 
 /** Routes the Worker's outbound calls: the demo agent, and our own key directory. */
-function demoAgent() {
+function demoAgent(offerVisitTimes?: (q: string, w: { start: string; end: string }[], n: string) => Promise<void>) {
   const f = jest.fn(async (u: any, init?: RequestInit) => {
     const url = String(u);
     if (url === `${HG}/.well-known/http-message-signatures-directory`)
@@ -60,6 +61,7 @@ function demoAgent() {
       {
         fetch: f as unknown as typeof fetch,
         now: () => NOW,
+        offerVisitTimes,
       },
     );
   });
@@ -236,5 +238,55 @@ describe("ASK.4 replies", () => {
     expect(b.windows).toEqual([{ start: "2026-12-02T13:00:00.000Z", end: "2026-12-02T15:00:00.000Z" }]);
     expect(b.secret).toBeUndefined();
     expect(b.agentMessage.length).toBeLessThanOrEqual(300);
+  });
+});
+
+describe("ASK.6 request_visit", () => {
+  const VISIT = { contractorId: CONTRACTOR, skill: "request_visit", quoteId: "QUOTE_7" };
+
+  it("asks the agent to offer times on the accepted quote; they land in HomeGentic", async () => {
+    const offered: any[] = [];
+    const f = demoAgent(async (q, w) => void offered.push({ q, w }));
+    const r = await ask(VISIT, { f });
+    expect(r.status).toBe(200);
+    const b = r.body as any;
+    expect(b.kind).toBe("visit_times_offered");
+    expect(b.windows.length).toBeGreaterThan(0);
+    expect(offered).toHaveLength(1);
+    expect(offered[0].q).toBe("QUOTE_7");
+  });
+
+  it("sends only the quote id, windows and description, not a service or ZIP", async () => {
+    let sent: any;
+    const f = (async (_u: any, i?: RequestInit) => {
+      sent = JSON.parse(String(i!.body));
+      return new Response(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: sent.id,
+          result: {
+            kind: "message",
+            parts: [
+              { kind: "data", data: { kind: "declined" } },
+              { kind: "text", text: "Quote not accepted" },
+            ],
+          },
+        }),
+      );
+    }) as unknown as typeof fetch;
+    const r = await ask({ ...VISIT, serviceType: "Plumbing", zip: "32801", description: "Gate code is 1234" }, { f });
+    expect(sent.params.message.parts[0].data).toEqual({
+      skill: "request_visit",
+      quoteId: "QUOTE_7",
+      description: "Gate code is 1234",
+      preferredWindows: [],
+    });
+    expect((r.body as any).kind).toBe("declined");
+    expect((r.body as any).agentMessage).toBe("Quote not accepted");
+  });
+
+  it("400 for a bad quote id", async () => {
+    expect((await ask({ ...VISIT, quoteId: "x y" })).status).toBe(400);
+    expect((await ask({ ...VISIT, quoteId: undefined })).status).toBe(400);
   });
 });

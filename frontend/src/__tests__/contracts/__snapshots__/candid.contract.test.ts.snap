@@ -3412,6 +3412,16 @@ exports[`property IDL factory > full signature snapshot 1`] = `
       "variant {ok:record {id:text; submittedDate:text; status:variant {Planned; Approved; Withdrawn; Denied; Submitted; ApprovedWithConditions}; decisionDate:text; createdAt:int; jobId:opt text; propertyId:text; approvalDocId:opt text; updatedAt:int; details:text; conditions:text; project:text}; err:variant {Paused; InvalidInput:text; AddressConflict:int; NotFound; NotAuthorized; LimitReached; RateLimited; DuplicateAddress; Unavailable:text}}",
     ],
   },
+  "addFixture": {
+    "args": [
+      "text",
+      "record {model:text; serialNumber:text; installedDate:text; notes:text; warrantyExpiry:text; brand:text}",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok:record {id:text; paintBrand:text; owner:principal; name:text; createdAt:int; propertyId:text; floorName:text; floorType:text; updatedAt:int; notes:text; paintColor:text; fixtures:vec record {id:text; model:text; serialNumber:text; installedDate:text; notes:text; warrantyExpiry:text; brand:text}; paintCode:text}; err:variant {Paused; InvalidInput:text; AddressConflict:int; NotFound; NotAuthorized; LimitReached; RateLimited; DuplicateAddress; Unavailable:text}}",
+    ],
+  },
   "addHomeWarrantyClaim": {
     "args": [
       "text",
@@ -3539,6 +3549,15 @@ exports[`property IDL factory > full signature snapshot 1`] = `
       "variant {ok:record {id:text; log:vec record {date:text; note:text; addedAt:int}; status:variant {Open; Closed}; adjusterName:text; adjusterContact:text; title:text; cause:text; createdAt:int; description:text; propertyId:text; updatedAt:int; dateOfLoss:text; claimNumber:text}; err:variant {Paused; InvalidInput:text; AddressConflict:int; NotFound; NotAuthorized; LimitReached; RateLimited; DuplicateAddress; Unavailable:text}}",
     ],
   },
+  "createRoom": {
+    "args": [
+      "record {paintBrand:text; name:text; propertyId:text; floorName:text; floorType:text; notes:text; paintColor:text; paintCode:text}",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok:record {id:text; paintBrand:text; owner:principal; name:text; createdAt:int; propertyId:text; floorName:text; floorType:text; updatedAt:int; notes:text; paintColor:text; fixtures:vec record {id:text; model:text; serialNumber:text; installedDate:text; notes:text; warrantyExpiry:text; brand:text}; paintCode:text}; err:variant {Paused; InvalidInput:text; AddressConflict:int; NotFound; NotAuthorized; LimitReached; RateLimited; DuplicateAddress; Unavailable:text}}",
+    ],
+  },
   "deleteArchitecturalReview": {
     "args": [
       "text",
@@ -3596,6 +3615,15 @@ exports[`property IDL factory > full signature snapshot 1`] = `
     "args": [
       "text",
       "nat",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok; err:variant {Paused; InvalidInput:text; AddressConflict:int; NotFound; NotAuthorized; LimitReached; RateLimited; DuplicateAddress; Unavailable:text}}",
+    ],
+  },
+  "deleteRoom": {
+    "args": [
+      "text",
     ],
     "mode": [],
     "rets": [
@@ -4113,6 +4141,26 @@ exports[`property IDL factory > full signature snapshot 1`] = `
       "variant {ok:vec record {hasShutoffs:bool; propertyId:text; addedAt:int; systemYears:vec record {name:text; installYear:nat}}; err:variant {Paused; InvalidInput:text; AddressConflict:int; NotFound; NotAuthorized; LimitReached; RateLimited; DuplicateAddress; Unavailable:text}}",
     ],
   },
+  "getRoom": {
+    "args": [
+      "text",
+    ],
+    "mode": [
+      "query",
+    ],
+    "rets": [
+      "variant {ok:record {id:text; paintBrand:text; owner:principal; name:text; createdAt:int; propertyId:text; floorName:text; floorType:text; updatedAt:int; notes:text; paintColor:text; fixtures:vec record {id:text; model:text; serialNumber:text; installedDate:text; notes:text; warrantyExpiry:text; brand:text}; paintCode:text}; err:variant {Paused; InvalidInput:text; AddressConflict:int; NotFound; NotAuthorized; LimitReached; RateLimited; DuplicateAddress; Unavailable:text}}",
+    ],
+  },
+  "getRoomMetrics": {
+    "args": [],
+    "mode": [
+      "query",
+    ],
+    "rets": [
+      "record {totalFixtures:nat; totalRooms:nat}",
+    ],
+  },
   "getRoomsByProperty": {
     "args": [
       "text",
@@ -4364,6 +4412,16 @@ exports[`property IDL factory > full signature snapshot 1`] = `
       "variant {ok:record {status:variant {NotMapped; Mapped}; latitude:text; matchedAddress:text; specialFloodHazardArea:bool; zone:text; firmEffectiveDate:text; longitude:text; checkedAt:int; baseFloodElevation:text; firmPanel:text; zoneSubtype:text}; err:variant {Paused; InvalidInput:text; AddressConflict:int; NotFound; NotAuthorized; LimitReached; RateLimited; DuplicateAddress; Unavailable:text}}",
     ],
   },
+  "removeFixture": {
+    "args": [
+      "text",
+      "text",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok:record {id:text; paintBrand:text; owner:principal; name:text; createdAt:int; propertyId:text; floorName:text; floorType:text; updatedAt:int; notes:text; paintColor:text; fixtures:vec record {id:text; model:text; serialNumber:text; installedDate:text; notes:text; warrantyExpiry:text; brand:text}; paintCode:text}; err:variant {Paused; InvalidInput:text; AddressConflict:int; NotFound; NotAuthorized; LimitReached; RateLimited; DuplicateAddress; Unavailable:text}}",
+    ],
+  },
   "removeManager": {
     "args": [
       "text",
@@ -4565,6 +4623,17 @@ exports[`property IDL factory > full signature snapshot 1`] = `
       "variant {ok:record {id:text; submittedDate:text; status:variant {Planned; Approved; Withdrawn; Denied; Submitted; ApprovedWithConditions}; decisionDate:text; createdAt:int; jobId:opt text; propertyId:text; approvalDocId:opt text; updatedAt:int; details:text; conditions:text; project:text}; err:variant {Paused; InvalidInput:text; AddressConflict:int; NotFound; NotAuthorized; LimitReached; RateLimited; DuplicateAddress; Unavailable:text}}",
     ],
   },
+  "updateFixture": {
+    "args": [
+      "text",
+      "text",
+      "record {model:text; serialNumber:text; installedDate:text; notes:text; warrantyExpiry:text; brand:text}",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok:record {id:text; paintBrand:text; owner:principal; name:text; createdAt:int; propertyId:text; floorName:text; floorType:text; updatedAt:int; notes:text; paintColor:text; fixtures:vec record {id:text; model:text; serialNumber:text; installedDate:text; notes:text; warrantyExpiry:text; brand:text}; paintCode:text}; err:variant {Paused; InvalidInput:text; AddressConflict:int; NotFound; NotAuthorized; LimitReached; RateLimited; DuplicateAddress; Unavailable:text}}",
+    ],
+  },
   "updateHomeWarrantyClaim": {
     "args": [
       "text",
@@ -4605,6 +4674,16 @@ exports[`property IDL factory > full signature snapshot 1`] = `
     "mode": [],
     "rets": [
       "variant {ok; err:variant {Paused; InvalidInput:text; AddressConflict:int; NotFound; NotAuthorized; LimitReached; RateLimited; DuplicateAddress; Unavailable:text}}",
+    ],
+  },
+  "updateRoom": {
+    "args": [
+      "text",
+      "record {paintBrand:text; name:text; floorName:text; floorType:text; notes:text; paintColor:text; paintCode:text}",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok:record {id:text; paintBrand:text; owner:principal; name:text; createdAt:int; propertyId:text; floorName:text; floorType:text; updatedAt:int; notes:text; paintColor:text; fixtures:vec record {id:text; model:text; serialNumber:text; installedDate:text; notes:text; warrantyExpiry:text; brand:text}; paintCode:text}; err:variant {Paused; InvalidInput:text; AddressConflict:int; NotFound; NotAuthorized; LimitReached; RateLimited; DuplicateAddress; Unavailable:text}}",
     ],
   },
   "updateSpecialAssessment": {
@@ -5341,6 +5420,16 @@ exports[`report IDL factory > full signature snapshot 1`] = `
       "bool",
     ],
   },
+  "issueCert": {
+    "args": [
+      "text",
+      "text",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok:text; err:variant {UnverifiedProperty; Paused; InvalidInput:text; NotFound; NotAuthorized; RateLimited; Unavailable:text; Revoked; Expired}}",
+    ],
+  },
   "listShareLinks": {
     "args": [
       "text",
@@ -5382,6 +5471,17 @@ exports[`report IDL factory > full signature snapshot 1`] = `
     "mode": [],
     "rets": [
       "variant {ok; err:variant {UnverifiedProperty; Paused; InvalidInput:text; NotFound; NotAuthorized; RateLimited; Unavailable:text; Revoked; Expired}}",
+    ],
+  },
+  "verifyCert": {
+    "args": [
+      "text",
+    ],
+    "mode": [
+      "query",
+    ],
+    "rets": [
+      "opt text",
     ],
   },
 }

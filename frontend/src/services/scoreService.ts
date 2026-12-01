@@ -14,7 +14,7 @@
 
 import type { Job } from "@/services/job";
 import type { Property } from "@/services/property";
-import { SCORE_DECAY_FLOOR } from "@/services/scoreDecayService";
+import { applyDecay } from "@homegentic/shared/scoreDecay";
 import {
   scoreBreakdown, weightedPoints, REPLACEMENT_MIN_CENTS,
   type ScoreBreakdown as SharedBreakdown, type ScoreJob,
@@ -158,10 +158,8 @@ export function computeScoreWithDecay(
   properties: Property[],
   decayPts: number,
 ): number {
-  const raw = computeScore(jobs, properties);
-  if (decayPts === 0) return raw;
   // Floor only applies when decay brings score below zero (not as a universal minimum)
-  return decayPts >= raw ? SCORE_DECAY_FLOOR : raw - decayPts;
+  return applyDecay(computeScore(jobs, properties), decayPts);
 }
 
 export function getScoreGrade(score: number): string {

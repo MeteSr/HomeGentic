@@ -47,7 +47,7 @@ const RECIPIENTS: Recipient[] = [
   { who: "Google Fonts", gets: "Your IP address and browser details when a page loads", why: "Web fonts" },
   { who: "Smart-home vendors you connect (e.g. Nest, Ecobee, Moen, Honeywell, Rheem, Sense, Emporia, Rachio, SmartThings, Home Assistant)", gets: "The sign-in authorisation you grant; we receive device readings and alerts back", why: "Device monitoring you turn on" },
   { who: "Contractors and real-estate agents on HomeGentic", gets: "Your property address and job or listing details when you request quotes, invite a contractor or list a home", why: "Quotes, job confirmation and Bid to List" },
-  { who: "Contractors' own AI agents you ask through the assistant", gets: "The service type, ZIP code, description and preferred times you approve before each question; never your name or street address", why: "Open times and price estimates from that contractor" },
+  { who: "Contractors' own AI agents you ask through the assistant", gets: "The service type, ZIP code, description and preferred times you approve before each question (for a visit on a quote you accepted, the quote, your preferred times and any note); never your name or street address", why: "Open times, price estimates and visit times from that contractor" },
   { who: "People you share a report with", gets: "Whatever the report includes, at the visibility you choose", why: "Sharing your home's record" },
 ];
 
