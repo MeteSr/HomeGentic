@@ -22,8 +22,8 @@ import { CanisterError, canisterError, variantKey } from "./candid";
 import { voiceAgentFetch } from "./voiceAgentHeaders";
 
 /** The contractor canister, which holds the agent registry. */
-export const CONTRACTOR_CANISTER_ID: string = (process.env as any).CONTRACTOR_CANISTER_ID || "";
-const QUOTE_CANISTER_ID = (process.env as any).QUOTE_CANISTER_ID || "";
+export const CONTRACTOR_CANISTER_ID: string = process.env.CONTRACTOR_CANISTER_ID || "";
+const QUOTE_CANISTER_ID = process.env.QUOTE_CANISTER_ID || "";
 const VOICE_AGENT_URL = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
 const contractorActor = lazyActor<ContractorCanister>(contractorIdl, CONTRACTOR_CANISTER_ID);
 const quoteActor = lazyActor<QuoteCanister>(quoteIdl, QUOTE_CANISTER_ID);

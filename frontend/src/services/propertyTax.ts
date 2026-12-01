@@ -15,7 +15,7 @@ import type { TaxExemption } from "@homegentic/shared/propertyTax";
 import { canisterError } from "./candid";
 import { isoDateMs } from "./insurancePolicy";
 
-const PROPERTY_CANISTER_ID = (process.env as any).PROPERTY_CANISTER_ID || "";
+const PROPERTY_CANISTER_ID = process.env.PROPERTY_CANISTER_ID || "";
 const getActor = lazyActor<PropertyCanister>(idlFactory, PROPERTY_CANISTER_ID);
 
 export interface TaxYear {

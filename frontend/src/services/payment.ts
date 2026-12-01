@@ -3,7 +3,7 @@ import { voiceAgentFetch } from "./voiceAgentHeaders";
 import { idlFactory } from "@homegentic/shared/declarations/payment";
 export { idlFactory };
 
-const PAYMENT_CANISTER_ID = (process.env as any).PAYMENT_CANISTER_ID || "";
+const PAYMENT_CANISTER_ID = process.env.PAYMENT_CANISTER_ID || "";
 const VOICE_AGENT_URL     = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
 
 // ─── TypeScript types & static plan data (re-exported from planConstants) ─────
@@ -83,7 +83,7 @@ export const paymentService = {
       // a local network reset). Treat identically to "not deployed" — only on
       // non-production networks where this is expected.
       const isStale = String(e).includes("IC0301") || String(e).includes("not found");
-      if (isStale && (process.env as any).DFX_NETWORK !== "ic") {
+      if (isStale && process.env.DFX_NETWORK !== "ic") {
         return { tier: "Free", expiresAt: null, cancelledAt: null };
       }
       throw e;

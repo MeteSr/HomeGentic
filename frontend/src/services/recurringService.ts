@@ -5,7 +5,7 @@ import { canisterError, variant, unwrap } from "./candid";
 import type * as RecurringTypes from "@homegentic/shared/types/recurring";
 export { idlFactory };
 
-const RECURRING_CANISTER_ID = (process.env as any).RECURRING_CANISTER_ID || "";
+const RECURRING_CANISTER_ID = process.env.RECURRING_CANISTER_ID || "";
 
 // ─── TypeScript types ─────────────────────────────────────────────────────────
 

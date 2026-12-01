@@ -23,7 +23,7 @@ import { lazyActor } from "./lazyActor";
 import { canisterError } from "./candid";
 
 // process.env.REPORT_CANISTER_ID is defined by vite.config.ts at build time.
-const getActor = lazyActor<ReportCanister>(idlFactory, () => (process.env as any).REPORT_CANISTER_ID || "");
+const getActor = lazyActor<ReportCanister>(idlFactory, () => process.env.REPORT_CANISTER_ID || "");
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

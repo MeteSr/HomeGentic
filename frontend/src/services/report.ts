@@ -15,7 +15,7 @@ import { canisterError, variant, variantKey } from "./candid";
 import type * as Report from "@homegentic/shared/types/report";
 export { idlFactory };
 
-const REPORT_CANISTER_ID = (process.env as any).REPORT_CANISTER_ID || "";
+const REPORT_CANISTER_ID = process.env.REPORT_CANISTER_ID || "";
 
 // ─── TypeScript types ─────────────────────────────────────────────────────────
 

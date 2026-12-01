@@ -41,14 +41,14 @@ function serviceCache(audience: ServiceAudience) {
 
 /** A live session token for the signed-in user, or null (not signed in, no auth canister, or issue failed). */
 export async function getAgentSessionToken(): Promise<string | null> {
-  if (!(process.env as any).AUTH_CANISTER_ID) return null;   // mock/dev mode: no canister to issue from
+  if (!process.env.AUTH_CANISTER_ID) return null;   // mock/dev mode: no canister to issue from
   if (!useAuthStore.getState().principal) return null;
   return sessions.get();
 }
 
 /** A live token for one service (notification relay or IoT gateway), or null like getAgentSessionToken. */
 export async function getServiceSessionToken(audience: ServiceAudience): Promise<string | null> {
-  if (!(process.env as any).AUTH_CANISTER_ID) return null;
+  if (!process.env.AUTH_CANISTER_ID) return null;
   if (!useAuthStore.getState().principal) return null;
   return serviceSessions[audience].get();
 }

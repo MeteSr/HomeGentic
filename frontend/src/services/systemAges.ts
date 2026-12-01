@@ -15,7 +15,7 @@ import { idlFactory } from "@homegentic/shared/declarations/property";
 import type { _SERVICE as PropertyCanister } from "@homegentic/shared/types/property";
 import { canisterError } from "./candid";
 
-const getActor = lazyActor<PropertyCanister>(idlFactory, () => (process.env as any).PROPERTY_CANISTER_ID || "");
+const getActor = lazyActor<PropertyCanister>(idlFactory, () => process.env.PROPERTY_CANISTER_ID || "");
 
 export const TRACKED_SYSTEMS = [
   "HVAC",
@@ -58,7 +58,7 @@ export const systemAgesService = {
    */
   async load(propertyId: string, yearBuilt = 0): Promise<SystemAges> {
     const local = tracked(this.get(propertyId));
-    if (!(process.env as any).PROPERTY_CANISTER_ID) return local;
+    if (!process.env.PROPERTY_CANISTER_ID) return local;
     try {
       const res = await (await getActor()).getSystemYears(propertyId);
       if ("err" in res) return local;
@@ -82,7 +82,7 @@ export const systemAgesService = {
   /** Replace the home's years on the record and in this browser. Throws the record's error. */
   async save(propertyId: string, ages: SystemAges): Promise<SystemAges> {
     const clean = tracked(ages);
-    if ((process.env as any).PROPERTY_CANISTER_ID) {
+    if (process.env.PROPERTY_CANISTER_ID) {
       const years = (Object.entries(clean) as [SystemName, number][]).map(([name, year]) => ({
         name, installYear: BigInt(year),
       }));

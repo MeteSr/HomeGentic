@@ -5,7 +5,7 @@ import { canisterError, variant, unwrap } from "./candid";
 import type * as AuthTypes from "@homegentic/shared/types/auth";
 export { idlFactory };
 
-function getCanisterId() { return (process.env as any).AUTH_CANISTER_ID || ""; }
+function getCanisterId() { return process.env.AUTH_CANISTER_ID || ""; }
 
 export type UserRole = "Homeowner" | "Contractor" | "Realtor" | "Builder";
 

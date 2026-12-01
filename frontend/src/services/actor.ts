@@ -3,13 +3,13 @@ import { HttpAgent } from "@icp-sdk/core/agent";
 import { safeGetCanisterEnv } from "@icp-sdk/core/agent/canister-env";
 import { Ed25519KeyIdentity } from "@icp-sdk/core/identity";
 
-const DFX_NETWORK = (process.env as any).DFX_NETWORK || "local";
+const DFX_NETWORK = process.env.DFX_NETWORK || "local";
 // IS_LOCAL is true only when running against a local replica (dfx start).
 // testnet / ic / any other named IC network all use the production II URL.
 const IS_LOCAL = DFX_NETWORK === "local";
 // The local replica's address. LOCAL_IC_HOST overrides it for the live
 // browser tests, whose PocketIC gateway listens on a random port.
-const LOCAL_HOST = (process.env as any).LOCAL_IC_HOST || "http://localhost:4943";
+const LOCAL_HOST = process.env.LOCAL_IC_HOST || "http://localhost:4943";
 // ii: true in icp.yaml deploys II automatically on icp network start.
 // Skill-documented local URL — port matches our icp.yaml gateway port.
 // @icp-sdk/auth default is https://id.ai/authorize — /authorize is where the
@@ -29,7 +29,7 @@ const II_CANISTER_ID = "rdmx6-jaaaa-aaaaa-aaadq-cai";
 // /.well-known/ii-alternative-origins listing homegentic.app, and only a page
 // on an alternative origin passes derivationOrigin (internet-identity skill,
 // "Serving an app at more than one origin").
-const DERIVATION_ORIGIN: string = (process.env as any).II_DERIVATION_ORIGIN || "";
+const DERIVATION_ORIGIN: string = process.env.II_DERIVATION_ORIGIN || "";
 
 /** The derivationOrigin to send from this page, or undefined on the primary origin. */
 export function iiDerivationOrigin(pageOrigin?: string): string | undefined {
@@ -70,7 +70,7 @@ export function networkRootKey(): Uint8Array | undefined {
   const fromCookie = safeGetCanisterEnv()?.IC_ROOT_KEY;
   if (fromCookie && fromCookie.length > 0) return fromCookie;
   if (!IS_LOCAL) return undefined;
-  const hex: string = (process.env as any).LOCAL_IC_ROOT_KEY || "";
+  const hex: string = process.env.LOCAL_IC_ROOT_KEY || "";
   if (!/^[0-9a-fA-F]+$/.test(hex) || hex.length % 2 !== 0) return undefined;
   const out = new Uint8Array(hex.length / 2);
   for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);

@@ -14,7 +14,7 @@ import { unwrap } from "./candid";
 import type { _SERVICE as ListingCanister } from "@homegentic/shared/types/listing";
 import type * as ListingTypes from "@homegentic/shared/types/listing";
 
-const LISTING_CANISTER_ID = (process.env as any).LISTING_CANISTER_ID || "";
+const LISTING_CANISTER_ID = process.env.LISTING_CANISTER_ID || "";
 
 export type FsboContingency = "inspection" | "financing" | "appraisal" | "saleOfHome";
 export type FsboOfferStatus = "Active" | "Countered" | "Accepted" | "Rejected";

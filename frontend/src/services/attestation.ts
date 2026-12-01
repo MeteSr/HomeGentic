@@ -23,7 +23,7 @@ import { idlFactory } from "@homegentic/shared/declarations/report";
 import type { _SERVICE as ReportCanister } from "@homegentic/shared/types/report";
 import type * as ReportTypes from "@homegentic/shared/types/report";
 
-const REPORT_CANISTER_ID = (process.env as any).REPORT_CANISTER_ID || "";
+const REPORT_CANISTER_ID = process.env.REPORT_CANISTER_ID || "";
 const getActor = lazyActor<ReportCanister>(idlFactory, REPORT_CANISTER_ID);
 
 export interface Attestation {

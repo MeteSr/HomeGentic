@@ -8,7 +8,7 @@ const VOICE_AGENT_URL = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "http:
 import type * as Listing from "@homegentic/shared/types/listing";
 export { idlFactory };
 
-const LISTING_CANISTER_ID = (process.env as any).LISTING_CANISTER_ID || "";
+const LISTING_CANISTER_ID = process.env.LISTING_CANISTER_ID || "";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

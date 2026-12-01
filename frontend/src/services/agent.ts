@@ -5,7 +5,7 @@ import type * as AgentTypes from "@homegentic/shared/types/agent";
 import { canisterError } from "./candid";
 export { idlFactory };
 
-const AGENT_CANISTER_ID = (process.env as any).AGENT_CANISTER_ID || "";
+const AGENT_CANISTER_ID = process.env.AGENT_CANISTER_ID || "";
 
 export interface AgentProfile {
   id:                   string;

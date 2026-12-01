@@ -7,7 +7,7 @@ import { canisterError, unwrap } from "./candid";
 import type * as ContractorTypes from "@homegentic/shared/types/contractor";
 export { idlFactory };
 
-const CONTRACTOR_CANISTER_ID = (process.env as any).CONTRACTOR_CANISTER_ID || "";
+const CONTRACTOR_CANISTER_ID = process.env.CONTRACTOR_CANISTER_ID || "";
 const VOICE_AGENT_URL = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
 
 // ─── TypeScript types ─────────────────────────────────────────────────────────

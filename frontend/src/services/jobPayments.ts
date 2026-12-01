@@ -19,7 +19,7 @@ import type * as QuoteTypes from "@homegentic/shared/types/quote";
 import { variantKey } from "./candid";
 import { voiceAgentFetch } from "./voiceAgentHeaders";
 
-const QUOTE_CANISTER_ID = (process.env as any).QUOTE_CANISTER_ID || "";
+const QUOTE_CANISTER_ID = process.env.QUOTE_CANISTER_ID || "";
 const VOICE_AGENT_URL = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
 const getActor = lazyActor<QuoteCanister>(idlFactory, QUOTE_CANISTER_ID);
 

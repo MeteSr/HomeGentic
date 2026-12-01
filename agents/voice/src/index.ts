@@ -73,6 +73,7 @@ import { migratePhotos } from "./photoMigration";
 import { sweepStoredOrphans, sweepUnuploadedRecords } from "./photoSweep";
 import { markIdentityCleared, floodTarget, saveFloodZone } from "./propertyCanister";
 import { reportServiceError, routeKey } from "./serviceErrors";
+import { bindProcessEnv } from "./processEnv";
 import {
   gateAiCall, gatePaidCall, verifyHuman, strike, blockedSeconds, slowDownBody, isFreeTier, recordFreeUsage,
   newAccountAuxLimit, allowedHumanCheckRedirect, humanCheckPage, humanCheckPageHeaders,
@@ -412,10 +413,7 @@ export default {
   /** Forwarded invoices → draft jobs (src/inbox.ts). Never replies or rejects, so forged senders get no backscatter. */
   async email(message: ForwardableEmailMessage, env: Env, _ctx: ExecutionContext): Promise<void> {
     if (!env.INBOX_DOMAIN) return;
-    (process.env as any).DFX_IDENTITY_PEM = env.DFX_IDENTITY_PEM ?? "";
-    (process.env as any).DFX_NETWORK      = env.DFX_NETWORK ?? "ic";
-    (process.env as any).IC_HOST          = env.IC_HOST ?? "";
-    (process.env as any).CANISTER_ID_JOB  = env.CANISTER_ID_JOB ?? "";
+    bindProcessEnv(env, ["DFX_IDENTITY_PEM", "DFX_NETWORK", "IC_HOST", "CANISTER_ID_JOB"]);
     const provider = new AnthropicProvider(env.ANTHROPIC_API_KEY, resolveModel(env.AI_MODEL), env.ANTHROPIC_BASE_URL);
     try {
       if (message.rawSize > MAX_RAW_BYTES) { logger.info("inbox", "inbound mail", { outcome: "too-large" }); return; }
@@ -442,24 +440,12 @@ export default {
     // Mirror env bindings into process.env so imported modules that read
     // process.env at call-time (paymentCanister, monitoringCanister, etc.)
     // see the correct runtime values.
-    (process.env as any).ANTHROPIC_API_KEY       = env.ANTHROPIC_API_KEY;
-    (process.env as any).VOICE_AGENT_API_KEY     = env.VOICE_AGENT_API_KEY;
-    (process.env as any).FRONTEND_ORIGIN         = env.FRONTEND_ORIGIN;
-    (process.env as any).STRIPE_SECRET_KEY       = env.STRIPE_SECRET_KEY;
-    (process.env as any).STRIPE_WEBHOOK_SECRET   = env.STRIPE_WEBHOOK_SECRET;
-    (process.env as any).DFX_IDENTITY_PEM        = env.DFX_IDENTITY_PEM ?? "";
-    (process.env as any).DFX_NETWORK             = env.DFX_NETWORK ?? "ic";
-    (process.env as any).IC_HOST                 = env.IC_HOST ?? "";
-    (process.env as any).CANISTER_ID_PAYMENT     = env.CANISTER_ID_PAYMENT ?? "";
-    (process.env as any).CANISTER_ID_AUTH        = env.CANISTER_ID_AUTH ?? "";
-    (process.env as any).CANISTER_ID_MONITORING  = env.CANISTER_ID_MONITORING ?? "";
-    (process.env as any).CANISTER_ID_JOB         = env.CANISTER_ID_JOB ?? "";
-    (process.env as any).CANISTER_ID_PHOTO       = env.CANISTER_ID_PHOTO ?? "";
-    (process.env as any).CANISTER_ID_PROPERTY    = env.CANISTER_ID_PROPERTY ?? "";
-    (process.env as any).CANISTER_ID_CONTRACTOR  = env.CANISTER_ID_CONTRACTOR ?? "";
-    (process.env as any).CANISTER_ID_FEE         = env.CANISTER_ID_FEE ?? "";
-    (process.env as any).CANISTER_ID_LISTING     = env.CANISTER_ID_LISTING ?? "";
-    (process.env as any).AI_MODEL                = env.AI_MODEL ?? "";
+    bindProcessEnv(env, [
+      "ANTHROPIC_API_KEY", "VOICE_AGENT_API_KEY", "FRONTEND_ORIGIN", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET",
+      "DFX_IDENTITY_PEM", "DFX_NETWORK", "IC_HOST", "AI_MODEL",
+      "CANISTER_ID_PAYMENT", "CANISTER_ID_AUTH", "CANISTER_ID_MONITORING", "CANISTER_ID_JOB", "CANISTER_ID_PHOTO",
+      "CANISTER_ID_PROPERTY", "CANISTER_ID_CONTRACTOR", "CANISTER_ID_FEE", "CANISTER_ID_LISTING",
+    ]);
 
     // CORS preflight
     if (request.method === "OPTIONS") {
@@ -2073,10 +2059,7 @@ async function stripeClient(sk: string): Promise<any> {
 /** Hourly: re-check contractors' agent web addresses last checked over a week ago (src/agentEndpoint.ts). */
 async function scheduledAgentEndpointRecheck(env: Env): Promise<void> {
   if (!env.CANISTER_ID_CONTRACTOR || !env.DFX_IDENTITY_PEM) return;
-  (process.env as any).DFX_IDENTITY_PEM       = env.DFX_IDENTITY_PEM;
-  (process.env as any).DFX_NETWORK            = env.DFX_NETWORK ?? "ic";
-  (process.env as any).IC_HOST                = env.IC_HOST ?? "";
-  (process.env as any).CANISTER_ID_CONTRACTOR = env.CANISTER_ID_CONTRACTOR;
+  bindProcessEnv(env, ["DFX_IDENTITY_PEM", "DFX_NETWORK", "IC_HOST", "CANISTER_ID_CONTRACTOR"]);
   try {
     const summary = await recheckAgentEndpoints();
     logger.info("agent-endpoints", "re-check run", { ...summary });
@@ -2087,11 +2070,7 @@ async function scheduledAgentEndpointRecheck(env: Env): Promise<void> {
 
 async function scheduledReferralFees(env: Env): Promise<void> {
   if (!env.CANISTER_ID_FEE || !env.STRIPE_SECRET_KEY || !env.DFX_IDENTITY_PEM) return;
-  (process.env as any).DFX_IDENTITY_PEM       = env.DFX_IDENTITY_PEM;
-  (process.env as any).DFX_NETWORK            = env.DFX_NETWORK ?? "ic";
-  (process.env as any).IC_HOST                = env.IC_HOST ?? "";
-  (process.env as any).CANISTER_ID_FEE        = env.CANISTER_ID_FEE;
-  (process.env as any).CANISTER_ID_CONTRACTOR = env.CANISTER_ID_CONTRACTOR ?? "";
+  bindProcessEnv(env, ["DFX_IDENTITY_PEM", "DFX_NETWORK", "IC_HOST", "CANISTER_ID_FEE", "CANISTER_ID_CONTRACTOR"]);
   try {
     const summary = await chargeDueFees(await stripeClient(env.STRIPE_SECRET_KEY), canisterLedger());
     logger.info("referral-fees", "charge run", { ...summary });
@@ -2109,10 +2088,7 @@ async function scheduledPhotoMigration(env: Env): Promise<void> {
   if (!env.PHOTOS || !photoStorageReady(env)) return;
   // X-1: the cron runs only under its own key, never the request-path one.
   if (!env.PHOTO_CRON_IDENTITY_PEM) return;
-  (process.env as any).PHOTO_CRON_IDENTITY_PEM = env.PHOTO_CRON_IDENTITY_PEM;
-  (process.env as any).DFX_NETWORK       = env.DFX_NETWORK ?? "ic";
-  (process.env as any).IC_HOST           = env.IC_HOST ?? "";
-  (process.env as any).CANISTER_ID_PHOTO = env.CANISTER_ID_PHOTO;
+  bindProcessEnv(env, ["PHOTO_CRON_IDENTITY_PEM", "DFX_NETWORK", "IC_HOST", "CANISTER_ID_PHOTO"]);
   const result = await migratePhotos(r2PhotoStore(env.PHOTOS), photoMigrationCanister);
   if (result.error && /InvalidInput/.test(result.error)) return;   // migration is off
   if (result.error || result.failed) {
@@ -2128,10 +2104,7 @@ async function scheduledPhotoMigration(env: Env): Promise<void> {
  */
 async function scheduledPhotoSweep(env: Env): Promise<void> {
   if (!env.PHOTOS || !photoStorageReady(env) || !env.PHOTO_CRON_IDENTITY_PEM) return;
-  (process.env as any).PHOTO_CRON_IDENTITY_PEM = env.PHOTO_CRON_IDENTITY_PEM;
-  (process.env as any).DFX_NETWORK       = env.DFX_NETWORK ?? "ic";
-  (process.env as any).IC_HOST           = env.IC_HOST ?? "";
-  (process.env as any).CANISTER_ID_PHOTO = env.CANISTER_ID_PHOTO;
+  bindProcessEnv(env, ["PHOTO_CRON_IDENTITY_PEM", "DFX_NETWORK", "IC_HOST", "CANISTER_ID_PHOTO"]);
   const store = r2PhotoStore(env.PHOTOS);
   const state = {
     get: (k: string) => env.RATE_LIMIT.get(k),

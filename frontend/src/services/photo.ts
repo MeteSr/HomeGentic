@@ -7,7 +7,7 @@ import { canisterError } from "./candid";
 import type * as PhotoTypes from "@homegentic/shared/types/photo";
 export { idlFactory };
 
-const PHOTO_CANISTER_ID = (process.env as any).PHOTO_CANISTER_ID || "";
+const PHOTO_CANISTER_ID = process.env.PHOTO_CANISTER_ID || "";
 const VOICE_AGENT_URL   = (import.meta as any).env?.VITE_VOICE_AGENT_URL || "http://localhost:8787";
 
 /** Off-chain photo storage lives behind the voice Worker; without a photo canister there's nothing to store. */

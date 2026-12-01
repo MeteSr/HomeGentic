@@ -8,7 +8,7 @@ import { canisterError, variant, type VariantKey, unwrap } from "./candid";
 import type * as QuoteTypes from "@homegentic/shared/types/quote";
 export { idlFactory };
 
-const QUOTE_CANISTER_ID = (process.env as any).QUOTE_CANISTER_ID || "";
+const QUOTE_CANISTER_ID = process.env.QUOTE_CANISTER_ID || "";
 
 // ─── TypeScript types ─────────────────────────────────────────────────────────
 

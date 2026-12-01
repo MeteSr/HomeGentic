@@ -14,7 +14,7 @@ import { unwrap } from "./candid";
 import { isoDateMs } from "./insurancePolicy";
 import { formatIsoDate } from "@/utils/format";
 
-const PROPERTY_CANISTER_ID = (process.env as any).PROPERTY_CANISTER_ID || "";
+const PROPERTY_CANISTER_ID = process.env.PROPERTY_CANISTER_ID || "";
 const getActor = lazyActor<PropertyCanister>(idlFactory, PROPERTY_CANISTER_ID);
 
 export type ClaimStatus = "open" | "closed";

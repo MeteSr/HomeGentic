@@ -15,7 +15,7 @@ import type * as JobTypes from "@homegentic/shared/types/job";
  * E2E: window.__e2e_inbox = { domain, token, drafts } replaces the canister.
  */
 
-const JOB_CANISTER_ID = (process.env as any).JOB_CANISTER_ID || "";
+const JOB_CANISTER_ID = process.env.JOB_CANISTER_ID || "";
 const INBOX_DOMAIN: string = (import.meta as any).env?.VITE_INBOX_DOMAIN ?? "";
 
 export interface EmailDraft {

@@ -6,7 +6,7 @@ import { canisterError, CanisterError, variant } from "./candid";
 import type * as PropertyTypes from "@homegentic/shared/types/property";
 export { idlFactory };
 
-const PROPERTY_CANISTER_ID = (process.env as any).PROPERTY_CANISTER_ID || "";
+const PROPERTY_CANISTER_ID = process.env.PROPERTY_CANISTER_ID || "";
 const VOICE_AGENT_URL      = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
 
 export type PropertyType      = "SingleFamily" | "Condo" | "Townhouse" | "MultiFamily";

@@ -21,7 +21,7 @@ import { voiceAgentFetch } from "./voiceAgentHeaders";
 import type { _SERVICE as ListingCanister } from "@homegentic/shared/types/listing";
 import type * as Listing from "@homegentic/shared/types/listing";
 
-const LISTING_CANISTER_ID = (process.env as any).LISTING_CANISTER_ID || "";
+const LISTING_CANISTER_ID = process.env.LISTING_CANISTER_ID || "";
 const VOICE_AGENT_URL = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
 
 export type ShowingStatus = "Pending" | "Accepted" | "Declined" | "AlternateProposed";

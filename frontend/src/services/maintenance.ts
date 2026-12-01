@@ -12,7 +12,7 @@ import { canisterError } from "./candid";
 import type * as MaintenanceTypes from "@homegentic/shared/types/maintenance";
 export { idlFactory };
 
-const MAINTENANCE_CANISTER_ID = (process.env as any).MAINTENANCE_CANISTER_ID || "";
+const MAINTENANCE_CANISTER_ID = process.env.MAINTENANCE_CANISTER_ID || "";
 
 function fromEntry(raw: MaintenanceTypes.ScheduleEntry): ScheduleEntry {
   return {

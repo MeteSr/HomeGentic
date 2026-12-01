@@ -8,7 +8,7 @@ export type { JobCloseout, PaperKind, PermitStatus } from "./jobCloseout";
 import type * as JobTypes from "@homegentic/shared/types/job";
 export { idlFactory };
 
-const JOB_CANISTER_ID = (process.env as any).JOB_CANISTER_ID || "";
+const JOB_CANISTER_ID = process.env.JOB_CANISTER_ID || "";
 
 // ─── TypeScript types ─────────────────────────────────────────────────────────
 

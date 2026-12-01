@@ -4,7 +4,7 @@ import { lazyActor } from "./lazyActor";
 import { unwrap } from "./candid";
 
 // Rooms and fixtures live on the property canister (merged from the old room canister).
-const getActor = lazyActor<PropertyCanister>(idlFactory, () => (process.env as any).PROPERTY_CANISTER_ID || "");
+const getActor = lazyActor<PropertyCanister>(idlFactory, () => process.env.PROPERTY_CANISTER_ID || "");
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

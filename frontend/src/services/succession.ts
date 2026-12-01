@@ -22,7 +22,7 @@ import type { _SERVICE as PropertyCanister } from "@homegentic/shared/types/prop
 import type * as PropertyTypes from "@homegentic/shared/types/property";
 import { canisterError, variant, unwrap } from "./candid";
 
-const PROPERTY_CANISTER_ID = (process.env as any).PROPERTY_CANISTER_ID || "";
+const PROPERTY_CANISTER_ID = process.env.PROPERTY_CANISTER_ID || "";
 const getActor = lazyActor<PropertyCanister>(idlFactory, PROPERTY_CANISTER_ID);
 
 export type ProofKind = "DeathCertificate" | "LettersOfAdministration" | "LettersTestamentary" | "TrustDocument";

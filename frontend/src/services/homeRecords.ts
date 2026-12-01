@@ -41,12 +41,12 @@ import {
 export { HOME_RECORD_SOURCES, MAX_ROWS, MAX_RESULT_CHARS } from "@homegentic/shared/homeRecords";
 
 // Written out in full so vite's `define` replaces them (vite.config.ts).
-const JOB_CANISTER_ID = (process.env as any).JOB_CANISTER_ID || "";
-const BILLS_CANISTER_ID = (process.env as any).BILLS_CANISTER_ID || "";
-const PROPERTY_CANISTER_ID = (process.env as any).PROPERTY_CANISTER_ID || "";
-const MAINTENANCE_CANISTER_ID = (process.env as any).MAINTENANCE_CANISTER_ID || "";
-const RECURRING_CANISTER_ID = (process.env as any).RECURRING_CANISTER_ID || "";
-const SENSOR_CANISTER_ID = (process.env as any).SENSOR_CANISTER_ID || "";
+const JOB_CANISTER_ID = process.env.JOB_CANISTER_ID || "";
+const BILLS_CANISTER_ID = process.env.BILLS_CANISTER_ID || "";
+const PROPERTY_CANISTER_ID = process.env.PROPERTY_CANISTER_ID || "";
+const MAINTENANCE_CANISTER_ID = process.env.MAINTENANCE_CANISTER_ID || "";
+const RECURRING_CANISTER_ID = process.env.RECURRING_CANISTER_ID || "";
+const SENSOR_CANISTER_ID = process.env.SENSOR_CANISTER_ID || "";
 const actors: Record<HomeRecordSource, () => Promise<OqlActor>> = {
   job: lazyActor<JobCanister>(jobIdl, JOB_CANISTER_ID),
   bills: lazyActor<BillsCanister>(billsIdl, BILLS_CANISTER_ID),

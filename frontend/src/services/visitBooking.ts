@@ -15,7 +15,7 @@ import type { _SERVICE as QuoteCanister } from "@homegentic/shared/types/quote";
 import type * as QuoteTypes from "@homegentic/shared/types/quote";
 import { canisterError, variantKey } from "./candid";
 
-const QUOTE_CANISTER_ID = (process.env as any).QUOTE_CANISTER_ID || "";
+const QUOTE_CANISTER_ID = process.env.QUOTE_CANISTER_ID || "";
 const getActor = lazyActor<QuoteCanister>(idlFactory, QUOTE_CANISTER_ID);
 
 export type VisitStatus = "timesOffered" | "booked" | "newTimesRequested" | "cancelled";

@@ -20,7 +20,7 @@ import { nationalPriceRange } from "@homegentic/shared/nationalPrices";
 import { idlFactory as jobIdl } from "@homegentic/shared/declarations/job";
 import type { _SERVICE as JobCanister } from "@homegentic/shared/types/job";
 
-const JOB_CANISTER_ID = (process.env as any).JOB_CANISTER_ID || "";
+const JOB_CANISTER_ID = process.env.JOB_CANISTER_ID || "";
 const getJobActor = lazyActor<JobCanister>(jobIdl, JOB_CANISTER_ID);
 
 export interface PriceBenchmarkResult {

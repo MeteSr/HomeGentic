@@ -15,8 +15,8 @@ import type { _SERVICE as PhotoCanister } from "@homegentic/shared/types/photo";
 import type * as PropertyTypes from "@homegentic/shared/types/property";
 import { canisterError } from "./candid";
 
-const PROPERTY_CANISTER_ID = (process.env as any).PROPERTY_CANISTER_ID || "";
-const PHOTO_CANISTER_ID = (process.env as any).PHOTO_CANISTER_ID || "";
+const PROPERTY_CANISTER_ID = process.env.PROPERTY_CANISTER_ID || "";
+const PHOTO_CANISTER_ID = process.env.PHOTO_CANISTER_ID || "";
 const VOICE_AGENT_URL = (import.meta as any).env?.VITE_VOICE_AGENT_URL || "http://localhost:8787";
 const getActor = lazyActor<PropertyCanister>(idlFactory, PROPERTY_CANISTER_ID);
 const getPhotoActor = lazyActor<PhotoCanister>(photoIdl, PHOTO_CANISTER_ID);

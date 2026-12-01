@@ -5,7 +5,7 @@ import { canisterError, variant } from "./candid";
 import type * as SensorTypes from "@homegentic/shared/types/sensor";
 export { idlFactory };
 
-const SENSOR_CANISTER_ID = (process.env as any).SENSOR_CANISTER_ID || "";
+const SENSOR_CANISTER_ID = process.env.SENSOR_CANISTER_ID || "";
 
 // ─── TypeScript types ─────────────────────────────────────────────────────────
 

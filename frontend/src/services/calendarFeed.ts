@@ -25,7 +25,7 @@ import { insurancePolicyService, type InsurancePolicy } from "./insurancePolicy"
 import { propertyTaxService } from "./propertyTax";
 import type { TaxYearStatus } from "@homegentic/shared/propertyTax";
 
-const JOB_CANISTER_ID = (process.env as any).JOB_CANISTER_ID || "";
+const JOB_CANISTER_ID = process.env.JOB_CANISTER_ID || "";
 const VOICE_AGENT_URL: string = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
 
 export const CALENDAR_FEED_COPY =

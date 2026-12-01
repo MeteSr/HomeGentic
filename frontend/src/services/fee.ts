@@ -6,7 +6,7 @@ import type * as FeeTypes from "@homegentic/shared/types/fee";
 import { canisterError } from "./candid";
 export { idlFactory };
 
-const FEE_CANISTER_ID = (process.env as any).FEE_CANISTER_ID || "";
+const FEE_CANISTER_ID = process.env.FEE_CANISTER_ID || "";
 const VOICE_AGENT_URL = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
 
 export type FeeStatus = "Owed" | "Invoiced" | "Paid" | "Waived";
