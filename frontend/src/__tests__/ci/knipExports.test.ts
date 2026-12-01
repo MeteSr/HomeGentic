@@ -24,10 +24,7 @@ const REPORT = {
 
 describe("unusedExports", () => {
   it("lists every unused export and type as file:name, sorted", () => {
-    expect(unusedExports(REPORT)).toEqual([
-      "frontend/src/services/a.ts:DeadType",
-      "frontend/src/services/a.ts:deadFn",
-    ]);
+    expect(unusedExports(REPORT)).toEqual(["frontend/src/services/a.ts:DeadType", "frontend/src/services/a.ts:deadFn"]);
   });
 
   it("reads knip's keyed form too", () => {

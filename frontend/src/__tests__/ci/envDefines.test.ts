@@ -27,7 +27,9 @@ function files(dir: string): string[] {
 }
 
 const defined = new Set(
-  [...readFileSync(resolve(FRONTEND, "vite.config.ts"), "utf8").matchAll(/"process\.env\.([A-Z_]+)"\s*:/g)].map((m) => m[1]),
+  [...readFileSync(resolve(FRONTEND, "vite.config.ts"), "utf8").matchAll(/"process\.env\.([A-Z_]+)"\s*:/g)].map(
+    (m) => m[1],
+  ),
 );
 // Set by the runtime rather than by vite's define.
 const RUNTIME = new Set(["NODE_ENV"]);
@@ -61,7 +63,9 @@ describe("process.env reads", () => {
     const aliases = files(SRC).flatMap((f) =>
       readFileSync(f, "utf8")
         .split("\n")
-        .flatMap((line, i) => (/process\.env(?!\??\.[A-Za-z_])/.test(line) ? [`${relative(FRONTEND, f)}:${i + 1}`] : [])),
+        .flatMap((line, i) =>
+          /process\.env(?!\??\.[A-Za-z_])/.test(line) ? [`${relative(FRONTEND, f)}:${i + 1}`] : [],
+        ),
     );
     expect(aliases).toEqual([]);
   });

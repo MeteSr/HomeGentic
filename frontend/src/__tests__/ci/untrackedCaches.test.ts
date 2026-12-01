@@ -13,7 +13,9 @@ const ROOT = resolve(__dirname, "../../../../");
 
 describe("package caches", () => {
   it(".gitignore lists .mops/", () => {
-    const lines = readFileSync(resolve(ROOT, ".gitignore"), "utf8").split("\n").map((l) => l.trim());
+    const lines = readFileSync(resolve(ROOT, ".gitignore"), "utf8")
+      .split("\n")
+      .map((l) => l.trim());
     expect(lines).toContain(".mops/");
   });
 

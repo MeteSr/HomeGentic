@@ -7,7 +7,9 @@ import { describe, it, expect, afterEach } from "vitest";
 import { quoteService } from "@/services/quote";
 
 const w = window as unknown as Record<string, unknown>;
-afterEach(() => { delete w.__e2e_quote_requests; });
+afterEach(() => {
+  delete w.__e2e_quote_requests;
+});
 
 describe("quoteService.getOpenRequests with injected requests", () => {
   it("returns only the open ones", async () => {

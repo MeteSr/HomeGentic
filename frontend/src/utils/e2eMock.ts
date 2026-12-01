@@ -34,7 +34,7 @@ export function setE2eMock(key: string, value: unknown): void {
  * Also used where a canister isn't deployed, so it isn't limited to dev builds.
  */
 export function e2eStore<T>(key: string, init: () => T): T {
-  const w = (e2eWindow() ?? (globalThis as unknown as E2eWindow));
+  const w = e2eWindow() ?? (globalThis as unknown as E2eWindow);
   const k = `__e2e_${key}`;
   if (w[k] === undefined) w[k] = init();
   return w[k] as T;

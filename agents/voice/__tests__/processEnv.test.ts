@@ -20,7 +20,7 @@ describe("bindProcessEnv", () => {
     expect(process.env.IC_HOST).toBe("https://icp-api.io");
   });
 
-  it("sets a missing binding to empty text, never the text \"undefined\"", () => {
+  it('sets a missing binding to empty text, never the text "undefined"', () => {
     bindProcessEnv({}, ["CANISTER_ID_JOB"]);
     expect(process.env.CANISTER_ID_JOB).toBe("");
   });

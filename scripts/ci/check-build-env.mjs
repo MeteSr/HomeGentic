@@ -47,7 +47,8 @@ function canistersRead(srcDir) {
       if (f === "__tests__") continue;
       if (statSync(p).isDirectory()) walk(p);
       else if (/\.(ts|tsx)$/.test(f) && !/\.(test\.tsx?|d\.ts)$/.test(f)) {
-        for (const m of readFileSync(p, "utf8").matchAll(/process\.env\.([A-Z][A-Z0-9_]*)_CANISTER_ID\b/g)) names.add(m[1]);
+        for (const m of readFileSync(p, "utf8").matchAll(/process\.env\.([A-Z][A-Z0-9_]*)_CANISTER_ID\b/g))
+          names.add(m[1]);
       }
     }
   };
