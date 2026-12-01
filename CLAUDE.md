@@ -263,3 +263,5 @@ FRONTEND_ORIGIN=http://localhost:3000
 VITE_VOICE_AGENT_URL=http://localhost:8787
 ```
 Canister IDs (`CANISTER_ID_AUTH`, etc.) are auto-populated by `scripts/deploy.sh`.
+
+`docs/SECRETS.md` is the one list of every secret and setting for deployed environments (GitHub, Workers, Fly relays, EAS), with the order to set them. A new env var, secret, binding or workflow `secrets.`/`vars.` read goes in it in the same PR: `scripts/ops/test/secrets-doc.test.mjs` fails on a name it doesn't list, and on a listed name nothing reads.

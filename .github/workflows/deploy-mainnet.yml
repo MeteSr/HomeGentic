@@ -140,10 +140,6 @@ jobs:
           DEPLOY_VOICE_WORKER: '1'
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           VOICE_AGENT_URL: ${{ secrets.VITE_VOICE_AGENT_URL }}
-          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
-          RESEND_FROM_ADDRESS: ${{ secrets.RESEND_FROM_ADDRESS }}
-          OPEN_PERMIT_API_KEY: ${{ secrets.OPEN_PERMIT_API_KEY }}
-          ATTOM_API_KEY: ${{ secrets.ATTOM_API_KEY }}
           # deploy.sh's pre-flight refuses to deploy without these two.
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           VITE_STRIPE_PUBLISHABLE_KEY: ${{ secrets.VITE_STRIPE_PUBLISHABLE_KEY }}
