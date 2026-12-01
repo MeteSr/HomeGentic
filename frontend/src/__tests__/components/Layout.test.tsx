@@ -25,9 +25,6 @@ vi.mock("@/services/job", () => ({
   jobService: { getAll: vi.fn().mockResolvedValue([]) },
 }));
 
-vi.mock("@/components/VoiceAgent", () => ({
-  VoiceAgent: () => null,
-}));
 
 vi.mock("@/components/UpgradeModal", () => ({
   default: ({ open }: { open: boolean }) =>

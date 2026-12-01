@@ -16,13 +16,7 @@
  */
 
 import { describe, it, expect, beforeAll } from "vitest";
-import {
-  getZipStats,
-  getNeighborhoodPublicKey,
-  computePropertyScore,
-} from "@/services/market";
-import { idlFactory as neighbourhoodIdlFactory } from "@homegentic/shared/declarations/market";
-import type { ZipStats } from "@/services/market";
+import { idlFactory as marketIdlFactory } from "@homegentic/shared/declarations/market";
 import { propertyService } from "@/services/property";
 import { jobService } from "@/services/job";
 import { Actor } from "@icp-sdk/core/agent";
@@ -35,9 +29,25 @@ const deployed = !!CANISTER_ID;
 const RUN_ID = Date.now();
 const ZIP    = "78701";
 
-/** The market canister as `identity` (the service's own actor is bound to the test identity). */
-async function marketAs(identity: Identity): Promise<any> {
-  return Actor.createActor(neighbourhoodIdlFactory, { agent: await agentFor(identity), canisterId: CANISTER_ID });
+/** The market canister as `identity` (a fresh one when none is given). */
+async function marketAs(identity: Identity = freshIdentity()): Promise<any> {
+  return Actor.createActor(marketIdlFactory, { agent: await agentFor(identity), canisterId: CANISTER_ID });
+}
+
+interface ZipStats { zipCode: string; mean: bigint; median: bigint; sampleSize: bigint; grade: string }
+
+async function getZipStats(zipCode: string): Promise<ZipStats | null> {
+  const r = await (await marketAs()).getZipStats(zipCode);
+  return "ok" in r ? r.ok : null;
+}
+
+async function getNeighborhoodPublicKey(): Promise<Uint8Array> {
+  return new Uint8Array(await (await marketAs()).getNeighborhoodPublicKey());
+}
+
+async function computePropertyScore(propertyId: string): Promise<number | null> {
+  const r: bigint[] = await (await marketAs()).computePropertyScore(propertyId);
+  return r.length === 0 ? null : Number(r[0]);
 }
 
 let homeCount = 0;
@@ -117,12 +127,12 @@ describe.skipIf(!deployed)("getZipStats — returns aggregated stats after submi
   });
 
   it("mean and median are non-negative numbers", () => {
-    expect(stats!.mean).toBeGreaterThanOrEqual(0);
-    expect(stats!.median).toBeGreaterThanOrEqual(0);
+    expect(stats!.mean).toBeGreaterThanOrEqual(0n);
+    expect(stats!.median).toBeGreaterThanOrEqual(0n);
   });
 
   it("sampleSize is positive", () => {
-    expect(stats!.sampleSize).toBeGreaterThan(0);
+    expect(stats!.sampleSize).toBeGreaterThan(0n);
   });
 
   it("grade is a non-empty string", () => {

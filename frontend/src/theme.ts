@@ -2,62 +2,9 @@
 // Single source of truth for inline-style components.
 // CSS classes (index.css) use the :root custom properties.
 //
-// ── Migration status ──────────────────────────────────────────────────────────
-// V2 (cobalt) is the target palette. All new pages must use V2_COLORS + V2_FONTS.
-// COLORS / FONTS / RADIUS / SHADOWS / focusRing are legacy — kept while the
-// ~25 remaining legacy pages migrate. Do not use in new code.
+// V2 (cobalt) is the app palette; the .hg-v3 CSS tokens cover the v3 shell.
 
 import type React from "react";
-
-/** @deprecated Use V2_COLORS instead. */
-export const COLORS = {
-  plum:       "#2E2540",
-  plumMid:    "#6B5B7B",
-  plumDark:   "#1E1928",
-  sage:       "#00CEC8",
-  sageText:   "#007B78",
-  sageMid:    "#A0EDED",
-  sageLight:  "#E0FAFA",
-  blush:      "#FCEFC3",
-  sky:        "#BAD5E8",
-  butter:     "#F5E9BB",
-  white:      "#FDFCFA",
-  canvas:     "#FFFFFF",
-  rule:       "#D4CFC8",
-  rust:       "#C94C2E",
-  errorText:  "#AA3820",
-  navActive:     "#C83A00",
-  navActiveBg:   "#FFF3EE",
-  navInactive:   "#6B7280",
-} as const;
-
-/**
- * @deprecated Use V2_FONTS instead. Points at the V2 families so index.html
- * loads only those (Fraunces, Plus Jakarta Sans and IBM Plex Mono are gone).
- */
-export const FONTS = {
-  serif: "'Bricolage Grotesque', system-ui, sans-serif",
-  sans:  "'Hanken Grotesk', system-ui, sans-serif",
-  mono:  "'JetBrains Mono', 'Courier New', monospace",
-} as const;
-
-/** @deprecated Use V2_RADIUS instead. */
-export const RADIUS = {
-  pill: 100,
-  card: 20,
-  input: 10,
-  sm: 8,
-} as const;
-
-/** @deprecated Use V2_SHADOWS instead. */
-export const SHADOWS = {
-  card:   "0 2px 12px rgba(46,37,64,0.06)",
-  hover:  "0 8px 24px rgba(46,37,64,0.14)",
-  modal:  "0 16px 48px rgba(46,37,64,0.18)",
-} as const;
-
-/** @deprecated Use v2FocusRing instead. */
-export const focusRing = "2px solid #C94C2E";
 
 /** Visually hidden but announced by screen readers (WCAG 1.3.1 / 4.1.2). */
 export const srOnly: React.CSSProperties = {

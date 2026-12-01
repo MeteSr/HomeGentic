@@ -64,7 +64,7 @@ export interface AddFixtureArgs {
   notes:          string;
 }
 
-// ─── Mock state (populated at runtime via createRoom; seed.sh populates on real deployments) ──
+// ─── Mock state (populated at runtime via createRoom) ──
 
 // ─── Actor helpers ────────────────────────────────────────────────────────────
 

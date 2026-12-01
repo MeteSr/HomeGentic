@@ -26,6 +26,7 @@ cd agents/voice && npm install && npm run dev   # wrangler dev at :8787
 ```bash
 npm run lint                  # oxlint over every TS/JS project (config: .oxlintrc.json); npm run lint:fix applies safe fixes
 npm run knip                  # fails on frontend files nothing in the app imports (tests don't count as users)
+npm run knip:exports          # fails on a new unused export; scripts/ci/knip-exports-baseline.json only shrinks (--update regenerates it)
 npm run check:motoko-warnings # fails on moc warnings not in scripts/ci/motoko-warnings-allowed.txt (needs moc)
 npx prettier --write <file>   # CI checks Prettier only on files a PR adds; existing files aren't reformatted yet
 ```
@@ -234,7 +235,7 @@ Tool definitions for Claude live in `frontend/src/services/agentTools.ts` (front
 
 No CSS framework — styling is inline React styles plus a few global classes in `frontend/src/index.css`. Two token sets:
 
-- **`frontend/src/theme.ts`** — app-wide `V2_COLORS` (cobalt `#2B34FF` primary, yellow `#FFD23F` highlight, `#0B0D1A` ink), `V2_FONTS` (Bricolage Grotesque display, Hanken Grotesk body, JetBrains Mono labels), `V2_RADIUS` (pill 100, card 16, input 10). Older `COLORS`/`FONTS`/`RADIUS` exports are deprecated.
+- **`frontend/src/theme.ts`** — app-wide `V2_COLORS` (cobalt `#2B34FF` primary, yellow `#FFD23F` highlight, `#0B0D1A` ink), `V2_FONTS` (Bricolage Grotesque display, Hanken Grotesk body, JetBrains Mono labels), `V2_RADIUS` (pill 100, card 16, input 10).
 - **`.hg-v3` tokens** (`frontend/src/components/dashboardV3/dashboardV3.css`) — the v3 palette as CSS custom properties (`--hg-bg`, `--hg-ink`, `--hg-line`, `--hg-blue`, `--hg-yel`, …) with light (default, `data-theme="light"`) and dark modes. Neutral black/white with cobalt and yellow accents.
 
 **App shell.** `/dashboard` renders `DashboardV3` (top bar + left chip rail + panels + ask bar). Every other authenticated page is wrapped in `Layout.tsx`, whose desktop chrome uses the same top bar and chip rail; `dashboardV3/chrome.tsx` (`BrandMark`, `railChipStyle`, `RailChipCount`, `SHELL_PAGE_MIN_HEIGHT`) is shared by both so they can't drift. The active rail chip is solid yellow. Mobile keeps its own header, bottom nav and FAB.

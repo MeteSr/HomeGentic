@@ -9,7 +9,7 @@ import {
   climateService,
   type ClimateZone,
   CLIMATE_ZONES,
-} from "@/services/climateService";
+} from "@homegentic/shared/climate";
 
 // ── Zone lookup ───────────────────────────────────────────────────────────────
 

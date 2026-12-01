@@ -455,6 +455,8 @@ jobs:
 
       - name: No unused frontend files (knip)
         run: npx knip --workspace frontend --production
+      - name: No new unused frontend exports (knip baseline)
+        run: node scripts/ci/check-knip-exports.mjs
 
       - name: Generated canister types match the declarations
         run: node --experimental-strip-types --no-warnings scripts/gen-declaration-types.mjs --check

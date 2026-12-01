@@ -132,7 +132,6 @@ vi.mock("react-hot-toast", () => ({
 }));
 
 vi.mock("@/services/notifications", () => ({
-  notificationService: { create: vi.fn(), getAll: vi.fn().mockReturnValue([]) },
 }));
 
 let mockTier: "Free" | "Pro" | "ContractorPro" = "Free";

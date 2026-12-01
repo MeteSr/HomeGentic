@@ -24,7 +24,7 @@ import { type Job, jobService }      from "@/services/job";
 import { computeScoreWithDecay, getScoreGrade, scoreDelta } from "@/services/scoreService";
 import { getAllDecayEvents, getAtRiskWarnings, getTotalDecay } from "@/services/scoreDecayService";
 import { type RecurringService, SERVICE_TYPE_LABELS } from "@/services/recurringService";
-import { getStoredEstimatedValue }   from "@/components/PropertyEstimatedValueInput";
+import { getStoredEstimatedValue }   from "@/utils/storedEstimatedValue";
 import { usePropertyStore }          from "@/store/propertyStore";
 import { useAuthStore }              from "@/store/authStore";
 import { usePropertyDetail }         from "@/hooks/usePropertyDetail";

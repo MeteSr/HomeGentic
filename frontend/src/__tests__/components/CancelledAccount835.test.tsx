@@ -58,7 +58,6 @@ vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({ logout: vi.fn() }),
 }));
 
-vi.mock("@/components/VoiceAgent", () => ({ VoiceAgent: () => null }));
 
 vi.mock("@/services/job", () => ({
   jobService: { getAll: vi.fn().mockResolvedValue([]), getByProperty: vi.fn().mockResolvedValue([]) },
