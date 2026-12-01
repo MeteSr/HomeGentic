@@ -104,6 +104,7 @@ bash scripts/init-test-data.sh   # Seed test users and properties
 cd frontend && npm run build    # Outputs to frontend/dist/ (served by the static-site frontend canister)
 bash scripts/ci/check-declarations.sh   # Check packages/shared declarations against the canisters (needs moc)
 bash scripts/ci/check-canister-calls.sh # Check every canister-to-canister actor type against the callee's Candid (needs moc)
+node scripts/ci/check-build-env.mjs     # Build with made-up canister ids; fail if a process.env.X_CANISTER_ID read isn't baked into the bundle
 ```
 
 `npm run build` also writes each public page's own HTML (`scripts/prerender.mjs`: `dist/pricing.html` etc., with its title, description, canonical and share tags) and `dist/sitemap.xml`, both from `src/seo/publicRoutes.ts`. Unmatched URLs fall back to `dist/app-shell.html`. A new public page goes in that list and renders `<RouteHead path="/its-path" />`; `publicRoutes.test.ts` fails otherwise. Brand images in `public/` (share image, favicons, touch icons) come from `scripts/gen-brand-images.mjs`, run by hand.
@@ -190,7 +191,7 @@ Each service file (e.g. `job.ts`, `property.ts`) imports its canister's IDL from
 ```typescript
 if (!CANISTER_ID) return mockData;   // canister not deployed → use mock
 ```
-Canister IDs come from `vite.config.ts` `define` block mapping `CANISTER_ID_*` env vars (written to `.env` by `scripts/deploy.sh`).
+Canister IDs come from `vite.config.ts` `define` block mapping `CANISTER_ID_*` env vars (written to `.env` by `scripts/deploy.sh`). Read them as `process.env.X_CANISTER_ID` exactly (typed in `src/env.d.ts`): Vite replaces only that text, so an alias such as `const env = process.env` builds to an empty object. Test data Playwright injects is read through `utils/e2eMock.ts` (dev builds only).
 
 **IDL maintenance rule** — whenever you add or rename a method, field or variant in a Motoko `.mo` file, update `packages/shared/src/declarations/<canister>.ts`. It is the single source of truth for each canister's Candid interface, used by the frontend, mobile, dashboard, voice Worker and relays (the frontend, mobile and dashboard import it as `@homegentic/shared/...`; the agents import it by relative path). Edit it by hand. Each factory takes `IDL` as an argument, so the package has no dependencies. `scripts/ci/check-declarations.sh` (run by CI's motoko-compile-check) builds each canister's Candid with moc and fails when a declared method's mode, arguments or results no longer match.
 

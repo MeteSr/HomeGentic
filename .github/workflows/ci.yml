@@ -372,6 +372,9 @@ jobs:
       - name: Build
         run: cd frontend && npm run build
 
+      - name: Canister ids are baked into the production bundle
+        run: node scripts/ci/check-build-env.mjs
+
   test-perf:
     runs-on: ubuntu-latest
     steps:
