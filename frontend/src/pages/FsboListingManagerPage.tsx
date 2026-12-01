@@ -46,6 +46,7 @@ import FsboOfferPanel                         from "@/components/FsboOfferPanel"
 import FsboPanel                              from "@/components/FsboPanel";
 import ListingPhotoManager                    from "@/components/ListingPhotoManager";
 import { errorMessage } from "@/services/candid";
+import { formatCents } from "@/utils/format";
 
 // ─── Design tokens ────────────────────────────────────────────────────────────
 
@@ -64,10 +65,6 @@ const UI = {
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function formatPrice(cents: number): string {
-  return "$" + Math.round(cents / 100).toLocaleString("en-US");
-}
 
 function daysOnMarket(activatedAt: number): number {
   return Math.max(1, Math.floor((Date.now() - activatedAt) / 86_400_000));
@@ -599,7 +596,7 @@ export default function FsboListingManagerPage() {
           <StatCard
             icon={<Tag size={14} />}
             label="List Price"
-            value={formatPrice(record!.listPriceCents)}
+            value={formatCents(record!.listPriceCents)}
             testId="stat-list-price"
           />
         </div>
@@ -674,7 +671,7 @@ export default function FsboListingManagerPage() {
                     fontSize:       "0.825rem",
                   }}
                 >
-                  <span style={{ fontWeight: 600, color: UI.ink }}>{formatPrice(entry.priceCents)}</span>
+                  <span style={{ fontWeight: 600, color: UI.ink }}>{formatCents(entry.priceCents)}</span>
                   <span style={{ color: UI.inkLight }}>{formatDate(entry.recordedAt)}</span>
                 </div>
               ))}

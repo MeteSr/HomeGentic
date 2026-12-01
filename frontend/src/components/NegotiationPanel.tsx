@@ -11,6 +11,7 @@ import { TrendingDown, TrendingUp, Minus, Sparkles } from "lucide-react";
 import { createNegotiationAgentService, type NegotiationAnalysis } from "@/services/negotiationAgentService";
 import type { Quote, QuoteRequest } from "@/services/quote";
 import { V2_COLORS, V2_FONTS } from "@/theme";
+import { formatCents } from "@/utils/format";
 
 const UI = {
   mono:     V2_FONTS.body,
@@ -132,8 +133,6 @@ function QuoteAnalysisRow({
   quote: Quote;
   entry: AnalysisMap[string] | undefined;
 }) {
-  const fmtK = (c: number) =>
-    `$${(c / 100).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 
   return (
     <div
@@ -144,7 +143,7 @@ function QuoteAnalysisRow({
       }}
     >
       <p style={{ fontFamily: UI.mono, fontSize: "0.6rem", letterSpacing: "0.08em", textTransform: "uppercase", color: UI.inkLight, marginBottom: "0.5rem" }}>
-        Quote {quote.id.slice(-6)} · {fmtK(quote.amount)}
+        Quote {quote.id.slice(-6)} · {formatCents(quote.amount)}
       </p>
 
       {!entry || entry === "loading" ? (
@@ -163,8 +162,6 @@ function QuoteAnalysisRow({
 }
 
 function AnalysisDetail({ analysis }: { analysis: NegotiationAnalysis }) {
-  const fmtK = (c: number) =>
-    `$${(c / 100).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 
   const { verdict, percentile, rationale, benchmarkUsed, suggestedCounterCents } = analysis;
 
@@ -198,9 +195,9 @@ function AnalysisDetail({ analysis }: { analysis: NegotiationAnalysis }) {
         fontSize: "0.75rem",
       }}>
         {[
-          { label: "Market p25",  value: fmtK(benchmarkUsed.p25) },
-          { label: "Median",      value: fmtK(benchmarkUsed.median) },
-          { label: "Market p75",  value: fmtK(benchmarkUsed.p75) },
+          { label: "Market p25",  value: formatCents(benchmarkUsed.p25) },
+          { label: "Median",      value: formatCents(benchmarkUsed.median) },
+          { label: "Market p75",  value: formatCents(benchmarkUsed.p75) },
         ].map((c) => (
           <div key={c.label} style={{ padding: "0.5rem 0.75rem", borderRight: `1px solid ${UI.rule}`, borderBottom: `1px solid ${UI.rule}`, background: V2_COLORS.paper }}>
             <div style={{ fontFamily: UI.mono, fontSize: "0.5rem", letterSpacing: "0.1em", textTransform: "uppercase", color: UI.inkLight, marginBottom: "0.2rem" }}>{c.label}</div>
@@ -224,7 +221,7 @@ function AnalysisDetail({ analysis }: { analysis: NegotiationAnalysis }) {
             Suggested counter offer
           </p>
           <p style={{ fontFamily: UI.serif, fontWeight: 700, fontSize: "1.25rem", lineHeight: 1, color: "#C94C2E" }}>
-            {fmtK(suggestedCounterCents)}
+            {formatCents(suggestedCounterCents)}
           </p>
         </div>
       )}

@@ -9,6 +9,7 @@ import { Job } from "./job";
 import type { Property } from "./property";
 import { toScoreJob } from "./scoreService";
 import { scoreBreakdown, SYSTEM_LIFESPANS, type ScoreJob } from "@homegentic/shared/score";
+import { formatCents } from "@/utils/format";
 
 // ─── Input types (mirror the canister) ────────────────────────────────────────
 
@@ -225,7 +226,7 @@ export const marketService = {
 
   /** Format cents as a dollar string, e.g. 2700000 → "$27,000" */
   formatCost(cents: number): string {
-    return `$${(cents / 100).toLocaleString()}`;
+    return formatCents(cents);
   },
 };
 

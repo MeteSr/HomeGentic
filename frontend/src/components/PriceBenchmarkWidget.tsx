@@ -11,6 +11,7 @@ import {
   type PriceBenchmarkResult,
 } from "@/services/priceBenchmark";
 import { V2_COLORS, V2_FONTS } from "@/theme";
+import { formatCents } from "@/utils/format";
 
 interface PriceBenchmarkWidgetProps {
   serviceType: string;
@@ -27,7 +28,6 @@ export function PriceBenchmarkWidget({ serviceType, zipCode }: PriceBenchmarkWid
 
   if (!result || !hasSufficientSamples(result)) return null;
 
-  const fmt = (cents: number) => "$" + Math.round(cents / 100).toLocaleString("en-US");
 
   return (
     <div style={{
@@ -43,14 +43,14 @@ export function PriceBenchmarkWidget({ serviceType, zipCode }: PriceBenchmarkWid
       </div>
       <div style={{ display: "flex", alignItems: "baseline", gap: "0.375rem" }}>
         <span style={{ fontFamily: V2_FONTS.display, fontWeight: 900, fontSize: "1.1rem", color: V2_COLORS.ink }}>
-          {fmt(result.low)}
+          {formatCents(result.low)}
         </span>
         <span style={{ fontFamily: V2_FONTS.body, fontSize: "0.65rem", color: V2_COLORS.muted }}>–</span>
         <span style={{ fontFamily: V2_FONTS.display, fontWeight: 900, fontSize: "1.1rem", color: V2_COLORS.ink }}>
-          {fmt(result.high)}
+          {formatCents(result.high)}
         </span>
         <span style={{ fontFamily: V2_FONTS.body, fontSize: "0.6rem", color: V2_COLORS.muted, marginLeft: "0.25rem" }}>
-          median {fmt(result.median)}
+          median {formatCents(result.median)}
         </span>
       </div>
       <div style={{ fontFamily: V2_FONTS.body, fontSize: "0.75rem", fontWeight: 300, color: V2_COLORS.muted }}>

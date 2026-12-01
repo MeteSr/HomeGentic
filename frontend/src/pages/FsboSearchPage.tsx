@@ -28,6 +28,7 @@ import {
 } from "@/services/fsbo";
 import { V2_COLORS, V2_FONTS } from "@/theme";
 import { Main } from "@/components/MainLandmark";
+import { formatCents } from "@/utils/format";
 
 // ─── Design tokens ────────────────────────────────────────────────────────────
 
@@ -35,10 +36,6 @@ const C = V2_COLORS;
 const F = V2_FONTS;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function formatPrice(cents: number): string {
-  return "$" + Math.round(cents / 100).toLocaleString("en-US");
-}
 
 function formatNumber(n: number): string {
   return n.toLocaleString("en-US");
@@ -277,7 +274,7 @@ function ListingCard({ listing }: { listing: FsboPublicListing }) {
           data-testid="listing-price"
           style={{ fontFamily: F.display, fontWeight: 800, fontSize: "1.45rem", color: C.ink, lineHeight: 1.1 }}
         >
-          {formatPrice(listing.listPriceCents)}
+          {formatCents(listing.listPriceCents)}
         </div>
 
         {/* Address */}
@@ -461,7 +458,7 @@ export default function FsboSearchPage() {
       "@type":    "ListItem",
       "position": i + 1,
       "url":      `https://homegentic.app/for-sale/${l.propertyId}`,
-      "name":     `${l.bedrooms} bed ${l.bathrooms} bath ${humanType(l.propertyType)} in ${l.city}, ${l.state} — ${formatPrice(l.listPriceCents)}`,
+      "name":     `${l.bedrooms} bed ${l.bathrooms} bath ${humanType(l.propertyType)} in ${l.city}, ${l.state} — ${formatCents(l.listPriceCents)}`,
       "item": {
         "@type":         "RealEstateListing",
         "name":          `${l.address}, ${l.city}, ${l.state} ${l.zipCode}`,

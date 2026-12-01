@@ -24,6 +24,7 @@ import { V2_COLORS, V2_FONTS } from "@/theme";
 import { useBreakpoint } from "@/hooks/useBreakpoint";
 import { isValidEmailOrPhone } from "@/utils/validators";
 import { errorMessage } from "@/services/candid";
+import { formatCents } from "@/utils/format";
 
 // PlayCanvas is ~580 KB gzipped; load it only for listings that have panoramas.
 const PlayCanvas360Viewer = lazy(() => import("@/components/PlayCanvas360Viewer"));
@@ -38,10 +39,6 @@ const UI = {
   mono:     V2_FONTS.body,
   sans:     V2_FONTS.body,
 };
-
-function formatPrice(cents: number): string {
-  return "$" + (cents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 });
-}
 
 function formatSqFt(sqFt: number): string {
   return Number(sqFt).toLocaleString("en-US");
@@ -318,7 +315,7 @@ export default function FsboListingPage() {
       {/* ── Price + address ────────────────────────────────────────────────── */}
       <div style={{ marginBottom: "1.5rem" }}>
         <div style={{ fontFamily: UI.serif, fontWeight: 900, fontSize: "2rem", color: UI.ink, marginBottom: "0.25rem" }}>
-          {formatPrice(listing.listPriceCents)}
+          {formatCents(listing.listPriceCents)}
         </div>
         <div style={{ fontFamily: UI.sans, fontWeight: 600, fontSize: "1.15rem", color: UI.ink }}>
           {displayAddress}

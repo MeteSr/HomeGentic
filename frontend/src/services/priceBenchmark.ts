@@ -19,6 +19,7 @@ import { serviceTypeKey, serviceSubtypeKey } from "@homegentic/shared/serviceTyp
 import { nationalPriceRange } from "@homegentic/shared/nationalPrices";
 import { idlFactory as jobIdl } from "@homegentic/shared/declarations/job";
 import type { _SERVICE as JobCanister } from "@homegentic/shared/types/job";
+import { formatCents } from "@/utils/format";
 
 const JOB_CANISTER_ID = process.env.JOB_CANISTER_ID || "";
 const getJobActor = lazyActor<JobCanister>(jobIdl, JOB_CANISTER_ID);
@@ -97,9 +98,7 @@ export function benchmarkBasis(result: PriceBenchmarkResult): string {
 
 /** Format low–high range as "$X,XXX–$Y,YYY" (dollars, rounded) */
 export function formatBenchmarkRange(result: PriceBenchmarkResult): string {
-  const fmt = (cents: number) =>
-    "$" + Math.round(cents / 100).toLocaleString("en-US");
-  return `${fmt(result.low)}–${fmt(result.high)}`;
+  return `${formatCents(result.low)}–${formatCents(result.high)}`;
 }
 
 /** Build a shareable /prices?service=...&zip=... URL */

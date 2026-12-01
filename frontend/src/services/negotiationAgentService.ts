@@ -11,6 +11,7 @@
 
 import { pricingHistoryService, type PricingBenchmark } from "./pricingHistoryService";
 import type { Quote, QuoteRequest } from "./quote";
+import { formatCents } from "@/utils/format";
 
 const VOICE_AGENT_URL = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
 const STORAGE_KEY = "hf_negotiation_consents";
@@ -67,23 +68,22 @@ function mockAnalyze(
   else if (amt > p75)    verdict = "high";
   else                   verdict = "fair";
 
-  const fmtK = (c: number) => `$${(c / 100).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 
   let rationale: string;
   let suggestedCounterCents: number | undefined;
 
   if (verdict === "high") {
     suggestedCounterCents = Math.round(median * 1.05);
-    rationale = `This quote is above the 75th percentile (${fmtK(p75)}) for ${benchmark.serviceType} work in your area. ` +
-      `The market median is ${fmtK(median)}, so there's room to negotiate. ` +
-      `A counter of ${fmtK(suggestedCounterCents)} (5% above median) is defensible based on network pricing data.`;
+    rationale = `This quote is above the 75th percentile (${formatCents(p75)}) for ${benchmark.serviceType} work in your area. ` +
+      `The market median is ${formatCents(median)}, so there's room to negotiate. ` +
+      `A counter of ${formatCents(suggestedCounterCents)} (5% above median) is defensible based on network pricing data.`;
   } else if (verdict === "low") {
-    rationale = `This quote is below the 25th percentile (${fmtK(p25)}) for ${benchmark.serviceType} in your area. ` +
+    rationale = `This quote is below the 25th percentile (${formatCents(p25)}) for ${benchmark.serviceType} in your area. ` +
       `Prices this low may indicate a less experienced contractor or cut corners on materials. ` +
-      `Verify licensing and reviews before accepting — the market median is ${fmtK(median)}.`;
+      `Verify licensing and reviews before accepting — the market median is ${formatCents(median)}.`;
   } else {
     rationale = `This quote falls within the normal market range for ${benchmark.serviceType} work in your area ` +
-      `(market range: ${fmtK(p25)}–${fmtK(p75)}, median: ${fmtK(median)}). ` +
+      `(market range: ${formatCents(p25)}–${formatCents(p75)}, median: ${formatCents(median)}). ` +
       `It's a fair price — accepting is reasonable.`;
   }
 

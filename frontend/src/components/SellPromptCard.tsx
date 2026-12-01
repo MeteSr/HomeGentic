@@ -22,6 +22,7 @@ import {
 } from "@homegentic/shared/sellPrompt";
 import { loanStartQuarter, quarterLabel, type HpiPoint } from "@homegentic/shared/homeValueIndex";
 import type { MortgageLoan } from "@homegentic/shared/mortgage";
+import { formatDollars } from "@/utils/format";
 
 const MONO = "'JetBrains Mono',monospace";
 const BODY = "'Hanken Grotesk',sans-serif";
@@ -53,7 +54,6 @@ function moveSeen(propertyId: string): MoveSeen {
   }
 }
 
-const dollars = (n: number) => `$${n.toLocaleString("en-US")}`;
 const shortDate = (ms: number) =>
   new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
@@ -160,7 +160,7 @@ export function SellPromptCard({
         <p style={TEXT}>
           Home prices in {state.trim().toUpperCase()} rose {valueMove.changePct}% from {quarterLabel(valueMove.from)} to{" "}
           {quarterLabel(valueMove.to)}, which puts the index estimate on your mortgage card at{" "}
-          {dollars(valueMove.estimate)}. It follows prices across the state, so it's an estimate, not an appraisal.
+          {formatDollars(valueMove.estimate)}. It follows prices across the state, so it's an estimate, not an appraisal.
         </p>
       )}
       <p style={TEXT}>

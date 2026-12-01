@@ -28,6 +28,7 @@ import { login as iiLogin, getPrincipal, loginWithLocalIdentity } from "@/servic
 import { useAuthStore } from "@/store/authStore";
 import { LienWaiverUpload } from "@/components/LienWaiverUpload";
 import { errorMessage } from "@/services/candid";
+import { formatCents } from "@/utils/format";
 
 const UI = {
   ink:   V2_COLORS.ink,
@@ -40,10 +41,6 @@ const UI = {
 };
 
 type Stage = "loading" | "preview" | "signing" | "success" | "error";
-
-function formatAmount(cents: number): string {
-  return `$${(cents / 100).toLocaleString()}`;
-}
 
 function formatDate(ms: number): string {
   return new Date(ms).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
@@ -178,7 +175,7 @@ export default function ContractorVerifyPage() {
                 { label: "Property",    value: preview.propertyAddress },
                 { label: "Service",     value: preview.serviceType },
                 { label: "Description", value: preview.description },
-                { label: "Amount",      value: formatAmount(preview.amount) },
+                { label: "Amount",      value: formatCents(preview.amount) },
                 { label: "Date",        value: formatDate(preview.completedDate) },
                 ...(preview.contractorName ? [{ label: "Contractor", value: preview.contractorName }] : []),
               ].map(({ label, value }, i) => (

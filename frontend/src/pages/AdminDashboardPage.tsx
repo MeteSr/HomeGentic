@@ -13,6 +13,7 @@ import { Shield, CheckCircle, XCircle, RefreshCw, AlertTriangle, DollarSign } fr
 import toast from "react-hot-toast";
 import { V2_COLORS, V2_FONTS } from "@/theme";
 import { errorMessage } from "@/services/candid";
+import { formatCentsExact } from "@/utils/format";
 
 const UI = {
   ink:      V2_COLORS.ink,
@@ -509,7 +510,6 @@ function ReferralPipeline() {
   const pending   = sum(["Pending"]);
   const owed      = sum(["Due", "PaymentFailed"]);
   const collected = sum(["Paid"]);
-  const usd = (c: number) => `$${(c / 100).toFixed(2)}`;
 
   return (
     <div>
@@ -530,9 +530,9 @@ function ReferralPipeline() {
       {/* Summary cards */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "1rem", marginBottom: "1.5rem" }}>
         {[
-          { label: "Pending fees",   value: usd(pending.cents),   note: `${pending.count} awaiting verification` },
-          { label: "Owed now",       value: usd(owed.cents),      note: `${owed.count} charging or declined` },
-          { label: "Collected fees", value: usd(collected.cents), note: `${collected.count} paid` },
+          { label: "Pending fees",   value: formatCentsExact(pending.cents),   note: `${pending.count} awaiting verification` },
+          { label: "Owed now",       value: formatCentsExact(owed.cents),      note: `${owed.count} charging or declined` },
+          { label: "Collected fees", value: formatCentsExact(collected.cents), note: `${collected.count} paid` },
         ].map((card) => (
           <div key={card.label} style={{ background: V2_COLORS.paper, border: `1px solid ${V2_COLORS.border}`, padding: "1rem 1.25rem" }}>
             <p style={{ fontFamily: V2_FONTS.body, fontSize: "0.55rem", letterSpacing: "0.12em", textTransform: "uppercase", color: V2_COLORS.muted, marginBottom: "0.375rem" }}>{card.label}</p>
@@ -569,7 +569,7 @@ function ReferralPipeline() {
                   <td style={{ padding: "0.625rem 1rem", fontFamily: V2_FONTS.body, fontSize: "0.65rem", color: V2_COLORS.ink, fontWeight: 600 }}>{f.id}<div style={{ fontWeight: 400, color: V2_COLORS.muted }}>{f.quoteId}{f.jobId ? ` · ${f.jobId}` : ""}</div></td>
                   <td style={{ padding: "0.625rem 1rem", fontFamily: V2_FONTS.mono, fontSize: "0.6rem", color: V2_COLORS.muted, maxWidth: 140, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={f.contractor}>{f.contractor}</td>
                   <td style={{ padding: "0.625rem 1rem", fontFamily: V2_FONTS.body, fontSize: "0.65rem", color: V2_COLORS.muted }}>{f.serviceType}</td>
-                  <td style={{ padding: "0.625rem 1rem", fontFamily: V2_FONTS.body, fontSize: "0.65rem", color: V2_COLORS.muted }}>{usd(f.bidCents)}</td>
+                  <td style={{ padding: "0.625rem 1rem", fontFamily: V2_FONTS.body, fontSize: "0.65rem", color: V2_COLORS.muted }}>{formatCentsExact(f.bidCents)}</td>
                   <td style={{ padding: "0.625rem 1rem" }}>
                     <span style={{ fontFamily: V2_FONTS.body, fontSize: "0.55rem", letterSpacing: "0.08em", textTransform: "uppercase", padding: "2px 8px", background: f.status === "Paid" ? "#dcfce7" : V2_COLORS.attentionBg, color: f.status === "Paid" ? "#16a34a" : V2_COLORS.ink }}>
                       {REFERRAL_STATUS_LABEL[f.status]}
@@ -578,7 +578,7 @@ function ReferralPipeline() {
                   </td>
                   <td style={{ padding: "0.625rem 1rem", fontFamily: V2_FONTS.body, fontSize: "0.6rem", color: V2_COLORS.muted }}>{f.status === "Waived" ? f.reason : (REFERRAL_REASON_LABEL[f.reason] ?? f.reason)}</td>
                   <td style={{ padding: "0.625rem 1rem", fontFamily: V2_FONTS.body, fontSize: "0.65rem", color: V2_COLORS.ink, fontWeight: 700 }}>
-                    {usd(f.feeCents)}
+                    {formatCentsExact(f.feeCents)}
                     {referralService.isFloored(f.bidCents) && (
                       <span style={{ marginLeft: "0.375rem", fontFamily: V2_FONTS.body, fontSize: "0.5rem", letterSpacing: "0.06em", color: V2_COLORS.amberText, background: V2_COLORS.amberBg, border: `1px solid ${V2_COLORS.amberBorder}`, borderRadius: 3, padding: "1px 4px" }}>
                         MIN

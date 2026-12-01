@@ -16,11 +16,11 @@ import {
   type IndexEstimate,
 } from "@homegentic/shared/homeValueIndex";
 import type { MortgageLoan } from "@homegentic/shared/mortgage";
+import { formatDollars } from "@/utils/format";
 
 const BODY = "'Hanken Grotesk',sans-serif";
 const muted: React.CSSProperties = { fontFamily: BODY, fontSize: "0.8125rem", color: "var(--hg-muted)", margin: 0 };
 
-const dollars = (n: number) => `$${n.toLocaleString("en-US")}`;
 
 export function HomeValueEstimate({
   loan,
@@ -59,7 +59,7 @@ export function HomeValueEstimate({
         Index estimate
       </span>
       <div style={{ fontFamily: BODY, fontSize: "1.125rem", fontWeight: 700, color: "var(--hg-ink)" }}>
-        {dollars(est.estimate)}
+        {formatDollars(est.estimate)}
       </div>
       <p style={muted}>
         Your home value when you took out the loan, moved by home prices {move} in {state} from {quarterLabel(est.from)}{" "}
@@ -69,7 +69,7 @@ export function HomeValueEstimate({
       {loan.currentValue !== est.estimate && (
         <div style={{ marginTop: "0.5rem" }}>
           <Button type="button" onClick={() => onUse(est.estimate)} style={hudButtonStyle("outline")}>
-            Use {dollars(est.estimate)} as my home value
+            Use {formatDollars(est.estimate)} as my home value
           </Button>
         </div>
       )}

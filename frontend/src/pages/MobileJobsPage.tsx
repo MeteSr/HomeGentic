@@ -7,6 +7,7 @@ import type { ContractorProfile } from "@/services/contractor";
 import { useContractorProfiles, verifiedJobsLabel, earliestCloseAt } from "@/hooks/useContractorProfiles";
 import { V2_FONTS } from "@/theme";
 import { LoadError } from "@/components/LoadError";
+import { formatCents } from "@/utils/format";
 
 const F = V2_FONTS;
 
@@ -93,7 +94,7 @@ function ActiveBidCard({ job, bids, closeAt, profiles, onCompare }: {
               key={bid.id}
               pro={profile?.name ?? "Contractor"}
               meta={jobs ? `${jobs} · ${timeline}` : timeline}
-              amount={`$${Math.round(bid.amount / 100).toLocaleString()}`}
+              amount={formatCents(bid.amount)}
             />
           );
         })}

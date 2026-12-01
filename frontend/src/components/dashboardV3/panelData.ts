@@ -25,7 +25,7 @@ import { estimateSystems } from "@/services/systemAgeEstimator";
 import { computeTenYearBudget } from "@/services/instantForecast";
 import { maintenanceReserve, RESERVE_YEARS, type MaintenanceReserve } from "@/services/maintenanceReserve";
 import type { FlowKey, PanelData, PanelKey, PanelRow } from "./types";
-import { formatCents, formatDollars } from "@/utils/format";
+import { formatCents, formatDollars, formatCentsExact } from "@/utils/format";
 
 const GOOD  = "var(--hg-good)";
 const BAD   = "var(--hg-bad)";
@@ -45,9 +45,6 @@ export const CTA_FLOW: Partial<Record<PanelKey, FlowKey>> = {
   score: "logJob", property: "logJob", safety: "logJob",
 };
 
-function moneyCents(cents: number): string {
-  return `$${(cents / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}`;
-}
 function shortDate(d: string | number): string {
   return new Date(d).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
@@ -123,7 +120,7 @@ function buildAwaiting(ctx: PanelCtx): PanelData {
   const rows: PanelRow[] = ctx.pendingProposals.map((p) => ({
     id: p.id,
     lead: p.serviceType,
-    sub: `${p.isDiy ? "SELF-LOGGED" : "VERIFIED PRO"} · ${p.contractorName ?? "Homeowner"} · ${shortDate(p.date)} · ${moneyCents(p.amount)}`,
+    sub: `${p.isDiy ? "SELF-LOGGED" : "VERIFIED PRO"} · ${p.contractorName ?? "Homeowner"} · ${shortDate(p.date)} · ${formatCentsExact(p.amount)}`,
     right: approvalGainLabel(p, ctx),
     tone: GOOD,
     hasActions: true,
@@ -431,7 +428,7 @@ function buildPros(ctx: PanelCtx): PanelData {
     const unsigned = list.find((j) => !j.contractorSigned);
     const latest = [...list].sort((a, b) => b.date.localeCompare(a.date))[0];
     return unsigned
-      ? { lead: name, sub: `${unsigned.serviceType.toUpperCase()} · AWAITING COUNTERSIGN`, right: moneyCents(unsigned.amount), rightSub: shortDate(unsigned.date).toUpperCase(), tone: BAD, flow: "chase" as FlowKey }
+      ? { lead: name, sub: `${unsigned.serviceType.toUpperCase()} · AWAITING COUNTERSIGN`, right: formatCentsExact(unsigned.amount), rightSub: shortDate(unsigned.date).toUpperCase(), tone: BAD, flow: "chase" as FlowKey }
       : { lead: name, sub: `${list[0].serviceType.toUpperCase()} · ${list.length} JOB${list.length === 1 ? "" : "S"} · VERIFIED`, right: formatCents(total), rightSub: shortDate(latest.date).toUpperCase(), tone: INK };
   });
   const outstanding = rows.filter((r) => r.tone === BAD).length;
@@ -520,7 +517,7 @@ function buildDocs(ctx: PanelCtx): PanelData {
   const rows: PanelRow[] = sorted.slice(0, 8).map((j) => ({
     lead: `${j.serviceType} ${j.isDiy ? "Record" : "Receipt"}`,
     sub: `${j.contractorName ?? "DIY · SELF-LOGGED"}${j.verified ? " · VERIFIED" : " · NEEDS PROOF"}`,
-    right: moneyCents(j.amount), rightSub: shortDate(j.date).toUpperCase(),
+    right: formatCentsExact(j.amount), rightSub: shortDate(j.date).toUpperCase(),
     tone: verifiedTone(j), flow: j.verified ? undefined : ("receipt" as FlowKey),
   }));
   return {

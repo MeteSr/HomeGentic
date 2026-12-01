@@ -23,6 +23,7 @@ import { EarningsView } from "@/components/EarningsView";
 import { feeService } from "@/services/fee";
 import { paymentService } from "@/services/payment";
 import { errorMessage } from "@/services/candid";
+import { formatCents, relativeTime } from "@/utils/format";
 
 const UI = {
   ink:      V2_COLORS.ink,
@@ -38,15 +39,6 @@ const UI = {
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-function timeAgo(ms: number): string {
-  const diff = Date.now() - ms;
-  const mins  = Math.floor(diff / 60_000);
-  const hours = Math.floor(diff / 3_600_000);
-  const days  = Math.floor(diff / 86_400_000);
-  if (mins < 60)  return `${mins}m ago`;
-  if (hours < 24) return `${hours}h ago`;
-  return `${days}d ago`;
-}
 
 const URGENCY_COLOR: Record<string, string> = {
   emergency: UI.rust, high: UI.amber, medium: UI.inkLight, low: UI.sage,
@@ -264,7 +256,7 @@ function LeadCard({ request, alreadyQuoted, isNew, onQuote, contractorStats }: L
 
         <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexShrink: 0 }}>
           <span style={{ fontFamily: UI.mono, fontSize: "0.6rem", color: UI.inkLight }}>
-            {timeAgo(request.createdAt)}
+            {relativeTime(request.createdAt)}
           </span>
           {expanded ? <ChevronUp size={13} color={UI.inkLight} /> : <ChevronDown size={13} color={UI.inkLight} />}
         </div>
@@ -499,7 +491,7 @@ export default function ContractorDashboardPage() {
             { label: "Jobs Completed",     value: profile?.jobsCompleted ?? "—" },
             { label: "Win Rate",           value: winRate !== null ? `${winRate}%` : "—", highlight: winRate !== null && winRate >= 50 },
             { label: "Earnings via HG",
-              value: loading ? "…" : totalEarningsCents > 0 ? `$${Math.round(totalEarningsCents / 100).toLocaleString()}` : "—",
+              value: loading ? "…" : totalEarningsCents > 0 ? formatCents(totalEarningsCents) : "—",
               highlight: totalEarningsCents > 0,
               hint: "Total value of accepted bids submitted through HomeGentic." },
             { label: "Trust Score", value: profile ? `${profile.trustScore}/100` : "—", accent: true,
@@ -709,7 +701,7 @@ export default function ContractorDashboardPage() {
                             <td style={{ padding: "0.625rem 0.875rem", color: UI.ink }}>{bid.requestId}</td>
                             <td style={{ padding: "0.625rem 0.875rem", color: UI.ink, fontWeight: 600 }}>${(bid.amount / 100).toLocaleString()}</td>
                             <td style={{ padding: "0.625rem 0.875rem", color: UI.inkLight }}>{bid.timeline}d</td>
-                            <td style={{ padding: "0.625rem 0.875rem", color: UI.inkLight }}>{timeAgo(bid.createdAt)}</td>
+                            <td style={{ padding: "0.625rem 0.875rem", color: UI.inkLight }}>{relativeTime(bid.createdAt)}</td>
                             <td style={{ padding: "0.625rem 0.875rem" }}>
                               <span style={{ display: "inline-block", padding: "0.15rem 0.5rem", background: statusBg, color: statusColor, border: `1px solid ${statusColor}40`, letterSpacing: "0.08em", textTransform: "uppercase", fontSize: "0.55rem", fontWeight: 700 }}>
                                 {bid.status}

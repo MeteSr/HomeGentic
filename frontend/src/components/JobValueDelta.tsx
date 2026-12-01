@@ -5,6 +5,7 @@
 
 import { estimateJobValueDelta } from "@/services/scoreToValue";
 import { V2_COLORS, V2_FONTS } from "@/theme";
+import { formatDollars } from "@/utils/format";
 
 interface JobValueDeltaProps {
   serviceType:  string;
@@ -15,7 +16,6 @@ export function JobValueDelta({ serviceType, currentScore }: JobValueDeltaProps)
   const delta = estimateJobValueDelta(serviceType, currentScore);
   if (!delta) return null;
 
-  const fmt = (n: number) => "$" + n.toLocaleString("en-US");
 
   return (
     <div style={{
@@ -27,7 +27,7 @@ export function JobValueDelta({ serviceType, currentScore }: JobValueDeltaProps)
       gap:        "0.75rem",
     }}>
       <span style={{ fontFamily: V2_FONTS.display, fontWeight: 900, fontSize: "1.25rem", color: V2_COLORS.blue }}>
-        +{fmt(delta)}
+        +{formatDollars(delta)}
       </span>
       <span style={{ fontFamily: V2_FONTS.body, fontSize: "0.6rem", letterSpacing: "0.06em", color: V2_COLORS.muted }}>
         estimated added to your home's documented value

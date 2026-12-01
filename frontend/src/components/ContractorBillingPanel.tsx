@@ -6,6 +6,7 @@ import { referralService } from "@/services/referralService";
 import { PLANS } from "@/services/planConstants";
 import { V2_COLORS, V2_FONTS, V2_RADIUS } from "@/theme";
 import { errorMessage } from "@/services/candid";
+import { formatCents, formatCentsExact } from "@/utils/format";
 
 const C = V2_COLORS;
 const F = V2_FONTS;
@@ -16,8 +17,6 @@ const FLOOR_LABEL = `$${referralService.REFERRAL_FEE_FLOOR_CENTS / 100}`;
 
 // ── Formatting ──────────────────────────────────────────────────────────────
 
-const money = (cents: number) => "$" + Math.round(cents / 100).toLocaleString("en-US");
-const dollarsAndCents = (cents: number) => "$" + (cents / 100).toFixed(2);
 
 const DAY_MS = 86_400_000;
 const shortDate = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
@@ -168,17 +167,17 @@ function FeeLedgerTable({ rows, variant }: { rows: LedgerRow[]; variant: "due" |
           <div style={{ minWidth: 0 }}>
             <div style={{ fontFamily: F.body, fontWeight: 600, fontSize: "0.875rem", color: C.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.label}</div>
             <div style={{ fontFamily: F.body, fontSize: "0.75rem", color: C.muted, marginTop: "0.125rem" }}>
-              {variant === "due" ? `${r.dateLabel} · ${r.status}` : `${r.dateLabel} · ${money(r.awardedCents)}`}
+              {variant === "due" ? `${r.dateLabel} · ${r.status}` : `${r.dateLabel} · ${formatCents(r.awardedCents)}`}
               {r.payUrl && <> · <a href={r.payUrl} target="_blank" rel="noopener noreferrer" style={{ color: C.blue }}>Pay invoice</a></>}
             </div>
           </div>
           {variant === "due" && (
-            <div style={{ fontFamily: F.mono, fontWeight: 500, fontSize: "0.8125rem", color: C.muted }}>{money(r.awardedCents)}</div>
+            <div style={{ fontFamily: F.mono, fontWeight: 500, fontSize: "0.8125rem", color: C.muted }}>{formatCents(r.awardedCents)}</div>
           )}
           <div style={{ textAlign: "right" }}>
             {variant === "due" ? (
               <>
-                <div style={{ fontFamily: F.mono, fontWeight: 600, fontSize: "0.8125rem", color: C.ink }}>{dollarsAndCents(r.feeCents)}</div>
+                <div style={{ fontFamily: F.mono, fontWeight: 600, fontSize: "0.8125rem", color: C.ink }}>{formatCentsExact(r.feeCents)}</div>
                 {r.floored && (
                   <div style={{ fontFamily: F.mono, fontWeight: 700, fontSize: "0.5rem", letterSpacing: "0.08em", color: C.amberText, background: C.amberBg, border: `1px solid ${C.amberBorder}`, borderRadius: 4, padding: "2px 5px", display: "inline-block", marginTop: "0.25rem" }}>
                     MIN
@@ -186,17 +185,17 @@ function FeeLedgerTable({ rows, variant }: { rows: LedgerRow[]; variant: "due" |
                 )}
               </>
             ) : (
-              <div style={{ fontFamily: F.mono, fontWeight: 600, fontSize: "0.8125rem", color: C.green, textDecoration: "line-through" }}>{dollarsAndCents(r.feeCents)}</div>
+              <div style={{ fontFamily: F.mono, fontWeight: 600, fontSize: "0.8125rem", color: C.green, textDecoration: "line-through" }}>{formatCentsExact(r.feeCents)}</div>
             )}
           </div>
         </div>
       ))}
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "0.75rem", padding: "1rem", background: variant === "due" ? C.surface : C.greenBg }}>
         <span style={{ fontFamily: F.body, fontWeight: 600, fontSize: "0.8125rem", color: variant === "due" ? C.muted : C.green }}>
-          {variant === "due" ? `${rows.length} bid${rows.length === 1 ? "" : "s"} won · ${money(awardedTotal)} in bids` : "Waived on Pro"}
+          {variant === "due" ? `${rows.length} bid${rows.length === 1 ? "" : "s"} won · ${formatCents(awardedTotal)} in bids` : "Waived on Pro"}
         </span>
         <span style={{ fontFamily: F.display, fontWeight: 800, fontSize: "1.375rem", letterSpacing: "-0.03em", color: variant === "due" ? C.orange : C.green }}>
-          {dollarsAndCents(feeTotal)}
+          {formatCentsExact(feeTotal)}
         </span>
       </div>
     </div>
@@ -234,11 +233,11 @@ function FreeBillingView({ fees, card, justSaved, onUpgradeClick }: { fees: Refe
         <div style={{ fontFamily: F.mono, fontWeight: 700, fontSize: "0.625rem", letterSpacing: "0.14em", color: C.yellow }}>UPGRADE AVAILABLE</div>
         <div style={{ fontFamily: F.display, fontWeight: 800, fontSize: "1.375rem", lineHeight: 1.14, letterSpacing: "-0.03em", color: C.paper, marginTop: "0.75rem" }}>
           {savings > 0
-            ? `Pro would have saved you ${dollarsAndCents(savings)} this cycle`
+            ? `Pro would have saved you ${formatCentsExact(savings)} this cycle`
             : "Free is still the cheaper plan at your volume"}
         </div>
         <p style={{ fontFamily: F.body, fontSize: "0.875rem", color: "rgba(252,252,253,0.7)", marginTop: "0.75rem", lineHeight: 1.6 }}>
-          Contractor Pro is ${CONTRACTOR_PRO_PRICE} a month with no {FEE_LABEL} fee, however much work you win. This cycle you would have paid ${CONTRACTOR_PRO_PRICE} instead of {dollarsAndCents(dueTotalCents)}.
+          Contractor Pro is ${CONTRACTOR_PRO_PRICE} a month with no {FEE_LABEL} fee, however much work you win. This cycle you would have paid ${CONTRACTOR_PRO_PRICE} instead of {formatCentsExact(dueTotalCents)}.
         </p>
         <div style={{ display: "flex", flexDirection: "column", gap: "0.6875rem", marginTop: "1.25rem", paddingTop: "1.125rem", borderTop: "1px solid rgba(252,252,253,0.16)" }}>
           {[
@@ -278,9 +277,9 @@ function ProBillingView({ rows, renewDate, onCancelClick }: { rows: LedgerRow[];
   const flooredCount = rows.filter((r) => r.floored).length;
 
   const stats = [
-    { label: "WORK WON, CYCLE", value: money(awardedTotal), color: C.ink, note: `${rows.length} winning bid${rows.length === 1 ? "" : "s"}, all fee-free on Pro.` },
-    { label: "FEES WAIVED", value: dollarsAndCents(waivedTotal), color: C.green, note: flooredCount > 0 ? `${FEE_LABEL} of awarded value on Free, ${flooredCount} at the ${FLOOR_LABEL} minimum.` : `${FEE_LABEL} of awarded value on Free.` },
-    { label: "NET POSITION", value: (net >= 0 ? "+" : "-") + dollarsAndCents(Math.abs(net)), color: net > 0 ? C.green : C.orange, note: net > 0 ? "Ahead of the Free plan." : "Behind the Free plan this cycle." },
+    { label: "WORK WON, CYCLE", value: formatCents(awardedTotal), color: C.ink, note: `${rows.length} winning bid${rows.length === 1 ? "" : "s"}, all fee-free on Pro.` },
+    { label: "FEES WAIVED", value: formatCentsExact(waivedTotal), color: C.green, note: flooredCount > 0 ? `${FEE_LABEL} of awarded value on Free, ${flooredCount} at the ${FLOOR_LABEL} minimum.` : `${FEE_LABEL} of awarded value on Free.` },
+    { label: "NET POSITION", value: (net >= 0 ? "+" : "-") + formatCentsExact(Math.abs(net)), color: net > 0 ? C.green : C.orange, note: net > 0 ? "Ahead of the Free plan." : "Behind the Free plan this cycle." },
   ];
 
   return (

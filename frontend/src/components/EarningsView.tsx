@@ -9,6 +9,7 @@ import { Link } from "react-router-dom";
 import { Download } from "lucide-react";
 import type { Quote } from "@/services/quote";
 import { V2_COLORS, V2_FONTS } from "@/theme";
+import { formatCents } from "@/utils/format";
 
 const MONO = V2_FONTS.body;
 
@@ -42,7 +43,6 @@ export function earningsCsv(bids: Quote[]): string {
   return ["date_sent,request_id,quote_id,amount_usd,timeline_days", ...rows].join("\n") + "\n";
 }
 
-const usd = (cents: number) => `$${Math.round(cents / 100).toLocaleString()}`;
 const monthLabel = (key: string) => {
   const [y, m] = key.split("-").map(Number);
   return new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "short", year: "numeric" });
@@ -78,10 +78,10 @@ export function EarningsView({ bids, isPro }: { bids: Quote[]; isPro: boolean })
         <div>
           <p style={{ fontFamily: MONO, fontSize: "0.6rem", letterSpacing: "0.12em", textTransform: "uppercase", color: V2_COLORS.muted, margin: 0 }}>Earnings · last 12 months</p>
           <p style={{ fontFamily: V2_FONTS.display, fontWeight: 800, fontSize: "1.4rem", margin: "0.25rem 0 0" }}>
-            {usd(yearTotal)} <span style={{ fontWeight: 400, fontSize: "0.85rem", color: V2_COLORS.muted }}>from {yearCount} accepted bid{yearCount === 1 ? "" : "s"}</span>
+            {formatCents(yearTotal)} <span style={{ fontWeight: 400, fontSize: "0.85rem", color: V2_COLORS.muted }}>from {yearCount} accepted bid{yearCount === 1 ? "" : "s"}</span>
           </p>
           <p style={{ fontFamily: MONO, fontSize: "0.65rem", color: V2_COLORS.muted, margin: "0.2rem 0 0" }}>
-            {yearCount > 0 ? `Average accepted bid ${usd(yearTotal / yearCount)}. ` : ""}Bid values homeowners accepted, by the month you sent the bid.
+            {yearCount > 0 ? `Average accepted bid ${formatCents(yearTotal / yearCount)}. ` : ""}Bid values homeowners accepted, by the month you sent the bid.
           </p>
         </div>
         <button
@@ -101,7 +101,7 @@ export function EarningsView({ bids, isPro }: { bids: Quote[]; isPro: boolean })
                 <div style={{ height: 8, width: `${(m.totalCents / max) * 100}%`, background: V2_COLORS.blue, minWidth: m.totalCents ? 2 : 0 }} />
               </td>
               <td style={{ padding: "0.35rem 0", textAlign: "right", width: "8rem" }}>
-                {m.count ? `${usd(m.totalCents)} · ${m.count}` : "—"}
+                {m.count ? `${formatCents(m.totalCents)} · ${m.count}` : "—"}
               </td>
             </tr>
           ))}
