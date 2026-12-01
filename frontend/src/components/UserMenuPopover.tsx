@@ -1,8 +1,7 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
-import { Settings, ArrowUpCircle, CreditCard, Paperclip, LogOut } from "lucide-react";
+import { Settings, ArrowUpCircle, CreditCard, LogOut } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
-import { voiceAgentFileInputRef } from "./VoiceAgent";
 import { V2_COLORS, V2_FONTS, V2_RADIUS, V2_SHADOWS } from "@/theme";
 import { useDialog } from "@/hooks/useDialog";
 
@@ -79,15 +78,6 @@ export function UserMenuPopover({ displayName, onClose, onUpgrade, anchor = "bot
           Billing & Plan
         </button>
 
-        <button
-          onClick={() => { onClose(); voiceAgentFileInputRef.current?.click(); }}
-          style={menuItemStyle}
-          onMouseEnter={hoverOn}
-          onMouseLeave={hoverOff}
-        >
-          <Paperclip size={16} style={{ flexShrink: 0, color: V2_COLORS.muted }} />
-          Attach receipt or photo
-        </button>
 
         <div style={{ height: "1px", background: V2_COLORS.border, margin: "0.3rem 0" }} />
 

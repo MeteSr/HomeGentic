@@ -26,6 +26,7 @@ import {
   type JobPaymentView,
   type PayoutAccountView,
 } from "@/services/jobPayments";
+import { formatCentsExact } from "@/utils/format";
 
 const box: React.CSSProperties = {
   border: `1px solid ${V2_COLORS.border}`,
@@ -61,9 +62,6 @@ const option: React.CSSProperties = {
   margin: "0 0 0.4rem",
   cursor: "pointer",
 };
-
-const usd = (cents: number) =>
-  "$" + (cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const bankClears = (who: string) =>
   `A bank payment reaches ${who} once it clears, ${BANK_CLEARING_LABEL}. A card payment goes through right away.`;
@@ -109,7 +107,7 @@ export function PayJobPanel({ quoteId, contractor, bidCents, contractorName }: P
       <section style={box} aria-label="Payment">
         <p style={heading}>Payment</p>
         <p style={text}>
-          Your bank payment of {usd(payment.amountCents)} is on its way. It reaches {name} once it clears,{" "}
+          Your bank payment of {formatCentsExact(payment.amountCents)} is on its way. It reaches {name} once it clears,{" "}
           {BANK_CLEARING_LABEL}. We'll let you know when it's done.
         </p>
       </section>
@@ -120,7 +118,7 @@ export function PayJobPanel({ quoteId, contractor, bidCents, contractorName }: P
       <section style={box} aria-label="Payment">
         <p style={heading}>Payment</p>
         <p style={text}>
-          You paid {usd(payment.amountCents)} by {payment.method}. Stripe is sending it to {name}.
+          You paid {formatCentsExact(payment.amountCents)} by {payment.method}. Stripe is sending it to {name}.
         </p>
       </section>
     );
@@ -164,18 +162,18 @@ export function PayJobPanel({ quoteId, contractor, bidCents, contractorName }: P
         <label style={option}>
           <input type="radio" name={`pay-${quoteId}`} checked={method === "bank"} onChange={() => setMethod("bank")} />
           <span>
-            Bank account (ACH): <strong>{usd(bidCents)}</strong>
+            Bank account (ACH): <strong>{formatCentsExact(bidCents)}</strong>
           </span>
         </label>
         <label style={option}>
           <input type="radio" name={`pay-${quoteId}`} checked={method === "card"} onChange={() => setMethod("card")} />
           <span>
-            Card: <strong>{usd(card)}</strong>
+            Card: <strong>{formatCentsExact(card)}</strong>
           </span>
         </label>
       </div>
       <p style={muted}>
-        Paying by bank saves you {usd(card - bidCents)}, the card fee. {bankClears(name)}
+        Paying by bank saves you {formatCentsExact(card - bidCents)}, the card fee. {bankClears(name)}
       </p>
       {error && (
         <p role="alert" style={errorText}>

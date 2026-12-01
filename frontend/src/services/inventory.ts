@@ -10,11 +10,12 @@ import { lazyActor } from "./lazyActor";
 import { idlFactory } from "@homegentic/shared/declarations/property";
 import type { _SERVICE as PropertyCanister } from "@homegentic/shared/types/property";
 import type * as PropertyTypes from "@homegentic/shared/types/property";
-import { canisterError } from "./candid";
+import { unwrap } from "./candid";
 import { isoDateMs } from "./insurancePolicy";
 import { csvCell } from "@/utils/csv";
+import { e2eMock } from "@/utils/e2eMock";
 
-const PROPERTY_CANISTER_ID = (process.env as any).PROPERTY_CANISTER_ID || "";
+const PROPERTY_CANISTER_ID = process.env.PROPERTY_CANISTER_ID || "";
 const getActor = lazyActor<PropertyCanister>(idlFactory, PROPERTY_CANISTER_ID);
 
 export interface InventoryInput {
@@ -194,7 +195,7 @@ function toCanister(i: InventoryInput): PropertyTypes.InventoryItemInput {
 
 /** E2E: window.__e2e_inventory = { [propertyId]: InventoryItem[] } stands in for the canister. */
 function e2eStore(): Record<string, InventoryItem[]> | undefined {
-  return typeof window !== "undefined" ? (window as any).__e2e_inventory : undefined;
+  return typeof window !== "undefined" ? e2eMock("inventory") : undefined;
 }
 
 function e2eFind(store: Record<string, InventoryItem[]>, id: string): InventoryItem {
@@ -203,11 +204,6 @@ function e2eFind(store: Record<string, InventoryItem[]>, id: string): InventoryI
     .find((x) => x.id === id);
   if (!i) throw new Error("Item not found");
   return i;
-}
-
-function unwrap<T>(res: { ok: T } | { err: PropertyTypes.Error }): T {
-  if ("err" in res) throw canisterError(res.err);
-  return res.ok;
 }
 
 export const inventoryService = {

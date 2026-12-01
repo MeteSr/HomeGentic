@@ -15,6 +15,7 @@ import { formatCents, formatIsoDate } from "@/utils/format";
 import { SignedRecordPanel } from "@/components/SignedRecordPanel";
 import { attestationService } from "@/services/attestation";
 import { scoreFromReportJobs } from "@/services/scoreService";
+import { errorMessage } from "@/services/candid";
 
 const UI = {
   ink:      V2_COLORS.ink,
@@ -39,10 +40,6 @@ const SERVICE_ICONS: Record<string, string> = {
   Foundation: "🏗️", Insulation: "🧱", Drywall: "🔨", Solar: "☀️",
   Kitchen: "🍳", Bathroom: "🚿", Other: "🔩",
 };
-
-function fmtMonthly(cents: number): string {
-  return `$${Math.round(cents / 100).toLocaleString()}`;
-}
 
 function contractorLabel(job: JobInput): string {
   return job.isDiy ? "DIY — Homeowner" : (job.contractorName ?? "Contractor");
@@ -112,7 +109,7 @@ export default function ReportPage() {
       if (msg.includes("expired"))       setState("expired");
       else if (msg.includes("revoked"))  setState("revoked");
       else if (msg.includes("not found")) setState("notfound");
-      else { setError(err.message); setState("error"); }
+      else { setError(errorMessage(err, "We couldn't load this report.")); setState("error"); }
     });
   }, [token]);
 
@@ -471,7 +468,7 @@ export default function ReportPage() {
                     </p>
                   </div>
                   <span style={{ fontFamily: UI.serif, fontWeight: 700, color: UI.ink, whiteSpace: "nowrap" }}>
-                    {fmtMonthly(line.avgMonthlyCents)}<span style={{ fontFamily: UI.mono, fontSize: "0.6rem", fontWeight: 400, color: UI.inkLight }}>/mo</span>
+                    {formatCents(line.avgMonthlyCents)}<span style={{ fontFamily: UI.mono, fontSize: "0.6rem", fontWeight: 400, color: UI.inkLight }}>/mo</span>
                   </span>
                 </div>
               ))}
@@ -480,7 +477,7 @@ export default function ReportPage() {
                   Typical total
                 </p>
                 <span style={{ fontFamily: UI.serif, fontWeight: 900, fontSize: "1.1rem", color: UI.ink, whiteSpace: "nowrap" }}>
-                  {fmtMonthly(bills.lines.reduce((s, l) => s + Math.round(l.avgMonthlyCents / 100) * 100, 0))}<span style={{ fontFamily: UI.mono, fontSize: "0.6rem", fontWeight: 400, color: UI.inkLight }}>/mo</span>
+                  {formatCents(bills.lines.reduce((s, l) => s + Math.round(l.avgMonthlyCents / 100) * 100, 0))}<span style={{ fontFamily: UI.mono, fontSize: "0.6rem", fontWeight: 400, color: UI.inkLight }}>/mo</span>
                 </span>
               </div>
             </div>

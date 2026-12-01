@@ -19,6 +19,7 @@ import {
 } from "@/services/priceBenchmark";
 import { PublicNav } from "@/components/PublicNav";
 import { PublicFooter } from "@/components/PublicFooter";
+import { formatCents } from "@/utils/format";
 
 const SERVICE_TYPES = SERVICE_CHOICE_LABELS;
 
@@ -136,7 +137,6 @@ function LoadingState() {
 // ── Result ────────────────────────────────────────────────────────────────────
 
 function BenchmarkResult({ result, service, zip }: { result: PriceBenchmarkResult; service: string; zip: string }) {
-  const fmt = (cents: number) => "$" + Math.round(cents / 100).toLocaleString("en-US");
   const sufficient = hasSufficientSamples(result);
 
   return (
@@ -164,16 +164,16 @@ function BenchmarkResult({ result, service, zip }: { result: PriceBenchmarkResul
               {result.source === "local" ? "Verified costs near you" : "Typical U.S. range"}
             </p>
             <div style={{ display: "flex", alignItems: "baseline", gap: "0.625rem" }}>
-              <span style={{ fontFamily: F.display, fontWeight: 800, fontSize: "2.25rem", color: C.ink }}>{fmt(result.low)}</span>
+              <span style={{ fontFamily: F.display, fontWeight: 800, fontSize: "2.25rem", color: C.ink }}>{formatCents(result.low)}</span>
               <span style={{ fontFamily: F.mono, fontSize: "1rem", color: C.muted }}>–</span>
-              <span style={{ fontFamily: F.display, fontWeight: 800, fontSize: "2.25rem", color: C.ink }}>{fmt(result.high)}</span>
+              <span style={{ fontFamily: F.display, fontWeight: 800, fontSize: "2.25rem", color: C.ink }}>{formatCents(result.high)}</span>
             </div>
           </div>
           {/* Median & meta */}
           <div style={{ padding: "1.25rem 2rem", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <span style={{ fontFamily: F.mono, fontSize: "0.65rem", letterSpacing: "0.06em", color: C.muted }}>MEDIAN</span>
-              <span style={{ fontFamily: F.display, fontWeight: 700, fontSize: "1.25rem", color: C.ink }}>{fmt(result.median)}</span>
+              <span style={{ fontFamily: F.display, fontWeight: 700, fontSize: "1.25rem", color: C.ink }}>{formatCents(result.median)}</span>
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <span style={{ fontFamily: F.mono, fontSize: "0.6rem", letterSpacing: "0.06em", color: C.muted }}>SOURCE</span>

@@ -20,6 +20,7 @@ import { useDialog } from "@/hooks/useDialog";
 import { jobService } from "@/services/job";
 import type { Job } from "@/services/job";
 import { isValidEmail } from "@/utils/validators";
+import { errorMessage } from "@/services/candid";
 
 interface Props {
   job:             Job;
@@ -54,7 +55,7 @@ export function InviteContractorModal({ job, propertyAddress, onClose }: Props) 
   useEffect(() => {
     jobService.createInviteToken(job.id, propertyAddress)
       .then(setToken)
-      .catch((e: Error) => setError(e.message));
+      .catch((e: unknown) => setError(errorMessage(e, "Couldn't create the invite link. Please try again.")));
   }, [job.id, propertyAddress]);
 
   async function handleCopy() {

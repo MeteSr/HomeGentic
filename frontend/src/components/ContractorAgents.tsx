@@ -22,9 +22,9 @@ import {
   type AgentStamp,
 } from "@/services/contractorAgents";
 import { V2_COLORS, V2_FONTS, V2_RADIUS } from "@/theme";
+import { formatCents } from "@/utils/format";
 
 const DAY = 86_400_000;
-const usd = (cents: number) => `$${Math.round(cents / 100).toLocaleString("en-US")}`;
 
 const text = { fontFamily: V2_FONTS.body, fontSize: "0.875rem", color: V2_COLORS.muted, lineHeight: 1.6 } as const;
 const input = {
@@ -47,7 +47,7 @@ const fieldLabel = {
 function scopeSummary(l: AgentLink): string[] {
   return l.scopes.map((s) =>
     s === "submitQuote" && l.maxQuoteCents
-      ? `Send quotes up to ${usd(l.maxQuoteCents)}`
+      ? `Send quotes up to ${formatCents(l.maxQuoteCents)}`
       : AGENT_SCOPES.find((x) => x.key === s)!.label,
   );
 }

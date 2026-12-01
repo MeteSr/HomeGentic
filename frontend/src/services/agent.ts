@@ -3,9 +3,10 @@ import { idlFactory } from "@homegentic/shared/declarations/agent";
 import type { _SERVICE as AgentCanister } from "@homegentic/shared/types/agent";
 import type * as AgentTypes from "@homegentic/shared/types/agent";
 import { canisterError } from "./candid";
+import { e2eMock } from "@/utils/e2eMock";
 export { idlFactory };
 
-const AGENT_CANISTER_ID = (process.env as any).AGENT_CANISTER_ID || "";
+const AGENT_CANISTER_ID = process.env.AGENT_CANISTER_ID || "";
 
 export interface AgentProfile {
   id:                   string;
@@ -139,7 +140,7 @@ function createAgentService() {
      * window.__e2e_agent_counts = { [lowercased city]: n }.
      */
     async countVerifiedAgents(cities: string[]): Promise<number[]> {
-      const e2e = typeof window !== "undefined" ? (window as any).__e2e_agent_counts : undefined;
+      const e2e = typeof window !== "undefined" ? e2eMock("agent_counts") : undefined;
       if (e2e) return cities.map((c) => Number(e2e[c.trim().toLowerCase()] ?? 0));
       if (cities.length === 0) return [];
       const actor = await getActor();

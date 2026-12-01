@@ -6,6 +6,7 @@ import {
   errorMessage,
   hasErrorCode,
   isRetryable,
+  unwrap,
 } from "@homegentic/shared/canisterError";
 
 describe("canisterError", () => {
@@ -64,5 +65,30 @@ describe("errorMessage", () => {
     expect(errorMessage(new Error("IC0503: Canister trapped"), "Upload failed")).toBe("Upload failed");
     expect(errorMessage(new Error("NotAuthorized"), "Upload failed")).toBe("Upload failed");
     expect(errorMessage("nope", "Upload failed")).toBe("Upload failed");
+  });
+});
+
+describe("unwrap", () => {
+  it("returns ok", () => {
+    expect(unwrap({ ok: 7 })).toBe(7);
+  });
+
+  it("throws a CanisterError for err, keeping the tag", () => {
+    expect(() => unwrap({ err: { RateLimited: null } })).toThrow(CanisterError);
+    try {
+      unwrap({ err: { RateLimited: null } });
+    } catch (e) {
+      expect(hasErrorCode(e, "RateLimited")).toBe(true);
+      expect(isRetryable(e)).toBe(true);
+    }
+  });
+
+  it("takes the caller's copy for a tag without a text payload", () => {
+    const copy = { NotFound: "This listing no longer exists." };
+    expect(() => unwrap({ err: { NotFound: null } }, copy)).toThrow("This listing no longer exists.");
+    // A text payload is still written for people, so it still wins.
+    expect(() => unwrap({ err: { InvalidInput: "Offer closed" } }, copy)).toThrow("Offer closed");
+    // Tags the caller doesn't name keep the shared copy, never the bare tag.
+    expect(() => unwrap({ err: { Paused: null } }, copy)).toThrow(/down for maintenance/);
   });
 });

@@ -3,7 +3,7 @@ import toast from "react-hot-toast";
 import { Button } from "@/components/Button";
 import { Panel, SectionHeader, hudButtonStyle, hudInputStyle } from "@/components/hud";
 import { LoadError } from "@/components/LoadError";
-import { getStoredEstimatedValue } from "@/components/PropertyEstimatedValueInput";
+import { getStoredEstimatedValue } from "@/utils/storedEstimatedValue";
 import { errorMessage } from "@/services/candid";
 import { mortgageLoanService, validateLoan, EMPTY_LOAN } from "@/services/mortgageLoan";
 import { mortgageSummary, type MortgageLoan } from "@homegentic/shared/mortgage";

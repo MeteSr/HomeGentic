@@ -15,7 +15,7 @@ import { idlFactory } from "@homegentic/shared/declarations/job";
 import type { _SERVICE as JobCanister } from "@homegentic/shared/types/job";
 import type * as JobTypes from "@homegentic/shared/types/job";
 import type { IcsEvent } from "@homegentic/shared/ics";
-import { canisterError } from "./candid";
+import { unwrap } from "./candid";
 import { collectCalendarEvents, feedVersion } from "./calendarEvents";
 import { propertyService } from "./property";
 import { jobService } from "./job";
@@ -24,8 +24,9 @@ import { systemAgesService } from "./systemAges";
 import { insurancePolicyService, type InsurancePolicy } from "./insurancePolicy";
 import { propertyTaxService } from "./propertyTax";
 import type { TaxYearStatus } from "@homegentic/shared/propertyTax";
+import { e2eMock } from "@/utils/e2eMock";
 
-const JOB_CANISTER_ID = (process.env as any).JOB_CANISTER_ID || "";
+const JOB_CANISTER_ID = process.env.JOB_CANISTER_ID || "";
 const VOICE_AGENT_URL: string = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
 
 export const CALENDAR_FEED_COPY =
@@ -48,12 +49,7 @@ interface E2eCalendar {
 }
 
 function e2e(): E2eCalendar | null {
-  return typeof window !== "undefined" ? ((window as any).__e2e_calendar ?? null) : null;
-}
-
-function unwrap<T>(r: { ok: T } | { err: JobTypes.Error }): T {
-  if ("ok" in r) return r.ok;
-  throw canisterError(r.err);
+  return typeof window !== "undefined" ? (e2eMock("calendar") ?? null) : null;
 }
 
 const toWire = (e: IcsEvent): JobTypes.CalendarEvent => ({

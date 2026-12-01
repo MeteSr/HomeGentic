@@ -8,6 +8,7 @@
  */
 import { voiceAgentFetch } from "./voiceAgentHeaders";
 import type { HpiPoint } from "@homegentic/shared/homeValueIndex";
+import { e2eMock } from "@/utils/e2eMock";
 
 const VOICE_AGENT_URL = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
 const cache = new Map<string, HpiPoint[]>();
@@ -20,7 +21,7 @@ export function clearHpiCache(): void {
 export async function getStateHpi(state: string): Promise<HpiPoint[] | null> {
   const key = state.trim().toUpperCase();
   if (!key) return null;
-  const fake = typeof window !== "undefined" ? (window as any).__e2e_hpi : undefined;
+  const fake = typeof window !== "undefined" ? e2eMock("hpi") : undefined;
   if (fake) return (fake[key] as HpiPoint[] | undefined) ?? null;
   const hit = cache.get(key);
   if (hit) return hit;

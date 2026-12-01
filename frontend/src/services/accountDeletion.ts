@@ -33,7 +33,7 @@ import { idlFactory as marketIdl }     from "@homegentic/shared/declarations/mar
 import { forgetNotificationAccount } from "./notificationPrefs";
 import type { ActorMethod } from "@icp-sdk/core/agent";
 
-const env = process.env as any;
+
 const VOICE_AGENT_URL = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
 
 /**
@@ -47,20 +47,20 @@ type DeleteMyData = {
 
 /** Deletion order: dependents first, property next to last, auth last. */
 const STEPS = [
-  { label: "jobs",                 idl: jobIdl,         id: env.JOB_CANISTER_ID },
-  { label: "photos",               idl: photoIdl,       id: env.PHOTO_CANISTER_ID },
-  { label: "bills",                idl: billsIdl,       id: env.BILLS_CANISTER_ID },
-  { label: "recurring services",   idl: recurringIdl,   id: env.RECURRING_CANISTER_ID },
-  { label: "maintenance schedule", idl: maintenanceIdl, id: env.MAINTENANCE_CANISTER_ID },
-  { label: "smart-home devices",   idl: sensorIdl,      id: env.SENSOR_CANISTER_ID },
-  { label: "reports",              idl: reportIdl,      id: env.REPORT_CANISTER_ID },
-  { label: "quote requests",       idl: quoteIdl,       id: env.QUOTE_CANISTER_ID },
-  { label: "listings",             idl: listingIdl,     id: env.LISTING_CANISTER_ID },
-  { label: "contractor profile",   idl: contractorIdl,  id: env.CONTRACTOR_CANISTER_ID },
-  { label: "agent profile",        idl: agentIdl,       id: env.AGENT_CANISTER_ID },
-  { label: "neighborhood score",   idl: marketIdl,      id: env.MARKET_CANISTER_ID },
-  { label: "properties",           idl: propertyIdl,    id: env.PROPERTY_CANISTER_ID },
-  { label: "profile",              idl: authIdl,        id: env.AUTH_CANISTER_ID },
+  { label: "jobs",                 idl: jobIdl,         id: process.env.JOB_CANISTER_ID },
+  { label: "photos",               idl: photoIdl,       id: process.env.PHOTO_CANISTER_ID },
+  { label: "bills",                idl: billsIdl,       id: process.env.BILLS_CANISTER_ID },
+  { label: "recurring services",   idl: recurringIdl,   id: process.env.RECURRING_CANISTER_ID },
+  { label: "maintenance schedule", idl: maintenanceIdl, id: process.env.MAINTENANCE_CANISTER_ID },
+  { label: "smart-home devices",   idl: sensorIdl,      id: process.env.SENSOR_CANISTER_ID },
+  { label: "reports",              idl: reportIdl,      id: process.env.REPORT_CANISTER_ID },
+  { label: "quote requests",       idl: quoteIdl,       id: process.env.QUOTE_CANISTER_ID },
+  { label: "listings",             idl: listingIdl,     id: process.env.LISTING_CANISTER_ID },
+  { label: "contractor profile",   idl: contractorIdl,  id: process.env.CONTRACTOR_CANISTER_ID },
+  { label: "agent profile",        idl: agentIdl,       id: process.env.AGENT_CANISTER_ID },
+  { label: "neighborhood score",   idl: marketIdl,      id: process.env.MARKET_CANISTER_ID },
+  { label: "properties",           idl: propertyIdl,    id: process.env.PROPERTY_CANISTER_ID },
+  { label: "profile",              idl: authIdl,        id: process.env.AUTH_CANISTER_ID },
 ].map((s) => ({ ...s, actor: lazyActor<DeleteMyData>(s.idl, s.id || "") }));
 
 export type DeletionStep = (typeof STEPS)[number]["label"] | "subscription" | "notification settings";
@@ -77,7 +77,7 @@ export const accountDeletionService = {
    * failure; nothing after it has run, so calling again resumes safely.
    */
   async deleteMyAccount(onStep?: (step: DeletionStep) => void): Promise<void> {
-    if (env.PAYMENT_CANISTER_ID) {
+    if (process.env.PAYMENT_CANISTER_ID) {
       onStep?.("subscription");
       const resp = await voiceAgentFetch(`${VOICE_AGENT_URL}/api/stripe/cancel-subscription`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",

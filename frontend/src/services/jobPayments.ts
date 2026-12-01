@@ -18,8 +18,9 @@ import type { _SERVICE as QuoteCanister } from "@homegentic/shared/types/quote";
 import type * as QuoteTypes from "@homegentic/shared/types/quote";
 import { variantKey } from "./candid";
 import { voiceAgentFetch } from "./voiceAgentHeaders";
+import { e2eMock } from "@/utils/e2eMock";
 
-const QUOTE_CANISTER_ID = (process.env as any).QUOTE_CANISTER_ID || "";
+const QUOTE_CANISTER_ID = process.env.QUOTE_CANISTER_ID || "";
 const VOICE_AGENT_URL = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
 const getActor = lazyActor<QuoteCanister>(idlFactory, QUOTE_CANISTER_ID);
 
@@ -76,7 +77,7 @@ interface E2EStore {
 }
 
 function e2eStore(): E2EStore | null {
-  return typeof window !== "undefined" ? ((window as any).__e2e_job_payments ?? null) : null;
+  return typeof window !== "undefined" ? (e2eMock("job_payments") ?? null) : null;
 }
 
 const withQuery = (url: string, q: string) => `${url}${url.includes("?") ? "&" : "?"}${q}`;

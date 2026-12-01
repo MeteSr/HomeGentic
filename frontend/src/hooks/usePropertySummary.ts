@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { propertyService, type Property, type ManagedProperty, type OwnerNotification } from "@/services/property";
 import { usePropertyStore } from "@/store/propertyStore";
 import toast from "react-hot-toast";
+import { e2eMock } from "@/utils/e2eMock";
 
 export interface PropertySummary {
   properties: Property[];
@@ -24,8 +25,8 @@ export function usePropertySummary(): PropertySummary {
       let propList: Property[] = [];
 
       // E2E mock injection — skip canister calls and resolve immediately
-      if (import.meta.env.DEV && (window as any).__e2e_properties) {
-        propList = (window as any).__e2e_properties as Property[];
+      if (e2eMock("properties")) {
+        propList = e2eMock("properties") as Property[];
         setProperties(propList);
         if (!cancelled) setLoading(false);
         return;

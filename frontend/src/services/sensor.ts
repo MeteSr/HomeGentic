@@ -3,9 +3,10 @@ import { idlFactory } from "@homegentic/shared/declarations/sensor";
 import type { _SERVICE as SensorCanister } from "@homegentic/shared/types/sensor";
 import { canisterError, variant } from "./candid";
 import type * as SensorTypes from "@homegentic/shared/types/sensor";
+import { e2eMock } from "@/utils/e2eMock";
 export { idlFactory };
 
-const SENSOR_CANISTER_ID = (process.env as any).SENSOR_CANISTER_ID || "";
+const SENSOR_CANISTER_ID = process.env.SENSOR_CANISTER_ID || "";
 
 // ─── TypeScript types ─────────────────────────────────────────────────────────
 
@@ -104,8 +105,8 @@ function createSensorService() {
   },
 
   async getDevicesForProperty(propertyId: string): Promise<SensorDevice[]> {
-    if (typeof window !== "undefined" && (window as any).__e2e_devices) {
-      const map = (window as any).__e2e_devices as Record<string, SensorDevice[]>;
+    if (e2eMock("devices")) {
+      const map = e2eMock("devices") as Record<string, SensorDevice[]>;
       return map[propertyId] ?? [];
     }
     const a = await getActor();
@@ -118,8 +119,8 @@ function createSensorService() {
   },
 
   async getPendingAlerts(propertyId: string): Promise<SensorEvent[]> {
-    if (typeof window !== "undefined" && (window as any).__e2e_alerts) {
-      const map = (window as any).__e2e_alerts as Record<string, SensorEvent[]>;
+    if (e2eMock("alerts")) {
+      const map = e2eMock("alerts") as Record<string, SensorEvent[]>;
       return map[propertyId] ?? [];
     }
     const a = await getActor();

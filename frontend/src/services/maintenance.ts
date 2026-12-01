@@ -10,9 +10,10 @@ import { idlFactory } from "@homegentic/shared/declarations/maintenance";
 import type { _SERVICE as MaintenanceCanister } from "@homegentic/shared/types/maintenance";
 import { canisterError } from "./candid";
 import type * as MaintenanceTypes from "@homegentic/shared/types/maintenance";
+import { formatCents as centsToDollars } from "@/utils/format";
 export { idlFactory };
 
-const MAINTENANCE_CANISTER_ID = (process.env as any).MAINTENANCE_CANISTER_ID || "";
+const MAINTENANCE_CANISTER_ID = process.env.MAINTENANCE_CANISTER_ID || "";
 
 function fromEntry(raw: MaintenanceTypes.ScheduleEntry): ScheduleEntry {
   return {
@@ -293,8 +294,8 @@ function recommendationFor(
   urgency: UrgencyLevel,
   yearsRemaining: number
 ): string {
-  const low  = `$${Math.round(sys.costLowCents  / 100).toLocaleString()}`;
-  const high = `$${Math.round(sys.costHighCents / 100).toLocaleString()}`;
+  const low  = centsToDollars(sys.costLowCents);
+  const high = centsToDollars(sys.costHighCents);
   switch (urgency) {
     case "Critical":
       return `${sys.name} is past expected lifespan. Budget ${low}–${high} and plan replacement immediately.`;
@@ -483,7 +484,7 @@ function createMaintenanceService() {
   },
 
   formatCents(cents: number): string {
-    return `$${Math.round(cents / 100).toLocaleString()}`;
+    return centsToDollars(cents);
   },
 
   urgencyColor(urgency: UrgencyLevel): string {

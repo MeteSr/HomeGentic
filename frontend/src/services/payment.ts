@@ -3,7 +3,7 @@ import { voiceAgentFetch } from "./voiceAgentHeaders";
 import { idlFactory } from "@homegentic/shared/declarations/payment";
 export { idlFactory };
 
-const PAYMENT_CANISTER_ID = (process.env as any).PAYMENT_CANISTER_ID || "";
+const PAYMENT_CANISTER_ID = process.env.PAYMENT_CANISTER_ID || "";
 const VOICE_AGENT_URL     = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
 
 // ─── TypeScript types & static plan data (re-exported from planConstants) ─────
@@ -23,6 +23,7 @@ export type { PlanTier, BillingCycle, GiftMeta } from "./planConstants";
 import { PLANS } from "./planConstants";
 import type { _SERVICE as PaymentCanister } from "@homegentic/shared/types/payment";
 import { variant, canisterError } from "./candid";
+import { e2eMock, hasE2eMock } from "@/utils/e2eMock";
 
 // ─── Actor ────────────────────────────────────────────────────────────────────
 
@@ -70,9 +71,8 @@ export const paymentService = {
   },
 
   async getMySubscription(): Promise<{ tier: PlanTier; expiresAt: number | null; cancelledAt: number | null }> {
-    if (typeof window !== "undefined" && (window as any).__e2e_subscription) {
-      return { cancelledAt: null, ...(window as any).__e2e_subscription };
-    }
+    const mock = e2eMock<{ tier: PlanTier; expiresAt: number | null; cancelledAt?: number | null }>("subscription");
+    if (mock) return { cancelledAt: null, ...mock };
     if (!PAYMENT_CANISTER_ID) return { tier: "Free", expiresAt: null, cancelledAt: null };
     let result: any;
     try {
@@ -83,7 +83,7 @@ export const paymentService = {
       // a local network reset). Treat identically to "not deployed" — only on
       // non-production networks where this is expected.
       const isStale = String(e).includes("IC0301") || String(e).includes("not found");
-      if (isStale && (process.env as any).DFX_NETWORK !== "ic") {
+      if (isStale && process.env.DFX_NETWORK !== "ic") {
         return { tier: "Free", expiresAt: null, cancelledAt: null };
       }
       throw e;
@@ -115,7 +115,7 @@ export const paymentService = {
    * E2E: window.__e2e_tiers (tier by principal text).
    */
   async getTierFor(principalText: string): Promise<PlanTier> {
-    const mock = typeof window !== "undefined" ? (window as any).__e2e_tiers : undefined;
+    const mock = typeof window !== "undefined" ? e2eMock("tiers") : undefined;
     if (mock) return mock[principalText] ?? "Free";
     if (!PAYMENT_CANISTER_ID) return "Free";
     const { Principal: P } = await import("@icp-sdk/core/principal");
@@ -280,8 +280,8 @@ export const paymentService = {
   /** Returns the caller's remaining agent credit balance (0 if none or expired). */
   /** When the caller got a free Pro year for accepting a home's record at closing (ms), or null. */
   async getMyHandoffGrant(): Promise<number | null> {
-    if (typeof window !== "undefined" && "__e2e_handoff_grant" in (window as any)) {
-      return (window as any).__e2e_handoff_grant ?? null;
+    if (hasE2eMock("handoff_grant")) {
+      return e2eMock("handoff_grant") ?? null;
     }
     if (!PAYMENT_CANISTER_ID) return null;
     const a = await getActor();
@@ -290,8 +290,8 @@ export const paymentService = {
   },
 
   async getMyAgentCredits(): Promise<number> {
-    if ((window as any).__e2e_agent_credits != null) {
-      return Number((window as any).__e2e_agent_credits);
+    if (e2eMock("agent_credits") != null) {
+      return Number(e2eMock("agent_credits"));
     }
     const a = await getActor();
     const result = await a.getMyAgentCredits();

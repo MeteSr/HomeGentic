@@ -1,114 +1,15 @@
 /**
  * Market Intelligence service
  *
- * Calls the market canister's query functions with data the frontend
- * already holds — no extra round-trips to job/property canisters.
- *
- * Neighbourhood score methods (4.3.4) call the market canister directly
- * and use @icp-sdk/vetkeys for score authentication.
+ * Competitive position and ROI-ranked project ideas, worked out in the
+ * browser from data the frontend already holds, with the shared score formula.
  */
 
 import { Job } from "./job";
 import type { Property } from "./property";
-import { lazyActor } from "./lazyActor";
-import { canisterError } from "./candid";
-import { idlFactory } from "@homegentic/shared/declarations/market";
-import type { _SERVICE as MarketCanister } from "@homegentic/shared/types/market";
 import { toScoreJob } from "./scoreService";
 import { scoreBreakdown, SYSTEM_LIFESPANS, type ScoreJob } from "@homegentic/shared/score";
-
-// Rebuilt on login/logout (lazyActor), so caller-bound calls such as
-// getMyScoreEncrypted always run as whoever is signed in now.
-const getNeighbourhoodActor = lazyActor<MarketCanister>(idlFactory, () => (process.env as any).MARKET_CANISTER_ID || "");
-
-// ─── Neighbourhood Score Types ────────────────────────────────────────────────
-
-export interface StoredScore {
-  score:     number;
-  zipCode:   string;
-  updatedAt: bigint;
-}
-
-export interface ZipStats {
-  zipCode:    string;
-  mean:       number;
-  median:     number;
-  sampleSize: number;
-  grade:      string;
-}
-
-export interface ScoreEnvelope {
-  encryptedKey: Uint8Array;
-  score:        number;
-  zipCode:      string;
-  updatedAt:    bigint;
-}
-
-// ─── Neighbourhood Score Canister Calls ──────────────────────────────────────
-
-/**
- * Score one of the caller's homes. The canister reads the home's jobs, year
- * built and zip from the property and job canisters itself, so the caller
- * needs edit access to the home and the home needs at least one job.
- */
-export async function submitScore(propertyId: string): Promise<StoredScore> {
-  const actor = await getNeighbourhoodActor();
-  const result = await actor.submitScore(propertyId);
-  if ("err" in result) throw canisterError(result.err);
-  return {
-    score:     Number(result.ok.score),
-    zipCode:   result.ok.zipCode,
-    updatedAt: result.ok.updatedAt,
-  };
-}
-
-/** Public zip-level aggregate — no individual data. */
-export async function getZipStats(zipCode: string): Promise<ZipStats | null> {
-  const actor = await getNeighbourhoodActor();
-  const result = await actor.getZipStats(zipCode);
-  if ("err" in result) return null;
-  return {
-    zipCode:    result.ok.zipCode,
-    mean:       Number(result.ok.mean),
-    median:     Number(result.ok.median),
-    sampleSize: Number(result.ok.sampleSize),
-    grade:      result.ok.grade,
-  };
-}
-
-/** Returns the canister's vetKeys public key for the neighbourhood score context. */
-export async function getNeighborhoodPublicKey(): Promise<Uint8Array> {
-  const actor = await getNeighbourhoodActor();
-  const bytes = await actor.getNeighborhoodPublicKey();
-  return new Uint8Array(bytes);
-}
-
-/** Returns the caller's score encrypted to the given transport public key. */
-export async function getMyScoreEncrypted(
-  transportPublicKey: Uint8Array,
-): Promise<ScoreEnvelope> {
-  const actor = await getNeighbourhoodActor();
-  const result = await actor.getMyScoreEncrypted(Array.from(transportPublicKey));
-  if ("err" in result) throw canisterError(result.err);
-  return {
-    encryptedKey: new Uint8Array(result.ok.encryptedKey),
-    score:        Number(result.ok.score),
-    zipCode:      result.ok.zipCode,
-    updatedAt:    result.ok.updatedAt,
-  };
-}
-
-/**
- * Compute the on-chain composite score for a property.
- * Calls market.computePropertyScore — returns null when the market canister
- * is not yet wired to property/job canisters, or when there are no jobs.
- */
-export async function computePropertyScore(propertyId: string): Promise<number | null> {
-  const actor = await getNeighbourhoodActor();
-  const result = await actor.computePropertyScore(propertyId);
-  if (result.length === 0) return null;
-  return Number(result[0]);
-}
+import { formatCents } from "@/utils/format";
 
 // ─── Input types (mirror the canister) ────────────────────────────────────────
 
@@ -325,7 +226,7 @@ export const marketService = {
 
   /** Format cents as a dollar string, e.g. 2700000 → "$27,000" */
   formatCost(cents: number): string {
-    return `$${(cents / 100).toLocaleString()}`;
+    return formatCents(cents);
   },
 };
 

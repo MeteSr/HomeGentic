@@ -13,6 +13,7 @@ import type { ContractorProfile } from "@/services/contractor";
 import { useContractorProfiles, verifiedJobsLabel, earliestCloseAt } from "@/hooks/useContractorProfiles";
 import toast from "react-hot-toast";
 import { ForwardedInvoices } from "@/components/ForwardedInvoices";
+import { formatCents } from "@/utils/format";
 
 const DISPLAY = "'Bricolage Grotesque',sans-serif";
 const BODY = "'Hanken Grotesk',sans-serif";
@@ -168,7 +169,7 @@ function JobCard({ job, bids, quotes, profiles, isTablet, onAccept, onDecline }:
                 verifiedLabel="VERIFIED PRO"
                 detail={verifiedJobsLabel(profile) ?? ""}
                 timeline={`${bid.timeline} day${bid.timeline === 1 ? "" : "s"}`}
-                amount={`$${Math.round(bid.amount / 100).toLocaleString()}`}
+                amount={formatCents(bid.amount)}
                 isTablet={isTablet}
                 onDecline={() => onDecline(bid.id)}
                 onAccept={() => onAccept(bid.id)}

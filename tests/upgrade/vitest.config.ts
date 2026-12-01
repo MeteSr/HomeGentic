@@ -20,8 +20,15 @@ export default defineConfig({
   // mobile/tsconfig.json extends expo/tsconfig.base, which isn't installed
   // here; these files need no tsconfig to strip their types.
   oxc: { tsconfig: false } as any,
-  // dashboard/src and mobile/src import the shared declarations by their package name.
-  resolve: { alias: { "@homegentic/shared": resolve(__dirname, "../../packages/shared/src") } },
+  // dashboard/src and mobile/src import the shared declarations by their package
+  // name; frontend/src files (attestation, sealedBid, and the actor they load)
+  // import each other as "@/...".
+  resolve: {
+    alias: {
+      "@homegentic/shared": resolve(__dirname, "../../packages/shared/src"),
+      "@": resolve(__dirname, "../../frontend/src"),
+    },
+  },
   test: {
     environment: "node",
     globals: true,

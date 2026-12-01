@@ -15,8 +15,9 @@ import type * as PropertyTypes from "@homegentic/shared/types/property";
 import type { MortgageLoan } from "@homegentic/shared/mortgage";
 import { canisterError } from "./candid";
 import { isoDateMs } from "./insurancePolicy";
+import { e2eMock } from "@/utils/e2eMock";
 
-const PROPERTY_CANISTER_ID = (process.env as any).PROPERTY_CANISTER_ID || "";
+const PROPERTY_CANISTER_ID = process.env.PROPERTY_CANISTER_ID || "";
 const getActor = lazyActor<PropertyCanister>(idlFactory, PROPERTY_CANISTER_ID);
 
 export const EMPTY_LOAN: MortgageLoan = {
@@ -72,7 +73,7 @@ function fromCanister(raw: PropertyTypes.MortgageLoan): MortgageLoan {
 }
 
 function e2e(): Record<string, MortgageLoan> | undefined {
-  return typeof window !== "undefined" ? (window as any).__e2e_mortgage_loans : undefined;
+  return typeof window !== "undefined" ? e2eMock("mortgage_loans") : undefined;
 }
 
 export const mortgageLoanService = {

@@ -13,6 +13,7 @@ import { PLANS, type PlanTier } from "@/services/planConstants";
 import { paymentService } from "@/services/payment";
 import { V2_COLORS, V2_FONTS, V2_RADIUS } from "@/theme";
 import { useDialog } from "@/hooks/useDialog";
+import { errorMessage } from "@/services/candid";
 
 export interface UpgradeModalProps {
   open:    boolean;
@@ -63,7 +64,7 @@ export default function UpgradeModal({ open, onClose }: UpgradeModalProps) {
         else if (/approve|identity/i.test(msg))   setError("Approval cancelled or timed out.");
         else                                       setError("Payment failed. Please try again.");
       } else {
-        setError(err.message ?? "Payment failed. Please try again.");
+        setError(errorMessage(err, "Payment failed. Please try again."));
       }
     } finally {
       setLoading(null);

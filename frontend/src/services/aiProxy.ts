@@ -31,7 +31,7 @@ async function workerPost(path: string, body: unknown): Promise<{ ok: boolean; d
   return { ok: resp.ok, data };
 }
 
-const AI_PROXY_CANISTER_ID = (process.env as any).AI_PROXY_CANISTER_ID || "";
+const AI_PROXY_CANISTER_ID = process.env.AI_PROXY_CANISTER_ID || "";
 
 // ─── Actor ────────────────────────────────────────────────────────────────────
 

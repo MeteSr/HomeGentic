@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { climateService } from "@/services/climateService";
+import { climateService } from "@homegentic/shared/climate";
 
 describe("climateService.getZone", () => {
   it("maps a known zip prefix to its climate zone", () => {

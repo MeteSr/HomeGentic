@@ -4,9 +4,10 @@ import { idlFactory } from "@homegentic/shared/declarations/fee";
 import type { _SERVICE as FeeCanister } from "@homegentic/shared/types/fee";
 import type * as FeeTypes from "@homegentic/shared/types/fee";
 import { canisterError } from "./candid";
+import { e2eMock } from "@/utils/e2eMock";
 export { idlFactory };
 
-const FEE_CANISTER_ID = (process.env as any).FEE_CANISTER_ID || "";
+const FEE_CANISTER_ID = process.env.FEE_CANISTER_ID || "";
 const VOICE_AGENT_URL = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
 
 export type FeeStatus = "Owed" | "Invoiced" | "Paid" | "Waived";
@@ -89,7 +90,6 @@ export function fromRawReferralFee(raw: FeeTypes.ReferralFee): ReferralFee {
   };
 }
 
-const e2e = () => (typeof window !== "undefined" ? (window as any) : {});
 
 function createFeeService() {
 
@@ -107,7 +107,7 @@ function createFeeService() {
 
     /** Contractor: the card saved for referral fees, or null. */
     async getMyReferralCard(): Promise<ReferralCard | null> {
-      if (!FEE_CANISTER_ID) return e2e().__e2e_referral_card ?? null;
+      if (!FEE_CANISTER_ID) return e2eMock("referral_card") ?? null;
       const raw = await (await getActor()).getMyReferralCard();
       const c = raw[0];
       return c ? { brand: c.brand, last4: c.last4, agreedAt: Number(c.agreedAt) / 1_000_000, termsVersion: c.termsVersion } : null;
@@ -116,14 +116,15 @@ function createFeeService() {
     /** Contractor: their referral fees, newest first. */
     async getMyReferralFees(): Promise<ReferralFee[]> {
       const list: ReferralFee[] = !FEE_CANISTER_ID
-        ? (e2e().__e2e_referral_fees ?? [])
+        ? (e2eMock("referral_fees") ?? [])
         : (await (await getActor()).getMyReferralFees()).map(fromRawReferralFee);
       return [...list].sort((a, b) => b.createdAt - a.createdAt);
     },
 
     /** Contractor: open Stripe Checkout to save (or replace) the referral-fee card. Returns its URL. */
     async startReferralCardSetup(returnUrl: string): Promise<string> {
-      if (!FEE_CANISTER_ID && e2e().__e2e_referral_card_url) return e2e().__e2e_referral_card_url;
+      const mockUrl = e2eMock<string>("referral_card_url");
+      if (!FEE_CANISTER_ID && mockUrl) return mockUrl;
       const res = await voiceAgentFetch(`${VOICE_AGENT_URL}/api/stripe/referral-card`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -136,7 +137,7 @@ function createFeeService() {
 
     /** Admin: every referral fee. */
     async getAllReferralFees(): Promise<ReferralFee[]> {
-      if (!FEE_CANISTER_ID) return e2e().__e2e_referral_fees ?? [];
+      if (!FEE_CANISTER_ID) return e2eMock("referral_fees") ?? [];
       const res = await (await getActor()).getAllReferralFees();
       if ("err" in res) throw canisterError(res.err);
       return res.ok.map(fromRawReferralFee);
@@ -145,7 +146,7 @@ function createFeeService() {
     /** Admin: cancel an unpaid referral fee, with a note saying why. */
     async waiveReferralFee(feeId: string, note: string): Promise<ReferralFee> {
       if (!FEE_CANISTER_ID) {
-        const list: ReferralFee[] = e2e().__e2e_referral_fees ?? [];
+        const list: ReferralFee[] = e2eMock("referral_fees") ?? [];
         const f = list.find((x) => x.id === feeId);
         if (!f) throw new Error("NotFound");
         Object.assign(f, { status: "Waived", reason: note });

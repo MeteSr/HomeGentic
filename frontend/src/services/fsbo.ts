@@ -8,12 +8,14 @@
  */
 
 import { lazyActor } from "./lazyActor";
+import { unwrap, type ErrorCopy } from "./candid";
 import { idlFactory } from "@homegentic/shared/declarations/listing";
 import type { Property } from "./property";
 import type { _SERVICE as ListingCanister } from "@homegentic/shared/types/listing";
 import type * as ListingTypes from "@homegentic/shared/types/listing";
+import { e2eMock } from "@/utils/e2eMock";
 
-const LISTING_CANISTER_ID = (process.env as any).LISTING_CANISTER_ID || "";
+const LISTING_CANISTER_ID = process.env.LISTING_CANISTER_ID || "";
 
 export type FsboReadiness  = "NotReady" | "Ready" | "OptimallyReady";
 export type FsboStep       = 1 | 2 | 3 | "done";
@@ -132,8 +134,8 @@ export interface FsboPublicListing {
  * the canister is not deployed (local dev without deploy).
  */
 export async function listPublicFsbos(): Promise<FsboPublicListing[]> {
-  if (typeof window !== "undefined" && (window as any).__e2e_fsbo_listings) {
-    return (window as any).__e2e_fsbo_listings as FsboPublicListing[];
+  if (e2eMock("fsbo_listings")) {
+    return e2eMock("fsbo_listings") as FsboPublicListing[];
   }
   if (isMockMode()) return [...mock.live.values()];
   const { listingService } = await import("./listing");
@@ -146,23 +148,17 @@ const getActor = lazyActor<ListingCanister>(idlFactory, LISTING_CANISTER_ID);
 
 /** No canister (or E2E mock mode): use the in-memory store below. */
 function isMockMode(): boolean {
-  return !LISTING_CANISTER_ID || (typeof window !== "undefined" && !!(window as any).__e2e_properties);
+  return !LISTING_CANISTER_ID || (typeof window !== "undefined" && !!e2eMock("properties"));
 }
 
-function unwrap<T>(result: { ok: T } | { err: unknown }): T {
-  if ("err" in result) throw new Error(listingErrorMessage(result.err));
-  return result.ok;
-}
+/** Listing copy for the payload-less tags; the rest use the shared copy. */
+export const LISTING_COPY: ErrorCopy = {
+  NotAuthorized: "You don't have permission to do that.",
+  NotFound:      "This listing no longer exists.",
+};
 
-export function listingErrorMessage(err: unknown): string {
-  if (err && typeof err === "object") {
-    const [key, val] = Object.entries(err as Record<string, unknown>)[0] ?? [];
-    if (key === "InvalidInput" && typeof val === "string") return val;
-    if (key === "NotAuthorized") return "You don't have permission to do that.";
-    if (key === "NotFound")      return "This listing no longer exists.";
-    if (key) return key;
-  }
-  return String(err);
+function listingUnwrap<T>(result: { ok: T } | { err: object }): T {
+  return unwrap(result, LISTING_COPY);
 }
 
 export function fromPublicListing(r: ListingTypes.PublicFsboListing): FsboPublicListing {
@@ -255,8 +251,8 @@ function createFsboService() {
         if (d) return { propertyId, isFsbo: false, listPriceCents: d.listPriceCents, activatedAt: d.startedAt, step: d.step, hasReport: false, description: d.description };
       }
       // E2E injection: window.__e2e_fsbo[propertyId], until the test saves its own state
-      if (typeof window !== "undefined" && (window as any).__e2e_fsbo) {
-        const injected = (window as any).__e2e_fsbo[propertyId];
+      if (e2eMock("fsbo")) {
+        const injected = e2eMock("fsbo")[propertyId];
         if (injected) return injected as FsboRecord;
       }
       if (isMockMode()) return null;
@@ -282,7 +278,7 @@ function createFsboService() {
         return (await this.getRecord(propertyId))!;
       }
       const actor = await getActor();
-      const d = unwrap(await actor.saveFsboDraft(propertyId, BigInt(Math.round(listPriceCents)), desc ? [desc] : [], BigInt(step)));
+      const d = listingUnwrap(await actor.saveFsboDraft(propertyId, BigInt(Math.round(listPriceCents)), desc ? [desc] : [], BigInt(step)));
       return recordFromDraft(propertyId, d);
     },
 
@@ -330,7 +326,7 @@ function createFsboService() {
         return recordFromLive(updated);
       }
       const actor = await getActor();
-      return recordFromLive(fromPublicListing(unwrap(await actor.updateFsboPrice(propertyId, BigInt(Math.round(listPriceCents))))));
+      return recordFromLive(fromPublicListing(listingUnwrap(await actor.updateFsboPrice(propertyId, BigInt(Math.round(listPriceCents))))));
     },
 
     /**
@@ -351,8 +347,8 @@ function createFsboService() {
       }
       const actor = await getActor();
       const live = (await actor.getFsboListing(propertyId)) as any[];
-      if (live[0]) unwrap(await actor.deactivateFsboListing(propertyId));
-      else unwrap(await actor.discardFsboDraft(propertyId));
+      if (live[0]) listingUnwrap(await actor.deactivateFsboListing(propertyId));
+      else listingUnwrap(await actor.discardFsboDraft(propertyId));
     },
 
     /** Asking-price history of a live listing, oldest first. */
@@ -365,8 +361,8 @@ function createFsboService() {
 
     /** A live listing as buyers see it, or null when the home isn't listed. */
     async getPublicListing(propertyId: string): Promise<FsboPublicListing | null> {
-      if (typeof window !== "undefined" && (window as any).__e2e_fsbo_listings) {
-        const all = (window as any).__e2e_fsbo_listings as FsboPublicListing[];
+      if (e2eMock("fsbo_listings")) {
+        const all = e2eMock("fsbo_listings") as FsboPublicListing[];
         return all.find((l) => l.propertyId === propertyId) ?? null;
       }
       if (isMockMode()) {
@@ -385,7 +381,7 @@ function createFsboService() {
         return;
       }
       const actor = await getActor();
-      unwrap(await actor.setFsboScoreVisible(propertyId, visible));
+      listingUnwrap(await actor.setFsboScoreVisible(propertyId, visible));
     },
 
     async isScoreHidden(propertyId: string): Promise<boolean> {

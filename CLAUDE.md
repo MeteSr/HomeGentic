@@ -26,6 +26,7 @@ cd agents/voice && npm install && npm run dev   # wrangler dev at :8787
 ```bash
 npm run lint                  # oxlint over every TS/JS project (config: .oxlintrc.json); npm run lint:fix applies safe fixes
 npm run knip                  # fails on frontend files nothing in the app imports (tests don't count as users)
+npm run knip:exports          # fails on a new unused export; scripts/ci/knip-exports-baseline.json only shrinks (--update regenerates it)
 npm run check:motoko-warnings # fails on moc warnings not in scripts/ci/motoko-warnings-allowed.txt (needs moc)
 npx prettier --write <file>   # CI checks Prettier only on files a PR adds; existing files aren't reformatted yet
 ```
@@ -103,6 +104,7 @@ bash scripts/init-test-data.sh   # Seed test users and properties
 cd frontend && npm run build    # Outputs to frontend/dist/ (served by the static-site frontend canister)
 bash scripts/ci/check-declarations.sh   # Check packages/shared declarations against the canisters (needs moc)
 bash scripts/ci/check-canister-calls.sh # Check every canister-to-canister actor type against the callee's Candid (needs moc)
+node scripts/ci/check-build-env.mjs     # Build with made-up canister ids; fail if a process.env.X_CANISTER_ID read isn't baked into the bundle
 ```
 
 `npm run build` also writes each public page's own HTML (`scripts/prerender.mjs`: `dist/pricing.html` etc., with its title, description, canonical and share tags) and `dist/sitemap.xml`, both from `src/seo/publicRoutes.ts`. Unmatched URLs fall back to `dist/app-shell.html`. A new public page goes in that list and renders `<RouteHead path="/its-path" />`; `publicRoutes.test.ts` fails otherwise. Brand images in `public/` (share image, favicons, touch icons) come from `scripts/gen-brand-images.mjs`, run by hand.
@@ -189,7 +191,7 @@ Each service file (e.g. `job.ts`, `property.ts`) imports its canister's IDL from
 ```typescript
 if (!CANISTER_ID) return mockData;   // canister not deployed → use mock
 ```
-Canister IDs come from `vite.config.ts` `define` block mapping `CANISTER_ID_*` env vars (written to `.env` by `scripts/deploy.sh`).
+Canister IDs come from `vite.config.ts` `define` block mapping `CANISTER_ID_*` env vars (written to `.env` by `scripts/deploy.sh`). Read them as `process.env.X_CANISTER_ID` exactly (typed in `src/env.d.ts`): Vite replaces only that text, so an alias such as `const env = process.env` builds to an empty object. Test data Playwright injects is read through `utils/e2eMock.ts` (dev builds only).
 
 **IDL maintenance rule** — whenever you add or rename a method, field or variant in a Motoko `.mo` file, update `packages/shared/src/declarations/<canister>.ts`. It is the single source of truth for each canister's Candid interface, used by the frontend, mobile, dashboard, voice Worker and relays (the frontend, mobile and dashboard import it as `@homegentic/shared/...`; the agents import it by relative path). Edit it by hand. Each factory takes `IDL` as an argument, so the package has no dependencies. `scripts/ci/check-declarations.sh` (run by CI's motoko-compile-check) builds each canister's Candid with moc and fails when a declared method's mode, arguments or results no longer match.
 
@@ -234,7 +236,7 @@ Tool definitions for Claude live in `frontend/src/services/agentTools.ts` (front
 
 No CSS framework — styling is inline React styles plus a few global classes in `frontend/src/index.css`. Two token sets:
 
-- **`frontend/src/theme.ts`** — app-wide `V2_COLORS` (cobalt `#2B34FF` primary, yellow `#FFD23F` highlight, `#0B0D1A` ink), `V2_FONTS` (Bricolage Grotesque display, Hanken Grotesk body, JetBrains Mono labels), `V2_RADIUS` (pill 100, card 16, input 10). Older `COLORS`/`FONTS`/`RADIUS` exports are deprecated.
+- **`frontend/src/theme.ts`** — app-wide `V2_COLORS` (cobalt `#2B34FF` primary, yellow `#FFD23F` highlight, `#0B0D1A` ink), `V2_FONTS` (Bricolage Grotesque display, Hanken Grotesk body, JetBrains Mono labels), `V2_RADIUS` (pill 100, card 16, input 10).
 - **`.hg-v3` tokens** (`frontend/src/components/dashboardV3/dashboardV3.css`) — the v3 palette as CSS custom properties (`--hg-bg`, `--hg-ink`, `--hg-line`, `--hg-blue`, `--hg-yel`, …) with light (default, `data-theme="light"`) and dark modes. Neutral black/white with cobalt and yellow accents.
 
 **App shell.** `/dashboard` renders `DashboardV3` (top bar + left chip rail + panels + ask bar). Every other authenticated page is wrapped in `Layout.tsx`, whose desktop chrome uses the same top bar and chip rail; `dashboardV3/chrome.tsx` (`BrandMark`, `railChipStyle`, `RailChipCount`, `SHELL_PAGE_MIN_HEIGHT`) is shared by both so they can't drift. The active rail chip is solid yellow. Mobile keeps its own header, bottom nav and FAB.

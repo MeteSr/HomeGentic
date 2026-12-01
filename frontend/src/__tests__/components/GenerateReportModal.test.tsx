@@ -1,13 +1,10 @@
 /**
- * TDD — 15.7.3: in-app notification on free-user report generation
- *
- * When a free user's generateReport() succeeds, notificationService.create()
- * must be called with type "ReportExpiry" and the 7-day upgrade message.
- * Pro+ users must NOT trigger the notification.
+ * GenerateReportModal: generating a share link, refusing a partial report,
+ * and homes that aren't verified yet.
  */
 
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 
 // ─── Hoisted mock data (available before vi.mock factories run) ───────────────
@@ -86,21 +83,7 @@ vi.mock("@/services/payment", () => ({
   },
 }));
 
-// notificationService mock — we spy on create()
-vi.mock("@/services/notifications", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/services/notifications")>();
-  return {
-    ...actual,
-    notificationService: {
-      create:  vi.fn(),
-      getAll:  vi.fn().mockReturnValue([]),
-      __reset: vi.fn(),
-    },
-  };
-});
-
 import { GenerateReportModal } from "@/components/GenerateReportModal";
-import { notificationService } from "@/services/notifications";
 import { paymentService } from "@/services/payment";
 
 // ─── Helper ───────────────────────────────────────────────────────────────────
@@ -122,10 +105,7 @@ async function clickGenerate() {
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
-// Free-tier homeowners are blocked at the route level (PaidHomeownerRoute →
-// /pricing), so the ReportExpiry notification path was removed entirely.
-// These tests verify notificationService.create is never called regardless of tier.
-describe("GenerateReportModal — report generation never fires in-app notifications", () => {
+describe("GenerateReportModal — generating a report", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockTier = "Free";
@@ -134,25 +114,7 @@ describe("GenerateReportModal — report generation never fires in-app notificat
     );
   });
 
-  it("does NOT call notificationService.create for Free users", async () => {
-    renderModal();
-    await clickGenerate();
-    await waitFor(() =>
-      expect(screen.getByText(/link ready to share/i)).toBeInTheDocument()
-    );
-    expect(vi.mocked(notificationService.create)).not.toHaveBeenCalled();
-  });
 
-  it("does NOT call notificationService.create for Pro users", async () => {
-    mockTier = "Pro";
-    vi.mocked(paymentService.getMySubscription).mockResolvedValue({ tier: "Pro", expiresAt: null, cancelledAt: null });
-    renderModal();
-    await clickGenerate();
-    await waitFor(() =>
-      expect(screen.getByText(/link ready to share/i)).toBeInTheDocument()
-    );
-    expect(vi.mocked(notificationService.create)).not.toHaveBeenCalled();
-  });
 
   it("does not create a report when the recurring-services fetch fails", async () => {
     // Snapshots are immutable, so a partial report must not be created.
@@ -167,15 +129,6 @@ describe("GenerateReportModal — report generation never fires in-app notificat
     expect(vi.mocked(reportService.generateReport)).not.toHaveBeenCalled();
   });
 
-  it("does NOT call notificationService.create when generateReport throws", async () => {
-    const { reportService } = await import("@/services/report");
-    vi.mocked(reportService.generateReport).mockRejectedValueOnce(new Error("fail"));
-    renderModal();
-    await clickGenerate();
-    await waitFor(() =>
-      expect(vi.mocked(notificationService.create)).not.toHaveBeenCalled()
-    );
-  });
 });
 
 // The report canister refuses a share link for a home that isn't Basic or
@@ -211,72 +164,5 @@ describe("GenerateReportModal — homes that aren't verified yet", () => {
     renderModal();
     await clickGenerate();
     await waitFor(() => expect(screen.getByText(/link ready to share/i)).toBeInTheDocument());
-  });
-});
-
-// ──────────────────────────────────────────────────────────────────────────────
-// notificationService unit tests (use vi.importActual to bypass the mock)
-// ──────────────────────────────────────────────────────────────name──────────
-
-type NotifService = typeof import("@/services/notifications")["notificationService"];
-let realNotificationService: NotifService;
-
-beforeAll(async () => {
-  const mod = await vi.importActual<typeof import("@/services/notifications")>("@/services/notifications");
-  realNotificationService = mod.notificationService;
-});
-
-describe("notificationService — (15.7.3)", () => {
-  beforeEach(() => {
-    realNotificationService.__reset();
-  });
-
-  it("getAll returns empty array initially", () => {
-    expect(realNotificationService.getAll()).toEqual([]);
-  });
-
-  it("create stores a notification and returns it", () => {
-    const n = realNotificationService.create({
-      type: "ReportExpiry",
-      message: "Your HomeGentic report expires in 7 days — upgrade to Pro for a permanent link.",
-      propertyId: "42",
-    });
-    expect(n.type).toBe("ReportExpiry");
-    expect(n.propertyId).toBe("42");
-    expect(typeof n.id).toBe("string");
-    expect(typeof n.createdAt).toBe("number");
-  });
-
-  it("getAll returns all created notifications", () => {
-    realNotificationService.create({ type: "ReportExpiry", message: "msg1", propertyId: "1" });
-    realNotificationService.create({ type: "ReportExpiry", message: "msg2", propertyId: "2" });
-    expect(realNotificationService.getAll()).toHaveLength(2);
-  });
-
-  it("getAll returns a copy — mutations don't affect internal state", () => {
-    realNotificationService.create({ type: "ReportExpiry", message: "m", propertyId: "1" });
-    const first = realNotificationService.getAll();
-    first.push({ id: "x", type: "ReportExpiry", message: "injected", propertyId: "z", createdAt: 0 });
-    expect(realNotificationService.getAll()).toHaveLength(1);
-  });
-
-  it("__reset clears all notifications", () => {
-    realNotificationService.create({ type: "ReportExpiry", message: "m", propertyId: "1" });
-    realNotificationService.__reset();
-    expect(realNotificationService.getAll()).toHaveLength(0);
-  });
-
-  it("each notification gets a unique id", () => {
-    const a = realNotificationService.create({ type: "ReportExpiry", message: "m", propertyId: "1" });
-    const b = realNotificationService.create({ type: "ReportExpiry", message: "m", propertyId: "1" });
-    expect(a.id).not.toBe(b.id);
-  });
-
-  it("createdAt is a recent ms timestamp", () => {
-    const before = Date.now();
-    const n = realNotificationService.create({ type: "ReportExpiry", message: "m", propertyId: "1" });
-    const after = Date.now();
-    expect(n.createdAt).toBeGreaterThanOrEqual(before);
-    expect(n.createdAt).toBeLessThanOrEqual(after);
   });
 });

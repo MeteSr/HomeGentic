@@ -1,5 +1,5 @@
 /**
- * listing and market calls that used to throw a canister #err as JSON text
+ * listing calls that used to throw a canister #err as JSON text
  * now throw a typed CanisterError (test-gap audit 2026-11-03; see
  * errorModelGate.test.ts), so pages can show its copy and branch on its tag.
  */
@@ -15,7 +15,6 @@ vi.mock("@/services/actor", () => ({ getAgent: vi.fn().mockResolvedValue({}) }))
 vi.mock("@icp-sdk/core/agent", () => ({ Actor: { createActor: vi.fn(() => actor) }, HttpAgent: vi.fn() }));
 
 import { listingService } from "@/services/listing";
-import { submitScore, getMyScoreEncrypted } from "@/services/market";
 import { hasErrorCode, errorMessage } from "@/services/candid";
 
 const calls: [string, () => Promise<unknown>][] = [
@@ -25,8 +24,6 @@ const calls: [string, () => Promise<unknown>][] = [
   ["listing.postMessage", () => listingService.postMessage("pr1", "hello", "Homeowner" as any)],
   ["listing.getThread", () => listingService.getThread("pr1")],
   ["listing.deactivateFsboListing", () => listingService.deactivateFsboListing("p1")],
-  ["market.submitScore", () => submitScore("p1")],
-  ["market.getMyScoreEncrypted", () => getMyScoreEncrypted(new Uint8Array([1]))],
 ];
 
 describe("canister errors are typed", () => {

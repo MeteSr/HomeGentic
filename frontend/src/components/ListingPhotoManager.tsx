@@ -16,6 +16,7 @@ import { Camera, Trash2, GripVertical, AlertCircle, Upload } from "lucide-react"
 import { V2_COLORS, V2_FONTS, V2_RADIUS } from "@/theme";
 import { photoService, type Photo } from "@/services/photo";
 import { listingService } from "@/services/listing";
+import { errorMessage } from "@/services/candid";
 
 const MAX_PHOTOS = 15;
 
@@ -104,7 +105,7 @@ export default function ListingPhotoManager({
       }
       await load();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Upload failed");
+      setError(errorMessage(err, "Upload failed"));
     } finally {
       setUploading(false);
     }
@@ -118,7 +119,7 @@ export default function ListingPhotoManager({
       await listingService.removeListingPhoto(propertyId, photoId);
       await load();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Delete failed");
+      setError(errorMessage(err, "Delete failed"));
     }
   }
 

@@ -14,8 +14,9 @@ import type * as PropertyTypes from "@homegentic/shared/types/property";
 import type { TaxExemption } from "@homegentic/shared/propertyTax";
 import { canisterError } from "./candid";
 import { isoDateMs } from "./insurancePolicy";
+import { e2eMock } from "@/utils/e2eMock";
 
-const PROPERTY_CANISTER_ID = (process.env as any).PROPERTY_CANISTER_ID || "";
+const PROPERTY_CANISTER_ID = process.env.PROPERTY_CANISTER_ID || "";
 const getActor = lazyActor<PropertyCanister>(idlFactory, PROPERTY_CANISTER_ID);
 
 export interface TaxYear {
@@ -69,7 +70,7 @@ function fromCanister(raw: PropertyTypes.PropertyTaxYear): TaxYear {
 }
 
 function e2e(): Record<string, TaxYear[]> | undefined {
-  return typeof window !== "undefined" ? (window as any).__e2e_property_tax : undefined;
+  return typeof window !== "undefined" ? e2eMock("property_tax") : undefined;
 }
 
 const newestFirst = (ys: TaxYear[]) => [...ys].sort((a, b) => b.year - a.year);

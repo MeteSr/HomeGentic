@@ -33,6 +33,7 @@ import { insuranceClaimService, validateClaim, EMPTY_CLAIM, type ClaimInput } fr
 import { askContractorAgent, getContractorAgents, type AgentAnswer } from "./contractorAgents";
 import { serviceTypeKey } from "@homegentic/shared/serviceTypes";
 import { getVisitBookings } from "./visitBooking";
+import { formatCents } from "@/utils/format";
 
 export type ToolName =
   | "classify_home_issue"
@@ -778,7 +779,6 @@ export async function executeTool(
           };
         }
 
-        const fmt = (cents: number) => "$" + Math.round(cents / 100).toLocaleString("en-US");
         return {
           success: true,
           data: {
@@ -791,8 +791,8 @@ export async function executeTool(
             source:      result.source,
             sampleSize:  result.sampleSize,
             summary: result.source === "local"
-              ? `Typical ${serviceType} cost near ${result.area ?? zipCode}: ${fmt(result.low)}–${fmt(result.high)} (median ${fmt(result.median)}) · ${benchmarkBasis(result)}`
-              : `Typical U.S. ${serviceType} cost: ${fmt(result.low)}–${fmt(result.high)} (median ${fmt(result.median)}). This is a national range, not local prices; say so if you quote it.`,
+              ? `Typical ${serviceType} cost near ${result.area ?? zipCode}: ${formatCents(result.low)}–${formatCents(result.high)} (median ${formatCents(result.median)}) · ${benchmarkBasis(result)}`
+              : `Typical U.S. ${serviceType} cost: ${formatCents(result.low)}–${formatCents(result.high)} (median ${formatCents(result.median)}). This is a national range, not local prices; say so if you quote it.`,
           },
         };
       }

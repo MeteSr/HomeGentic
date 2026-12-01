@@ -20,10 +20,11 @@ import type { _SERVICE as QuoteCanister } from "@homegentic/shared/types/quote";
 import type * as QuoteTypes from "@homegentic/shared/types/quote";
 import { CanisterError, canisterError, variantKey } from "./candid";
 import { voiceAgentFetch } from "./voiceAgentHeaders";
+import { e2eMock } from "@/utils/e2eMock";
 
 /** The contractor canister, which holds the agent registry. */
-export const CONTRACTOR_CANISTER_ID: string = (process.env as any).CONTRACTOR_CANISTER_ID || "";
-const QUOTE_CANISTER_ID = (process.env as any).QUOTE_CANISTER_ID || "";
+export const CONTRACTOR_CANISTER_ID: string = process.env.CONTRACTOR_CANISTER_ID || "";
+const QUOTE_CANISTER_ID = process.env.QUOTE_CANISTER_ID || "";
 const VOICE_AGENT_URL = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
 const contractorActor = lazyActor<ContractorCanister>(contractorIdl, CONTRACTOR_CANISTER_ID);
 const quoteActor = lazyActor<QuoteCanister>(quoteIdl, QUOTE_CANISTER_ID);
@@ -174,7 +175,7 @@ interface Mock {
   contractorAgents?: Record<string, ContractorAgent[]>;
 }
 function mock(): Mock | null {
-  return typeof window !== "undefined" ? ((window as any).__e2e_agents ?? null) : null;
+  return typeof window !== "undefined" ? (e2eMock("agents") ?? null) : null;
 }
 
 // ── Contractor side ─────────────────────────────────────────────────────────

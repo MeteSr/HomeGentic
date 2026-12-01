@@ -15,7 +15,7 @@ import { canisterError, variant } from "./candid";
 import type * as Bills from "@homegentic/shared/types/bills";
 export { idlFactory };
 
-const BILLS_CANISTER_ID = (process.env as any).BILLS_CANISTER_ID || "";
+const BILLS_CANISTER_ID = process.env.BILLS_CANISTER_ID || "";
 const VOICE_AGENT_URL   = (import.meta as any).env?.VITE_VOICE_AGENT_URL || "http://localhost:8787";
 
 // ─── TypeScript types ─────────────────────────────────────────────────────────

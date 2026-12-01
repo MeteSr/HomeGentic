@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { fetchWithServiceSession } from "@/services/agentSession";
 import { useAuthStore } from "@/store/authStore";
 import type { DeviceSource, SensorDevice } from "@/services/sensor";
+import { errorMessage } from "@/services/candid";
 
 export interface OAuthPickedDevice {
   id:   string;
@@ -95,7 +96,7 @@ export function useOAuthDevicePicker() {
     } catch (err: any) {
       popup?.close();
       setLoading(false);
-      setError(err?.message ?? "Could not start the account connection");
+      setError(errorMessage(err, "Could not start the account connection"));
       return;
     }
 

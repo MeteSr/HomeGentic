@@ -1,6 +1,5 @@
 import { Actor, type ActorSubclass, type HttpAgent } from "@icp-sdk/core/agent";
 import type { IDL } from "@icp-sdk/core/candid";
-import { canisterError } from "@homegentic/shared/canisterError";
 import { getIcpAgent } from "./icpAgent";
 
 /**
@@ -21,14 +20,8 @@ export function actorFor<S extends Record<string, any> = Record<string, never>>(
   return Actor.createActor<S>(idlFactory, { agent: agent ?? getIcpAgent(), canisterId });
 }
 
-/**
- * Unwrap a Candid `Result`: returns `ok`, or throws a CanisterError whose
- * message is plain copy for the person and whose `code` is the variant tag.
- */
-export function unwrap<T>(result: { ok: T } | { err: object }): T {
-  if ("ok" in result) return result.ok;
-  throw canisterError(result.err);
-}
+/** Unwrap a Candid `Result` (shared with the web app): returns `ok`, or throws a CanisterError. */
+export { unwrap } from "@homegentic/shared/canisterError";
 
 /**
  * A Candid variant value with no payload: `variant<ManagerRole>("Viewer")` → `{ Viewer: null }`.

@@ -23,6 +23,8 @@ import {
 } from "@/services/fsbo";
 import type { Property } from "@/services/property";
 import { V2_COLORS, V2_FONTS } from "@/theme";
+import { errorMessage } from "@/services/candid";
+import { formatCents } from "@/utils/format";
 
 const UI = {
   ink:      V2_COLORS.ink,
@@ -34,10 +36,6 @@ const UI = {
   mono:     V2_FONTS.body,
   sans:     V2_FONTS.body,
 };
-
-function formatPrice(cents: number): string {
-  return "$" + (cents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 });
-}
 
 const READINESS_LABEL: Record<string, string> = {
   NotReady:        "Not Ready",
@@ -104,7 +102,7 @@ export default function FsboPanel({ propertyId, score, verifiedJobCount, hasRepo
     try {
       onChange(await action());
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't save. Please try again.");
+      setError(errorMessage(err, "Couldn't save. Please try again."));
     } finally {
       setSaving(false);
     }
@@ -234,10 +232,10 @@ export default function FsboPanel({ propertyId, score, verifiedJobCount, hasRepo
                       Estimated Savings vs. 3% Agent Commission
                     </div>
                     <div style={{ fontFamily: UI.serif, fontWeight: 700, fontSize: "1.25rem", color: "#188038" }}>
-                      ~{formatPrice(savingsCents)}
+                      ~{formatCents(savingsCents)}
                     </div>
                     <div style={{ fontFamily: UI.mono, fontSize: "0.6rem", color: "#188038", marginTop: "0.2rem" }}>
-                      At {formatPrice(listPriceCents)}, you save ~{formatPrice(savingsCents)} vs. a 3% buyer's agent commission
+                      At {formatCents(listPriceCents)}, you save ~{formatCents(savingsCents)} vs. a 3% buyer's agent commission
                     </div>
                   </div>
                 )}

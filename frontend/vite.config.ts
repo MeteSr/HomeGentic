@@ -196,14 +196,15 @@ export default defineConfig(({ mode, command }) => {
         // routine changes don't flake the gate); raise them as coverage improves,
         // never lower them to make a PR pass.
         // store/, utils/ and packages/shared joined 2026-11-03 (test-gap audit M3);
-        // seo/ (the public route list) joined 2026-11-24;
+        // seo/ (the public route list) joined 2026-11-24; theme.ts and actor.ts
+        // (network settings, local sign-in; actorEnv.test.ts) joined 2026-12-01;
         // shared's Candid declarations and generated types are data, not logic.
         include: [
           "src/{services,hooks,components,pages,contexts,store,utils,seo}/**/*.{ts,tsx}",
+          "src/theme.ts",
           "../packages/shared/src/**/*.ts",
         ],
         exclude: [
-          "src/services/actor.ts",       // ICP transport layer — not unit-testable
           "src/services/index.ts",       // Re-export barrel — no logic to test
           "../packages/shared/src/declarations/**",
           "../packages/shared/src/types/**",

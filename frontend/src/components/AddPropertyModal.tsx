@@ -19,6 +19,7 @@ import { errorMessage } from "@/services/candid";
 import { moveInPlanService } from "@/services/moveInPlan";
 import { systemAgesService, type SystemAges, type SystemName } from "@/services/systemAges";
 import { jobInboxService } from "@/services/jobInbox";
+import { e2eMock } from "@/utils/e2eMock";
 
 // ── Design tokens ──────────────────────────────────────────────────────────────
 const T = {
@@ -573,7 +574,7 @@ export default function AddPropertyModal({ open, onClose }: Props) {
 
   // Auto-skip baseline step in E2E
   useEffect(() => {
-    if (step === "photos" && (window as any).__e2e_skipBaselinePhotos) {
+    if (step === "photos" && e2eMock("skipBaselinePhotos")) {
       setStep("saved");
     }
   }, [step]);

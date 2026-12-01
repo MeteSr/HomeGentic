@@ -1,11 +1,12 @@
 import { lazyActor } from "./lazyActor";
 import { idlFactory } from "@homegentic/shared/declarations/auth";
 import type { _SERVICE as AuthCanister } from "@homegentic/shared/types/auth";
-import { canisterError, variant } from "./candid";
+import { canisterError, variant, unwrap } from "./candid";
 import type * as AuthTypes from "@homegentic/shared/types/auth";
+import { e2eMock } from "@/utils/e2eMock";
 export { idlFactory };
 
-function getCanisterId() { return (process.env as any).AUTH_CANISTER_ID || ""; }
+function getCanisterId() { return process.env.AUTH_CANISTER_ID || ""; }
 
 export type UserRole = "Homeowner" | "Contractor" | "Realtor" | "Builder";
 
@@ -53,15 +54,14 @@ function fromProfile(raw: AuthTypes.UserProfile): UserProfile {
   };
 }
 
-function unwrap(result: any): UserProfile {
-  if ("ok" in result) return fromProfile(result.ok);
-  throw canisterError(result.err);
+function unwrapProfile(result: { ok: Parameters<typeof fromProfile>[0] } | { err: object }): UserProfile {
+  return fromProfile(unwrap(result));
 }
 
 export const authService = {
   async register(args: RegisterArgs): Promise<UserProfile> {
-    if (typeof window !== "undefined" && (window as any).__e2e_register_error) {
-      const code = (window as any).__e2e_register_error as string;
+    if (e2eMock("register_error")) {
+      const code = e2eMock("register_error") as string;
       throw new Error(code === "USERNAME_TAKEN" ? "This email is already taken." : code);
     }
     const a = await getActor();
@@ -70,19 +70,19 @@ export const authService = {
       email: args.email,
       phone: args.phone,
     });
-    return unwrap(result);
+    return unwrapProfile(result);
   },
 
   async getProfile(): Promise<UserProfile> {
     const a = await getActor();
     const result = await a.getProfile();
-    return unwrap(result);
+    return unwrapProfile(result);
   },
 
   async updateProfile(args: { email: string; phone: string }): Promise<UserProfile> {
     const a = await getActor();
     const result = await a.updateProfile(args);
-    return unwrap(result);
+    return unwrapProfile(result);
   },
 
   async recordLogin(): Promise<void> {

@@ -18,6 +18,7 @@ import { computeScore, computeBreakdown, getScoreGrade, premiumEstimate, isCerti
 import { certService } from "@/services/cert";
 import toast from "react-hot-toast";
 import { V2_COLORS, V2_FONTS } from "@/theme";
+import { formatCents } from "@/utils/format";
 
 const UI = {
   ink:      V2_COLORS.ink,
@@ -167,7 +168,7 @@ export default function ResaleReadyPage() {
           {[
             { label: "HomeGentic Score",     value: String(score),                          sub: grade },
             { label: "Verified Records",  value: String(verifiedJobs.length),            sub: "signed off" },
-            { label: "Value Documented",  value: `$${(totalValue / 100).toLocaleString()}`, sub: "across all jobs" },
+            { label: "Value Documented",  value: formatCents(totalValue), sub: "across all jobs" },
             { label: "Systems Covered",   value: String(uniqueTypes),                    sub: "service categories" },
           ].map((stat, i, arr) => (
             <div key={stat.label} style={{

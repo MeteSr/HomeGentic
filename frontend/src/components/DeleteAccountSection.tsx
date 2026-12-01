@@ -10,6 +10,7 @@ import { Button } from "@/components/Button";
 import { useAuth } from "@/contexts/AuthContext";
 import { accountDeletionService } from "@/services/accountDeletion";
 import { V2_COLORS, V2_FONTS, V2_RADIUS } from "@/theme";
+import { errorMessage } from "@/services/candid";
 
 const DELETE_CONFIRM_WORD = "DELETE";
 
@@ -33,7 +34,7 @@ export function DeleteAccountSection() {
       await logout();
       navigate("/");
     } catch (e: any) {
-      setError(`${e?.message ?? "Deletion failed"}. Nothing after this step was deleted, so you can try again.`);
+      setError(`${errorMessage(e, "Deletion failed").replace(/\.$/, "")}. Nothing after this step was deleted, so you can try again.`);
     } finally {
       setRunning(false);
       setStep("");

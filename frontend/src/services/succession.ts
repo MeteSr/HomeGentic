@@ -20,9 +20,10 @@ import { lazyActor } from "./lazyActor";
 import { idlFactory } from "@homegentic/shared/declarations/property";
 import type { _SERVICE as PropertyCanister } from "@homegentic/shared/types/property";
 import type * as PropertyTypes from "@homegentic/shared/types/property";
-import { canisterError, variant } from "./candid";
+import { canisterError, variant, unwrap } from "./candid";
+import { e2eMock } from "@/utils/e2eMock";
 
-const PROPERTY_CANISTER_ID = (process.env as any).PROPERTY_CANISTER_ID || "";
+const PROPERTY_CANISTER_ID = process.env.PROPERTY_CANISTER_ID || "";
 const getActor = lazyActor<PropertyCanister>(idlFactory, PROPERTY_CANISTER_ID);
 
 export type ProofKind = "DeathCertificate" | "LettersOfAdministration" | "LettersTestamentary" | "TrustDocument";
@@ -143,11 +144,6 @@ function successorFrom(s: PropertyTypes.Successor): Successor {
   return { name: s.name, email: s.email, relationship: s.relationship, token: s.token, namedAt: nsToMs(s.namedAt) };
 }
 
-function unwrap<T>(res: { ok: T } | { err: PropertyTypes.Error }): T {
-  if ("err" in res) throw canisterError(res.err);
-  return res.ok;
-}
-
 interface E2EStore {
   successors: Record<string, Successor>;
   invites: Record<string, SuccessionInvite>;
@@ -156,7 +152,7 @@ interface E2EStore {
 }
 
 function e2e(): E2EStore | undefined {
-  return typeof window !== "undefined" ? (window as any).__e2e_succession : undefined;
+  return typeof window !== "undefined" ? e2eMock("succession") : undefined;
 }
 
 function e2eClaim(s: E2EStore, id: string): SuccessionClaim {

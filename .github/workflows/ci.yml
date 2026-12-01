@@ -372,6 +372,9 @@ jobs:
       - name: Build
         run: cd frontend && npm run build
 
+      - name: Canister ids are baked into the production bundle
+        run: node scripts/ci/check-build-env.mjs
+
   test-perf:
     runs-on: ubuntu-latest
     steps:
@@ -455,6 +458,8 @@ jobs:
 
       - name: No unused frontend files (knip)
         run: npx knip --workspace frontend --production
+      - name: No new unused frontend exports (knip baseline)
+        run: node scripts/ci/check-knip-exports.mjs
 
       - name: Generated canister types match the declarations
         run: node --experimental-strip-types --no-warnings scripts/gen-declaration-types.mjs --check

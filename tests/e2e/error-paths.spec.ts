@@ -9,7 +9,7 @@
  * EP.3  Add property modal — Continue button disabled until all address fields filled
  * EP.4  /jobs/new — Save disabled until required fields filled
  * EP.5  /quotes/new — Free user sees upgrade gate on quote request
- * EP.6  Quote flow — bid with zero amount shows validation error
+ * EP.6  Quote flow — a quote with a zero price can't be sent
  * EP.7  Property claim — expired conflict window shows expired state
  */
 
@@ -279,7 +279,7 @@ test.describe("EP.5 — Free user upgrade gate on quote request", () => {
 // ── EP.6 — Quote flow: bid with zero amount shows validation error ─────────────
 
 test.describe("EP.6 — Quote bid with zero amount validation", () => {
-  test("submitting a bid with zero amount shows validation error", async ({ page }) => {
+  test("a quote with a zero price can't be sent", async ({ page }) => {
     // Inject as contractor
     await injectTestAuth(page, "test-contractor-principal");
     await injectSubscription(page, "ContractorPro");
@@ -297,30 +297,22 @@ test.describe("EP.6 — Quote bid with zero amount validation", () => {
       },
     ]);
 
-    await page.goto("/quotes/qr-open-1");
+    // Contractors quote from their dashboard: opening a request shows its
+    // "Submit Quote" button, which opens the quote form.
+    await page.goto("/contractor-dashboard");
+    await page.getByText("Fix the leaking pipe under the kitchen sink.").click();
+    await page.getByRole("button", { name: /submit quote/i }).first().click();
+    const form = page.getByRole("dialog");
+    await form.getByLabel(/your price/i).fill("0");
+    await form.getByLabel(/timeline/i).fill("3");
 
-    // Find the bid amount input and enter 0
-    const amountInput = page.getByLabel(/bid amount|amount/i).or(page.getByPlaceholder(/\$|amount|0\.00/i));
-    if (await amountInput.isVisible()) {
-      await amountInput.fill("0");
-    }
+    // A zero price can't be sent; a real one can.
+    const send = form.getByRole("button", { name: /send quote/i });
+    await expect(send).toBeDisabled();
+    await form.getByLabel(/your price/i).fill("850");
+    await expect(send).toBeEnabled();
 
-    // Submit the bid
-    const submitBidBtn = page.getByRole("button", { name: /submit bid|place bid|send bid/i });
-    if (await submitBidBtn.isVisible()) {
-      await submitBidBtn.click();
-
-      // Expect validation error
-      await expect(
-        page.getByText(/amount must be|valid amount|greater than|required/i).first()
-      ).toBeVisible({ timeout: 3000 });
-
-      await assertNoA11yViolations(page);
-    } else {
-      // If bid form not directly accessible, check that navigation to the quote detail works
-      // TODO: the quote detail route may differ; check /quotes/:id or /contractor-dashboard
-      await expect(page.getByRole("main")).toBeVisible();
-    }
+    await assertNoA11yViolations(page);
   });
 });
 

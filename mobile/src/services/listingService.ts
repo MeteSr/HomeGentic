@@ -8,7 +8,8 @@
  */
 import type { HttpAgent } from "@icp-sdk/core/agent";
 import { idlFactory } from "@homegentic/shared/declarations/listing";
-import { actorFor, nsToMs, tag } from "./canister";
+import { actorFor, nsToMs, tag, unwrap } from "./canister";
+import { canisterError, type ErrorCopy } from "@homegentic/shared/canisterError";
 import type { _SERVICE as ListingCanister } from "@homegentic/shared/types/listing";
 
 const LISTING_CANISTER_ID = process.env.EXPO_PUBLIC_LISTING_CANISTER_ID ?? "";
@@ -101,21 +102,19 @@ export function fromOffer(r: any): FsboOffer {
   };
 }
 
+/** Listing copy for the payload-less tags; the rest use the shared copy. */
+const LISTING_COPY: ErrorCopy = {
+  NotAuthorized: "Only the seller can do that.",
+  NotFound:      "That's no longer on your listing. Pull down to refresh.",
+};
+
 /** Plain-English text for the listing canister's error variant. */
-export function listingErrorMessage(err: unknown): string {
-  if (err && typeof err === "object") {
-    const [key, val] = Object.entries(err as Record<string, unknown>)[0] ?? [];
-    if (key === "InvalidInput" && typeof val === "string") return val;
-    if (key === "NotAuthorized") return "Only the seller can do that.";
-    if (key === "NotFound")      return "That's no longer on your listing. Pull down to refresh.";
-    if (key) return key;
-  }
-  return String(err);
+export function listingErrorMessage(err: object): string {
+  return canisterError(err, LISTING_COPY).message;
 }
 
-function unwrapListing<T>(result: any): T {
-  if ("ok" in result) return result.ok as T;
-  throw new Error(listingErrorMessage(result.err));
+function unwrapListing<T>(result: { ok: T } | { err: object }): T {
+  return unwrap(result, LISTING_COPY);
 }
 
 function actor(agent?: HttpAgent): any {

@@ -13,6 +13,7 @@
  */
 
 import { premiumEstimate, premiumEstimateByZip } from "./scoreService";
+import { formatDollars } from "@/utils/format";
 
 export interface ValueRange {
   low:  number;
@@ -101,6 +102,5 @@ export function estimateJobValueDelta(
 
 /** Format a ValueRange as "$X–$Y" with thousands separators. */
 export function formatValueRange(result: ValueRange): string {
-  const fmt = (n: number) => "$" + n.toLocaleString("en-US");
-  return `${fmt(result.low)}–${fmt(result.high)}`;
+  return `${formatDollars(result.low)}–${formatDollars(result.high)}`;
 }

@@ -2,11 +2,12 @@ import { lazyActor } from "./lazyActor";
 import { voiceAgentFetch } from "./voiceAgentHeaders";
 import { idlFactory } from "@homegentic/shared/declarations/property";
 import type { _SERVICE as PropertyCanister } from "@homegentic/shared/types/property";
-import { canisterError, variant } from "./candid";
+import { canisterError, CanisterError, variant } from "./candid";
 import type * as PropertyTypes from "@homegentic/shared/types/property";
+import { e2eMock, setE2eMock } from "@/utils/e2eMock";
 export { idlFactory };
 
-const PROPERTY_CANISTER_ID = (process.env as any).PROPERTY_CANISTER_ID || "";
+const PROPERTY_CANISTER_ID = process.env.PROPERTY_CANISTER_ID || "";
 const VOICE_AGENT_URL      = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
 
 export type PropertyType      = "SingleFamily" | "Condo" | "Townhouse" | "MultiFamily";
@@ -241,34 +242,28 @@ function fromOwnerNotification(r: PropertyTypes.OwnerNotification): OwnerNotific
   };
 }
 
-function unwrap(result: any): Property {
+function unwrapProperty(result: { ok: Parameters<typeof fromProperty>[0] } | { err: PropertyTypes.Error }): Property {
   if ("ok" in result) return fromProperty(result.ok);
-  const key = Object.keys(result.err)[0];
-  const val = result.err[key];
-  if (key === "AddressConflict") {
-    const expiresMs = Number(val) / 1_000_000;
-    const expiresDate = new Date(expiresMs).toLocaleDateString();
-    throw new Error(`Address already claimed. Verification window expires ${expiresDate}.`);
-  }
-  if (key === "DuplicateAddress") {
-    throw new Error("This address is already registered and verified by another owner.");
+  if ("AddressConflict" in result.err) {
+    const expiresDate = new Date(Number(result.err.AddressConflict) / 1_000_000).toLocaleDateString();
+    throw new CanisterError("AddressConflict", `Address already claimed. Verification window expires ${expiresDate}.`);
   }
   throw canisterError(result.err);
 }
 
 /** E2E: window.__e2e_transfers = { [token]: PendingTransfer } stands in for the canister's pending transfers. */
 function e2eTransfers(): Record<string, PendingTransfer> | undefined {
-  return typeof window !== "undefined" ? (window as any).__e2e_transfers : undefined;
+  return typeof window !== "undefined" ? e2eMock("transfers") : undefined;
 }
 function e2eTransferProperty(propertyId: string): Property | null {
-  const props: any[] = (window as any).__e2e_properties ?? [];
+  const props: any[] = e2eMock("properties") ?? [];
   return props.find((p) => String(p.id) === String(propertyId)) ?? null;
 }
 
 export const propertyService = {
   async registerProperty(args: RegisterPropertyArgs): Promise<Property> {
-    if (typeof window !== "undefined" && (window as any).__e2e_register_property) {
-      return (window as any).__e2e_register_property as Property;
+    if (e2eMock("register_property")) {
+      return e2eMock("register_property") as Property;
     }
     const a = await getActor();
     const result = await a.registerProperty({
@@ -281,12 +276,12 @@ export const propertyService = {
       squareFeet: BigInt(args.squareFeet),
       tier: variant(args.tier),
     });
-    return unwrap(result);
+    return unwrapProperty(result);
   },
 
   async getMyProperties(): Promise<Property[]> {
-    if (typeof window !== "undefined" && (window as any).__e2e_properties) {
-      return (window as any).__e2e_properties as Property[];
+    if (e2eMock("properties")) {
+      return e2eMock("properties") as Property[];
     }
     const a = await getActor();
     const props = await a.getMyProperties();
@@ -294,14 +289,14 @@ export const propertyService = {
   },
 
   async getProperty(id: string): Promise<Property> {
-    if (typeof window !== "undefined" && (window as any).__e2e_properties) {
-      const props = (window as any).__e2e_properties as any[];
+    if (e2eMock("properties")) {
+      const props = e2eMock("properties") as any[];
       const found = props.find((p: any) => String(p.id) === String(id));
       if (found) return found as Property;
     }
     const a = await getActor();
     const result = await a.getProperty(id);
-    return unwrap(result);
+    return unwrapProperty(result);
   },
 
   /** Submit a verification document for admin review.
@@ -315,12 +310,12 @@ export const propertyService = {
   ): Promise<Property> {
     const a = await getActor();
     const result = await a.submitVerification(propertyId, method, documentHash, nameOnDocument ? [nameOnDocument] : []);
-    return unwrap(result);
+    return unwrapProperty(result);
   },
 
   async getVerifyStatus(propertyId: string): Promise<VerifyClaimData> {
-    if (typeof window !== "undefined" && (window as any).__e2e_verify_status) {
-      return (window as any).__e2e_verify_status as VerifyClaimData;
+    if (e2eMock("verify_status")) {
+      return e2eMock("verify_status") as VerifyClaimData;
     }
     if (!PROPERTY_CANISTER_ID) {
       // mock: return a default claim state
@@ -399,7 +394,7 @@ export const propertyService = {
   async verifyProperty(id: string, level: VerificationLevel, method?: string): Promise<Property> {
     const a = await getActor();
     const result = await a.verifyProperty(id, variant(level), method ? [method] : []);
-    return unwrap(result);
+    return unwrapProperty(result);
   },
 
   /** Step 1: seller generates a bearer-token link for this property. */
@@ -407,7 +402,7 @@ export const propertyService = {
     const e2e = e2eTransfers();
     if (e2e) {
       const now = Date.now();
-      const pt = { propertyId, from: (window as any).__e2e_principal ?? "", token: `e2e-${propertyId}`, initiatedAt: now, expiresAt: now + 90 * 86_400_000 };
+      const pt = { propertyId, from: e2eMock("principal") ?? "", token: `e2e-${propertyId}`, initiatedAt: now, expiresAt: now + 90 * 86_400_000 };
       e2e[pt.token] = pt;
       return pt;
     }
@@ -427,12 +422,12 @@ export const propertyService = {
       const prop = pt && e2eTransferProperty(pt.propertyId);
       if (!prop) throw new Error("NotFound");
       delete e2e[token];
-      if ((window as any).__e2e_grant_handoff) (window as any).__e2e_handoff_grant = Date.now();
-      return { ...prop, owner: (window as any).__e2e_principal ?? prop.owner };
+      if (e2eMock("grant_handoff")) setE2eMock("handoff_grant", Date.now());
+      return { ...prop, owner: e2eMock("principal") ?? prop.owner };
     }
     const a = await getActor();
     const result = await a.claimTransfer(token);
-    return unwrap(result);
+    return unwrapProperty(result);
   },
 
   async cancelTransfer(propertyId: string): Promise<void> {

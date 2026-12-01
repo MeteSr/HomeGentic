@@ -24,7 +24,7 @@ import { type Job, jobService }      from "@/services/job";
 import { computeScoreWithDecay, getScoreGrade, scoreDelta } from "@/services/scoreService";
 import { getAllDecayEvents, getAtRiskWarnings, getTotalDecay } from "@/services/scoreDecayService";
 import { type RecurringService, SERVICE_TYPE_LABELS } from "@/services/recurringService";
-import { getStoredEstimatedValue }   from "@/components/PropertyEstimatedValueInput";
+import { getStoredEstimatedValue }   from "@/utils/storedEstimatedValue";
 import { usePropertyStore }          from "@/store/propertyStore";
 import { useAuthStore }              from "@/store/authStore";
 import { usePropertyDetail }         from "@/hooks/usePropertyDetail";
@@ -44,7 +44,7 @@ import { InsuranceTab } from "./PropertyDetail/InsuranceTab";
 import { HouseGuideTab } from "./PropertyDetail/HouseGuideTab";
 import { HoaTab } from "./PropertyDetail/HoaTab";
 import { HomeWarrantyTab } from "./PropertyDetail/HomeWarrantyTab";
-import { formatIsoDate } from "@/utils/format";
+import { formatIsoDate, formatCents, relativeTime } from "@/utils/format";
 import { useState, useEffect } from "react";
 import { Panel, spinnerVars } from "@/components/hud";
 import { scrollBehavior } from "@/utils/motion";
@@ -154,15 +154,6 @@ function HealthGauge({ score, grade }: { score: number; grade: string }) {
   );
 }
 
-function relativeTime(tsMs: number): string {
-  const diff = Date.now() - tsMs;
-  const h = Math.floor(diff / 3_600_000);
-  if (h < 1) return "Just now";
-  if (h < 24) return `${h}h ago`;
-  const d = Math.floor(h / 24);
-  if (d < 30) return `${d}d ago`;
-  return `${Math.floor(d / 30)}mo ago`;
-}
 
 function nextDueDate(svc: RecurringService, lastVisit?: string): Date {
   const base = lastVisit ? new Date(lastVisit) : new Date(svc.startDate);
@@ -525,7 +516,7 @@ export default function PropertyDetailPage() {
             {
               label: "Value Added",
               icon:  <Activity size={15} color="var(--hg-blue-ink)" />,
-              value: `$${(totalValue / 100).toLocaleString()}`,
+              value: formatCents(totalValue),
               sub:   "Documented",
               badge: null,
             },

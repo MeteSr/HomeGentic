@@ -10,8 +10,9 @@ import { idlFactory } from "@homegentic/shared/declarations/property";
 import type { _SERVICE as PropertyCanister } from "@homegentic/shared/types/property";
 import type * as PropertyTypes from "@homegentic/shared/types/property";
 import { canisterError } from "./candid";
+import { e2eMock } from "@/utils/e2eMock";
 
-const PROPERTY_CANISTER_ID = (process.env as any).PROPERTY_CANISTER_ID || "";
+const PROPERTY_CANISTER_ID = process.env.PROPERTY_CANISTER_ID || "";
 const getActor = lazyActor<PropertyCanister>(idlFactory, PROPERTY_CANISTER_ID);
 
 export type HurricaneDeductible = { kind: "percent"; percent: number } | { kind: "amount"; dollars: number };
@@ -34,7 +35,7 @@ const MAX_DOLLARS = 100_000_000;
 
 /** E2E: window.__e2e_insurance_policies = { [propertyId]: InsurancePolicy } stands in for the canister. */
 function e2ePolicies(): Record<string, InsurancePolicy> | undefined {
-  return typeof window !== "undefined" ? (window as any).__e2e_insurance_policies : undefined;
+  return typeof window !== "undefined" ? e2eMock("insurance_policies") : undefined;
 }
 
 function fromCanister(raw: PropertyTypes.InsurancePolicy): InsurancePolicy {

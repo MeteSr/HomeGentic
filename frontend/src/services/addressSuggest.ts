@@ -13,6 +13,7 @@
  * window.__e2e_address_place (AddressParts) replace the Worker.
  */
 import { voiceAgentFetch } from "./voiceAgentHeaders";
+import { e2eMock } from "@/utils/e2eMock";
 
 const VOICE_AGENT_URL = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
 const MAX_ERROR_PAUSE_MS = 60_000;
@@ -46,10 +47,6 @@ export function newAddressSessionToken(): string {
   return crypto.randomUUID();
 }
 
-function e2e<T>(key: string): T | undefined {
-  return typeof window !== "undefined" ? ((window as any)[key] as T | undefined) : undefined;
-}
-
 async function post<T>(path: string, body: object): Promise<T | null> {
   if (disabled || Date.now() < pausedUntil) return null;
   let res: Response;
@@ -77,7 +74,7 @@ async function post<T>(path: string, body: object): Promise<T | null> {
 
 /** Up to 5 US street addresses for what's been typed; [] when paused or failing. */
 export async function suggestAddresses(input: string, sessionToken: string): Promise<AddressSuggestion[]> {
-  const mock = e2e<AddressSuggestion[]>("__e2e_address_suggestions");
+  const mock = e2eMock<AddressSuggestion[]>("address_suggestions");
   if (mock) return input.trim().length >= 3 ? mock : [];
   if (input.trim().length < 3) return [];
   const r = await post<{ suggestions: AddressSuggestion[] }>("/api/address/suggest", { input, sessionToken });
@@ -86,7 +83,7 @@ export async function suggestAddresses(input: string, sessionToken: string): Pro
 
 /** The picked suggestion's street, city, state and ZIP; null when unavailable. */
 export async function placeAddress(placeId: string, sessionToken: string): Promise<AddressParts | null> {
-  const mock = e2e<AddressParts>("__e2e_address_place");
+  const mock = e2eMock<AddressParts>("address_place");
   if (mock) return mock;
   return post<AddressParts>("/api/address/place", { placeId, sessionToken });
 }

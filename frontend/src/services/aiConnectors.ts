@@ -1,3 +1,4 @@
+import { e2eMock } from "@/utils/e2eMock";
 /**
  * The ChatGPT / Claude connector (DFINITY's ICP MCP) from the app's side: the
  * flag that turns the in-app pointers on, prefilled "Ask in …" links, sample
@@ -21,7 +22,7 @@ export type AssistantApp = "chatgpt" | "claude";
 
 /** True when the build turns the connector pointers on (or an e2e test does). */
 export function connectorsLive(): boolean {
-  if (typeof window !== "undefined" && (window as any).__e2e_ai_connectors) return true;
+  if (e2eMock("ai_connectors")) return true;
   return import.meta.env.VITE_AI_CONNECTORS === "1";
 }
 

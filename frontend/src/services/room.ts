@@ -1,10 +1,11 @@
 import { idlFactory } from "@homegentic/shared/declarations/property";
 import type { _SERVICE as PropertyCanister, RoomRecord } from "@homegentic/shared/types/property";
 import { lazyActor } from "./lazyActor";
-import { canisterError } from "./candid";
+import { unwrap } from "./candid";
+import { e2eMock } from "@/utils/e2eMock";
 
 // Rooms and fixtures live on the property canister (merged from the old room canister).
-const getActor = lazyActor<PropertyCanister>(idlFactory, () => (process.env as any).PROPERTY_CANISTER_ID || "");
+const getActor = lazyActor<PropertyCanister>(idlFactory, () => process.env.PROPERTY_CANISTER_ID || "");
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -64,7 +65,7 @@ export interface AddFixtureArgs {
   notes:          string;
 }
 
-// ─── Mock state (populated at runtime via createRoom; seed.sh populates on real deployments) ──
+// ─── Mock state (populated at runtime via createRoom) ──
 
 // ─── Actor helpers ────────────────────────────────────────────────────────────
 
@@ -94,16 +95,11 @@ function mapRoom(r: RoomRecord): Room {
   };
 }
 
-function unwrap<T>(result: { ok: T } | { err: object }): T {
-  if ("ok" in result) return result.ok;
-  throw canisterError(result.err);
-}
-
 // ─── Service factory ──────────────────────────────────────────────────────────
 
 /** E2E: window.__e2e_rooms (plain Room objects) replaces the canister. */
 function e2eRooms(): Room[] | null {
-  return typeof window !== "undefined" ? (window as any).__e2e_rooms ?? null : null;
+  return typeof window !== "undefined" ? e2eMock("rooms") ?? null : null;
 }
 
 function createRoomService() {

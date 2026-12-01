@@ -19,8 +19,9 @@ import type * as PropertyTypes from "@homegentic/shared/types/property";
 import { canisterError } from "./candid";
 import { voiceAgentFetch } from "./voiceAgentHeaders";
 import { fileToBase64 } from "./documentOcr";
+import { e2eMock } from "@/utils/e2eMock";
 
-const PROPERTY_CANISTER_ID = (process.env as any).PROPERTY_CANISTER_ID || "";
+const PROPERTY_CANISTER_ID = process.env.PROPERTY_CANISTER_ID || "";
 const VOICE_AGENT_URL = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
 const getActor = lazyActor<PropertyCanister>(idlFactory, PROPERTY_CANISTER_ID);
 
@@ -85,7 +86,7 @@ function fromCanister(raw: PropertyTypes.MoveInPlan): MoveInPlan {
 }
 
 function e2e(): Record<string, MoveInPlan> | undefined {
-  return typeof window !== "undefined" ? (window as any).__e2e_move_in_plans : undefined;
+  return typeof window !== "undefined" ? e2eMock("move_in_plans") : undefined;
 }
 
 /** The e2e store's plan for a home, which must exist. */
@@ -186,7 +187,7 @@ export const MAX_INSPECTION_PDF_MB = 1.5;
 
 /** Ask the Worker what an inspection report (PDF or photo) lists as needing attention. */
 export async function readInspection(file: File): Promise<InspectionReading> {
-  const fake = typeof window !== "undefined" ? (window as any).__e2e_inspection_findings : undefined;
+  const fake = typeof window !== "undefined" ? e2eMock("inspection_findings") : undefined;
   if (fake) return fake as InspectionReading;
   if (!READABLE_TYPES.includes(file.type)) {
     throw new Error("Upload the report as a PDF or a photo (JPEG, PNG or WebP).");

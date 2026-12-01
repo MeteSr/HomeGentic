@@ -124,12 +124,4 @@ describe("DECL.2 services use the shared declarations", () => {
     await roomService.getRoomsByProperty("p1").catch(() => {});
     expect(created).toContain(idlFactory);
   });
-
-  it("the market score calls use the market declaration", async () => {
-    process.env.MARKET_CANISTER_ID = "rrkah-fqaaa-aaaaa-aaaaq-cai";
-    const { idlFactory } = await import("@homegentic/shared/declarations/market");
-    const { submitScore } = await import("@/services/market");
-    await expect(submitScore("p1")).rejects.toMatchObject({ code: "RateLimited" });
-    expect(created).toContain(idlFactory);
-  });
 });

@@ -9,11 +9,13 @@
 
 import { lazyActor } from "./lazyActor";
 import { idlFactory } from "@homegentic/shared/declarations/listing";
-import { listingErrorMessage } from "./fsbo";
+import { LISTING_COPY } from "./fsbo";
+import { unwrap } from "./candid";
 import type { _SERVICE as ListingCanister } from "@homegentic/shared/types/listing";
 import type * as ListingTypes from "@homegentic/shared/types/listing";
+import { e2eMock } from "@/utils/e2eMock";
 
-const LISTING_CANISTER_ID = (process.env as any).LISTING_CANISTER_ID || "";
+const LISTING_CANISTER_ID = process.env.LISTING_CANISTER_ID || "";
 
 export type FsboContingency = "inspection" | "financing" | "appraisal" | "saleOfHome";
 export type FsboOfferStatus = "Active" | "Countered" | "Accepted" | "Rejected";
@@ -76,12 +78,11 @@ export function computeContingencyRisk(contingencies: string[]): number {
 const getActor = lazyActor<ListingCanister>(idlFactory, LISTING_CANISTER_ID);
 
 function isMockMode(): boolean {
-  return !LISTING_CANISTER_ID || (typeof window !== "undefined" && !!(window as any).__e2e_properties);
+  return !LISTING_CANISTER_ID || (typeof window !== "undefined" && !!e2eMock("properties"));
 }
 
-function unwrap<T>(result: { ok: T } | { err: unknown }): T {
-  if ("err" in result) throw new Error(listingErrorMessage(result.err));
-  return result.ok;
+function listingUnwrap<T>(result: { ok: T } | { err: object }): T {
+  return unwrap(result, LISTING_COPY);
 }
 
 export function fromOffer(r: ListingTypes.FsboOffer): FsboOffer {
@@ -136,7 +137,7 @@ function createFsboOfferService() {
         return offer;
       }
       const actor = await getActor();
-      return fromOffer(unwrap(await actor.logFsboOffer(propertyId, {
+      return fromOffer(listingUnwrap(await actor.logFsboOffer(propertyId, {
         buyerName:           input.buyerName,
         offerAmountCents:    BigInt(Math.round(input.offerAmountCents)),
         earnestMoneyCents:   BigInt(Math.round(input.earnestMoneyCents)),
@@ -150,7 +151,7 @@ function createFsboOfferService() {
     async getByProperty(propertyId: string): Promise<FsboOffer[]> {
       if (isMockMode()) return _store.filter((o) => o.propertyId === propertyId);
       const actor = await getActor();
-      return (unwrap(await actor.getFsboOffers(propertyId)) as any[]).map(fromOffer);
+      return (listingUnwrap(await actor.getFsboOffers(propertyId)) as any[]).map(fromOffer);
     },
 
     /** Accept one offer; the listing's other open offers are marked rejected. */
@@ -162,13 +163,13 @@ function createFsboOfferService() {
         return _update(id, { status: "Accepted" });
       }
       const actor = await getActor();
-      return fromOffer(unwrap(await actor.acceptFsboOffer(propertyId, id)));
+      return fromOffer(listingUnwrap(await actor.acceptFsboOffer(propertyId, id)));
     },
 
     async reject(propertyId: string, id: string): Promise<FsboOffer> {
       if (isMockMode()) return _update(id, { status: "Rejected" });
       const actor = await getActor();
-      return fromOffer(unwrap(await actor.rejectFsboOffer(propertyId, id)));
+      return fromOffer(listingUnwrap(await actor.rejectFsboOffer(propertyId, id)));
     },
 
     async addCounter(propertyId: string, id: string, input: AddCounterInput): Promise<FsboOffer> {
@@ -183,7 +184,7 @@ function createFsboOfferService() {
         return _update(id, { status: "Countered", counters: [...offer.counters, counter] });
       }
       const actor = await getActor();
-      return fromOffer(unwrap(await actor.counterFsboOffer(propertyId, id, BigInt(Math.round(input.amountCents)), input.notes, input.fromSeller)));
+      return fromOffer(listingUnwrap(await actor.counterFsboOffer(propertyId, id, BigInt(Math.round(input.amountCents)), input.notes, input.fromSeller)));
     },
 
     /** In-memory store only: drop a property's offers when its listing comes down. */

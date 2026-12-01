@@ -3,16 +3,14 @@
  *
  * Tests:
  *   17.3.3 — JobValueDelta: "+$X" shown on job-log success screen
- *   17.3.4 — PropertyEstimatedValueInput: home value capture widget
  *   17.3.5 — DocumentedValueSection: shown in report (buyer-facing)
  */
 
-import { render, screen, fireEvent } from "@testing-library/react";
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { describe, it, expect } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 
 const { JobValueDelta }               = await import("@/components/JobValueDelta");
-const { PropertyEstimatedValueInput } = await import("@/components/PropertyEstimatedValueInput");
 const { DocumentedValueSection }      = await import("@/components/DocumentedValueSection");
 
 // ── JobValueDelta (17.3.3) ────────────────────────────────────────────────────
@@ -44,58 +42,6 @@ describe("JobValueDelta", () => {
       </MemoryRouter>
     );
     expect(screen.getByText(/value/i)).toBeInTheDocument();
-  });
-});
-
-// ── PropertyEstimatedValueInput (17.3.4) ──────────────────────────────────────
-
-describe("PropertyEstimatedValueInput", () => {
-  const STORAGE_KEY = "hf_est_val_prop-1";
-
-  beforeEach(() => localStorage.clear());
-  afterEach(() => localStorage.clear());
-
-  it("renders a labeled input for home value", () => {
-    render(
-      <MemoryRouter>
-        <PropertyEstimatedValueInput propertyId="prop-1" />
-      </MemoryRouter>
-    );
-    expect(screen.getByLabelText(/estimated home value/i)).toBeInTheDocument();
-  });
-
-  it("saves value to localStorage on change", () => {
-    render(
-      <MemoryRouter>
-        <PropertyEstimatedValueInput propertyId="prop-1" />
-      </MemoryRouter>
-    );
-    const input = screen.getByLabelText(/estimated home value/i) as HTMLInputElement;
-    fireEvent.change(input, { target: { value: "400000" } });
-    expect(localStorage.getItem(STORAGE_KEY)).toBe("400000");
-  });
-
-  it("loads saved value from localStorage on mount", () => {
-    localStorage.setItem(STORAGE_KEY, "350000");
-    render(
-      <MemoryRouter>
-        <PropertyEstimatedValueInput propertyId="prop-1" />
-      </MemoryRouter>
-    );
-    const input = screen.getByLabelText(/estimated home value/i) as HTMLInputElement;
-    expect(input.value).toBe("350000");
-  });
-
-  it("calls onValueChange when value changes", () => {
-    const onValueChange = vi.fn();
-    render(
-      <MemoryRouter>
-        <PropertyEstimatedValueInput propertyId="prop-1" onValueChange={onValueChange} />
-      </MemoryRouter>
-    );
-    const input = screen.getByLabelText(/estimated home value/i);
-    fireEvent.change(input, { target: { value: "500000" } });
-    expect(onValueChange).toHaveBeenCalledWith(500_000);
   });
 });
 

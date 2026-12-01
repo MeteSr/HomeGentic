@@ -1,11 +1,12 @@
 import { lazyActor } from "./lazyActor";
 import { idlFactory } from "@homegentic/shared/declarations/recurring";
 import type { _SERVICE as RecurringCanister } from "@homegentic/shared/types/recurring";
-import { canisterError, variant } from "./candid";
+import { canisterError, variant, unwrap } from "./candid";
 import type * as RecurringTypes from "@homegentic/shared/types/recurring";
+import { e2eMock } from "@/utils/e2eMock";
 export { idlFactory };
 
-const RECURRING_CANISTER_ID = (process.env as any).RECURRING_CANISTER_ID || "";
+const RECURRING_CANISTER_ID = process.env.RECURRING_CANISTER_ID || "";
 
 // ─── TypeScript types ─────────────────────────────────────────────────────────
 
@@ -120,14 +121,12 @@ function fromVisitLog(raw: RecurringTypes.VisitLog): VisitLog {
   };
 }
 
-function unwrapService(result: any): RecurringService {
-  if ("ok" in result) return fromService(result.ok);
-  throw canisterError(result.err);
+function unwrapService(result: { ok: Parameters<typeof fromService>[0] } | { err: object }): RecurringService {
+  return fromService(unwrap(result));
 }
 
-function unwrapVisit(result: any): VisitLog {
-  if ("ok" in result) return fromVisitLog(result.ok);
-  throw canisterError(result.err);
+function unwrapVisit(result: { ok: Parameters<typeof fromVisitLog>[0] } | { err: object }): VisitLog {
+  return fromVisitLog(unwrap(result));
 }
 
 // ─── Service factory ──────────────────────────────────────────────────────────
@@ -135,8 +134,8 @@ function unwrapVisit(result: any): VisitLog {
 function createRecurringService() {
   // Seed from Playwright test globals if present (window.__e2e_recurring set by addInitScript)
   const mockServices: RecurringService[] =
-    typeof window !== "undefined" && (window as any).__e2e_recurring
-      ? [...(window as any).__e2e_recurring]
+    e2eMock("recurring")
+      ? [...e2eMock("recurring")]
       : [];
   const mockVisits: VisitLog[] = [];
 

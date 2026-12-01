@@ -2,7 +2,7 @@
  * UserMenuPopover — real logic worth locking down:
  *   - every menu item closes the popover before performing its action
  *   - Settings/Billing/Invite navigate to the right routes
- *   - Attach receipt clicks the shared voice-agent file input
+ *   - no "Attach receipt or photo" item (its file input lived in the retired VoiceAgent)
  *   - Upgrade plan calls onUpgrade; Sign out calls the auth logout
  *   - the backdrop click closes the popover
  */
@@ -10,7 +10,6 @@
 import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { UserMenuPopover } from "@/components/UserMenuPopover";
-import { voiceAgentFileInputRef } from "@/components/VoiceAgent";
 
 const { mockNavigate } = vi.hoisted(() => ({ mockNavigate: vi.fn() }));
 vi.mock("react-router-dom", async (importOriginal) => {
@@ -33,7 +32,6 @@ function renderPopover(props: Partial<React.ComponentProps<typeof UserMenuPopove
 
 beforeEach(() => {
   vi.clearAllMocks();
-  voiceAgentFileInputRef.current = null;
 });
 
 describe("UserMenuPopover — header", () => {
@@ -65,21 +63,9 @@ describe("UserMenuPopover — navigation items", () => {
 });
 
 describe("UserMenuPopover — attach receipt", () => {
-  it("closes and clicks the shared voice-agent file input", () => {
-    const mockClick = vi.fn();
-    voiceAgentFileInputRef.current = { click: mockClick } as unknown as HTMLInputElement;
-    const { onClose } = renderPopover();
-
-    fireEvent.click(screen.getByText("Attach receipt or photo"));
-
-    expect(onClose).toHaveBeenCalled();
-    expect(mockClick).toHaveBeenCalled();
-  });
-
-  it("does not throw when the file input ref is not yet attached", () => {
-    voiceAgentFileInputRef.current = null;
+  it("offers no attach item: nothing on the page could receive the file", () => {
     renderPopover();
-    expect(() => fireEvent.click(screen.getByText("Attach receipt or photo"))).not.toThrow();
+    expect(screen.queryByText("Attach receipt or photo")).not.toBeInTheDocument();
   });
 });
 

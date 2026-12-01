@@ -1,8 +1,9 @@
 import { lazyActor } from "./lazyActor";
 import { idlFactory } from "@homegentic/shared/declarations/job";
 import type { _SERVICE as JobCanister } from "@homegentic/shared/types/job";
-import { canisterError } from "./candid";
+import { unwrap } from "./candid";
 import type * as JobTypes from "@homegentic/shared/types/job";
+import { e2eMock } from "@/utils/e2eMock";
 
 /**
  * The homeowner's forwarding address for invoices (job canister inbox).
@@ -15,7 +16,7 @@ import type * as JobTypes from "@homegentic/shared/types/job";
  * E2E: window.__e2e_inbox = { domain, token, drafts } replaces the canister.
  */
 
-const JOB_CANISTER_ID = (process.env as any).JOB_CANISTER_ID || "";
+const JOB_CANISTER_ID = process.env.JOB_CANISTER_ID || "";
 const INBOX_DOMAIN: string = (import.meta as any).env?.VITE_INBOX_DOMAIN ?? "";
 
 export interface EmailDraft {
@@ -33,12 +34,7 @@ export interface EmailDraft {
 }
 
 function e2e(): { domain?: string; token?: string; drafts?: EmailDraft[] } | null {
-  return typeof window !== "undefined" ? (window as any).__e2e_inbox ?? null : null;
-}
-
-function unwrap<T>(r: any): T {
-  if ("ok" in r) return r.ok as T;
-  throw canisterError(r.err);
+  return typeof window !== "undefined" ? e2eMock("inbox") ?? null : null;
 }
 
 function fromDraft(d: JobTypes.EmailDraft): EmailDraft {

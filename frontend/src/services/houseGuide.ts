@@ -14,9 +14,10 @@ import type { _SERVICE as PropertyCanister } from "@homegentic/shared/types/prop
 import type { _SERVICE as PhotoCanister } from "@homegentic/shared/types/photo";
 import type * as PropertyTypes from "@homegentic/shared/types/property";
 import { canisterError } from "./candid";
+import { e2eMock, e2eStore } from "@/utils/e2eMock";
 
-const PROPERTY_CANISTER_ID = (process.env as any).PROPERTY_CANISTER_ID || "";
-const PHOTO_CANISTER_ID = (process.env as any).PHOTO_CANISTER_ID || "";
+const PROPERTY_CANISTER_ID = process.env.PROPERTY_CANISTER_ID || "";
+const PHOTO_CANISTER_ID = process.env.PHOTO_CANISTER_ID || "";
 const VOICE_AGENT_URL = (import.meta as any).env?.VITE_VOICE_AGENT_URL || "http://localhost:8787";
 const getActor = lazyActor<PropertyCanister>(idlFactory, PROPERTY_CANISTER_ID);
 const getPhotoActor = lazyActor<PhotoCanister>(photoIdl, PHOTO_CANISTER_ID);
@@ -133,12 +134,10 @@ function linkFromCanister(raw: PropertyTypes.HouseGuideLink): GuideLink {
 
 type E2ELink = GuideLink & { propertyId: string };
 function e2eGuides(): Record<string, HouseGuide> | undefined {
-  return typeof window !== "undefined" ? (window as any).__e2e_house_guides : undefined;
+  return typeof window !== "undefined" ? e2eMock("house_guides") : undefined;
 }
 function e2eLinks(): E2ELink[] {
-  const w = window as any;
-  w.__e2e_guide_links ??= [];
-  return w.__e2e_guide_links;
+  return e2eStore<E2ELink[]>("guide_links", () => []);
 }
 function randomToken(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -216,7 +215,7 @@ export const houseGuideService = {
       const l = e2eLinks().find((x) => x.token === token);
       const guide = l ? e2e[l.propertyId] : undefined;
       if (!l || !guide || linkState(l, Date.now()) !== "live") return null;
-      const home = ((window as any).__e2e_properties ?? []).find((p: any) => String(p.id) === l.propertyId) ?? {};
+      const home = (e2eMock("properties") ?? []).find((p: any) => String(p.id) === l.propertyId) ?? {};
       return {
         address: home.address ?? "",
         city: home.city ?? "",

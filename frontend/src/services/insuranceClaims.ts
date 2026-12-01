@@ -10,11 +10,12 @@ import { lazyActor } from "./lazyActor";
 import { idlFactory } from "@homegentic/shared/declarations/property";
 import type { _SERVICE as PropertyCanister } from "@homegentic/shared/types/property";
 import type * as PropertyTypes from "@homegentic/shared/types/property";
-import { canisterError } from "./candid";
+import { unwrap } from "./candid";
 import { isoDateMs } from "./insurancePolicy";
 import { formatIsoDate } from "@/utils/format";
+import { e2eMock } from "@/utils/e2eMock";
 
-const PROPERTY_CANISTER_ID = (process.env as any).PROPERTY_CANISTER_ID || "";
+const PROPERTY_CANISTER_ID = process.env.PROPERTY_CANISTER_ID || "";
 const getActor = lazyActor<PropertyCanister>(idlFactory, PROPERTY_CANISTER_ID);
 
 export type ClaimStatus = "open" | "closed";
@@ -124,7 +125,7 @@ function toCanister(c: ClaimInput): PropertyTypes.ClaimInput {
 
 /** E2E: window.__e2e_insurance_claims = { [propertyId]: InsuranceClaim[] } stands in for the canister. */
 function e2eClaims(): Record<string, InsuranceClaim[]> | undefined {
-  return typeof window !== "undefined" ? (window as any).__e2e_insurance_claims : undefined;
+  return typeof window !== "undefined" ? e2eMock("insurance_claims") : undefined;
 }
 
 function e2eFind(store: Record<string, InsuranceClaim[]>, id: string): InsuranceClaim {
@@ -137,11 +138,6 @@ function e2eFind(store: Record<string, InsuranceClaim[]>, id: string): Insurance
 
 function e2eReplace(store: Record<string, InsuranceClaim[]>, next: InsuranceClaim) {
   store[next.propertyId] = (store[next.propertyId] ?? []).map((x) => (x.id === next.id ? next : x));
-}
-
-function unwrap<T>(res: { ok: T } | { err: PropertyTypes.Error }): T {
-  if ("err" in res) throw canisterError(res.err);
-  return res.ok;
 }
 
 export const insuranceClaimService = {

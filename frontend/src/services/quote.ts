@@ -4,11 +4,12 @@ import { serviceTypeVariant, serviceTypeFromVariant, serviceSubtypeKey, serviceS
 import { ibeEncryptAmount, ibeDecryptBids, sealedBidIdentity, type RevealedBid as SealedRevealedBid } from "./sealedBid";
 import type { UsageCategory, UsageSummary } from "./quoteUsage";
 import type { _SERVICE as QuoteCanister } from "@homegentic/shared/types/quote";
-import { canisterError, variant, type VariantKey } from "./candid";
+import { canisterError, variant, type VariantKey, unwrap } from "./candid";
 import type * as QuoteTypes from "@homegentic/shared/types/quote";
+import { e2eMock } from "@/utils/e2eMock";
 export { idlFactory };
 
-const QUOTE_CANISTER_ID = (process.env as any).QUOTE_CANISTER_ID || "";
+const QUOTE_CANISTER_ID = process.env.QUOTE_CANISTER_ID || "";
 
 // ─── TypeScript types ─────────────────────────────────────────────────────────
 
@@ -76,10 +77,8 @@ function usageFromCanister(raw: QuoteTypes.UsageSummary): UsageSummary {
   };
 }
 
-function unwrapUnit(result: any): void {
-  if ("err" in result) {
-    throw canisterError(result.err);
-  }
+function unwrapUnit(result: { ok: unknown } | { err: object }): void {
+  unwrap(result);
 }
 
 const URGENCY_MAP: Record<string, Urgency> = {
@@ -143,9 +142,8 @@ function fromQuote(raw: QuoteTypes.Quote): Quote {
   };
 }
 
-function unwrapRequest(result: any): QuoteRequest {
-  if ("ok" in result) return fromRequest(result.ok);
-  throw canisterError(result.err);
+function unwrapRequest(result: { ok: Parameters<typeof fromRequest>[0] } | { err: object }): QuoteRequest {
+  return fromRequest(unwrap(result));
 }
 
 /**
@@ -186,7 +184,7 @@ function createQuoteService() {
     _tier?: string
   ): Promise<QuoteRequest> {
     // E2E bypass: when running in Playwright tests, create an in-memory mock request
-    if (typeof window !== "undefined" && (window as any).__e2e_properties) {
+    if (e2eMock("properties")) {
       const newReq: QuoteRequest = {
         id: String(Date.now()),
         ...req,
@@ -227,8 +225,8 @@ function createQuoteService() {
   },
 
   async getRequests(): Promise<QuoteRequest[]> {
-    if (typeof window !== "undefined" && (window as any).__e2e_quote_requests) {
-      return [...(window as any).__e2e_quote_requests as QuoteRequest[], ...mockRequests];
+    if (e2eMock("quote_requests")) {
+      return [...e2eMock("quote_requests") as QuoteRequest[], ...mockRequests];
     }
     if (mockRequests.length > 0) return mockRequests;
     const a = await getActor();
@@ -236,7 +234,9 @@ function createQuoteService() {
   },
 
   async getOpenRequests(): Promise<QuoteRequest[]> {
-    if (!QUOTE_CANISTER_ID) return [];
+    if (!QUOTE_CANISTER_ID) {
+      return (e2eMock<QuoteRequest[]>("quote_requests") ?? []).filter((r) => r.status === "open");
+    }
     const a = await getActor();
     return withSubtypes(a, (await a.getOpenRequests() as any[]).map(fromRequest));
   },
@@ -265,8 +265,8 @@ function createQuoteService() {
   },
 
   async getRequest(id: string): Promise<QuoteRequest | undefined> {
-    if (typeof window !== "undefined" && (window as any).__e2e_quote_requests) {
-      const reqs = (window as any).__e2e_quote_requests as QuoteRequest[];
+    if (e2eMock("quote_requests")) {
+      const reqs = e2eMock("quote_requests") as QuoteRequest[];
       return reqs.find((r) => r.id === id) ?? mockRequests.find((r) => r.id === id);
     }
     const fromMock = mockRequests.find((r) => r.id === id);
@@ -293,10 +293,10 @@ function createQuoteService() {
   },
 
   async getMyBids(): Promise<Quote[]> {
-    if (typeof window !== "undefined" && (window as any).__e2e_quotes) {
-      return (window as any).__e2e_quotes as Quote[];
+    if (e2eMock("quotes")) {
+      return e2eMock("quotes") as Quote[];
     }
-    if (typeof window !== "undefined" && (window as any).__e2e_properties) {
+    if (e2eMock("properties")) {
       return [];
     }
     const a = await getActor();
@@ -304,12 +304,12 @@ function createQuoteService() {
   },
 
   async getQuotesForRequest(requestId: string): Promise<Quote[]> {
-    if (typeof window !== "undefined" && (window as any).__e2e_quotes) {
-      const quotes = (window as any).__e2e_quotes as Quote[];
+    if (e2eMock("quotes")) {
+      const quotes = e2eMock("quotes") as Quote[];
       return quotes.filter((q) => q.requestId === requestId);
     }
     // E2E mode without pre-injected quotes: return empty (no bids on a just-created request)
-    if (typeof window !== "undefined" && (window as any).__e2e_properties) {
+    if (e2eMock("properties")) {
       return [];
     }
     const a = await getActor();
@@ -323,7 +323,7 @@ function createQuoteService() {
   },
 
   async accept(quoteId: string): Promise<void> {
-    if (typeof window !== "undefined" && (window as any).__e2e_quotes) {
+    if (e2eMock("quotes")) {
       return; // E2E mode: no-op — UI applies optimistic status update
     }
     const a = await getActor();
@@ -353,7 +353,7 @@ function createQuoteService() {
 
   /** Attach (or replace) usage on the caller's own open request. */
   async attachUsage(requestId: string, summary: UsageSummary): Promise<void> {
-    if (typeof window !== "undefined" && (window as any).__e2e_properties) return;
+    if (e2eMock("properties")) return;
     const a = await getActor();
     unwrapUnit(await a.attachUsageSummary(requestId, usageToCanister(summary)));
   },
@@ -366,8 +366,8 @@ function createQuoteService() {
   /** Usage attached to a request, or null if none was shared. Throws NotAuthorized
    *  for callers the request isn't visible to. */
   async getUsage(requestId: string): Promise<UsageSummary | null> {
-    if (typeof window !== "undefined" && (window as any).__e2e_quote_usage) {
-      return ((window as any).__e2e_quote_usage as Record<string, UsageSummary>)[requestId] ?? null;
+    if (e2eMock("quote_usage")) {
+      return (e2eMock("quote_usage") as Record<string, UsageSummary>)[requestId] ?? null;
     }
     const a = await getActor();
     const result = await a.getUsageSummary(requestId);

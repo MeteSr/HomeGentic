@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { V2_COLORS, V2_FONTS } from "@/theme";
 import { voiceAgentFetch } from "@/services/voiceAgentHeaders";
+import { errorMessage } from "@/services/candid";
 
 /* ─── Types (mirrors server types) ────────────────────────────────────────── */
 type SystemStatus = "replaced" | "original" | "unknown";
@@ -557,7 +558,7 @@ export default function BuyersTruthKitPage() {
       const encoded = encodeState(addr, yr, cl);
       setSearchParams({ d: encoded }, { replace: true });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Analysis failed. Please try again.");
+      setError(errorMessage(e, "Analysis failed. Please try again."));
       setScreen(1);
     }
   }
