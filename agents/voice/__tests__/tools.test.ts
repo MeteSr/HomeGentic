@@ -378,3 +378,13 @@ describe("ask_contractor_agent_* tools", () => {
     for (const t of ASK_TOOLS) expect(getTool(t).description).toMatch(/search_contractors/);
   });
 });
+
+describe("request_visit_through_agent", () => {
+  it("asks first, and works on an accepted quote rather than sending home details", () => {
+    expect(ASSISTANT_TOOL_SCOPES.request_visit_through_agent).toBe("ask");
+    expect(getRequired("request_visit_through_agent").sort()).toEqual(["quote_id", "request_id"]);
+    const props = Object.keys(getProperties("request_visit_through_agent"));
+    expect(props.some((p) => /address|zip|name|email|phone/.test(p))).toBe(false);
+    expect(getTool("request_visit_through_agent").description).toMatch(/accepted/i);
+  });
+});

@@ -48,6 +48,7 @@ vi.mock("@/services/contractorAgents", () => ({
   getContractorAgents: vi.fn().mockResolvedValue([]),
   askContractorAgent: vi.fn(),
 }));
+vi.mock("@/services/visitBooking", () => ({ getVisitBookings: vi.fn() }));
 
 vi.mock("@/services/insuranceClaims", async (orig) => ({
   ...(await orig<typeof import("@/services/insuranceClaims")>()),
@@ -64,6 +65,7 @@ import { quoteService }        from "@/services/quote";
 import { contractorService }   from "@/services/contractor";
 import { maintenanceService }  from "@/services/maintenance";
 import { getContractorAgents, askContractorAgent } from "@/services/contractorAgents";
+import { getVisitBookings } from "@/services/visitBooking";
 
 // ─── Shared fixtures ──────────────────────────────────────────────────────────
 
@@ -680,5 +682,81 @@ describe("executeTool — asking a contractor's agent", () => {
   it("labels what the assistant is doing", () => {
     expect(toolActionLabel("ask_contractor_agent_availability")).toBe("asking the contractor's agent for open times");
     expect(toolActionLabel("ask_contractor_agent_estimate")).toBe("asking the contractor's agent for an estimate");
+  });
+});
+
+// ──────────────────────────────────────────────────────────────────────────────
+// request_visit_through_agent (Phase 2, piece 4)
+// ──────────────────────────────────────────────────────────────────────────────
+
+describe("executeTool — request_visit_through_agent", () => {
+  const QUOTE = { id: "QUOTE_7", requestId: "REQ_1", contractor: "aaaaa-aa", amount: 40000, timeline: 3, validUntil: 0, status: "accepted" as const, createdAt: 0 };
+  const INPUT = { request_id: "REQ_1", quote_id: "QUOTE_7" };
+  const WIN = { start: "2026-12-02T13:00:00.000Z", end: "2026-12-02T15:00:00.000Z" };
+
+  beforeEach(() => {
+    (quoteService as any).getQuotesForRequest = vi.fn().mockResolvedValue([QUOTE]);
+    vi.mocked(getContractorAgents).mockResolvedValue([{ cardName: "Acme desk", domain: "acme.example" }]);
+  });
+
+  it("has the contractor's agent offer times on the accepted quote, and checks they arrived", async () => {
+    vi.mocked(askContractorAgent).mockResolvedValue({ kind: "visit_times_offered", agentName: "Acme desk", domain: "acme.example", windows: [WIN] });
+    vi.mocked(getVisitBookings).mockResolvedValue(new Map([["QUOTE_7", { status: "timesOffered", offered: [] } as any]]));
+    const result = await executeTool("request_visit_through_agent", { ...INPUT, preferred_windows: [WIN] });
+    expect(askContractorAgent).toHaveBeenLastCalledWith({
+      contractorId: "aaaaa-aa",
+      skill: "request_visit",
+      quoteId: "QUOTE_7",
+      description: "",
+      preferredWindows: [WIN],
+    });
+    expect(result.success).toBe(true);
+    expect(result.data?.landed).toBe(true);
+    expect(String(result.data?.summary)).toMatch(/offered 1 time on your accepted quote/);
+    expect(String(result.data?.summary)).toMatch(/pick one on the quote/i);
+  });
+
+  it("says so when the offered times haven't shown up in the app", async () => {
+    vi.mocked(askContractorAgent).mockResolvedValue({ kind: "visit_times_offered", agentName: "Acme desk", domain: "acme.example", windows: [WIN] });
+    vi.mocked(getVisitBookings).mockResolvedValue(new Map());
+    const result = await executeTool("request_visit_through_agent", INPUT);
+    expect(result.data?.landed).toBe(false);
+    expect(String(result.data?.summary)).toMatch(/haven't shown up/);
+  });
+
+  it("refuses a quote that isn't accepted, or a contractor with no agent, without calling out", async () => {
+    (quoteService as any).getQuotesForRequest = vi.fn().mockResolvedValue([{ ...QUOTE, status: "pending" }]);
+    vi.mocked(askContractorAgent).mockClear();
+    let result = await executeTool("request_visit_through_agent", INPUT);
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/accept/i);
+    (quoteService as any).getQuotesForRequest = vi.fn().mockResolvedValue([QUOTE]);
+    vi.mocked(getContractorAgents).mockResolvedValue([]);
+    result = await executeTool("request_visit_through_agent", INPUT);
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/hasn't connected an agent/);
+    (quoteService as any).getQuotesForRequest = vi.fn().mockResolvedValue([]);
+    result = await executeTool("request_visit_through_agent", INPUT);
+    expect(result.error).toMatch(/isn't on that request/);
+    expect(askContractorAgent).not.toHaveBeenCalled();
+  });
+
+  it("passes on a decline in the agent's words", async () => {
+    vi.mocked(askContractorAgent).mockResolvedValue({ kind: "declined", agentName: "Acme desk", domain: "acme.example", agentMessage: "Fully booked" });
+    const result = await executeTool("request_visit_through_agent", INPUT);
+    expect(String(result.data?.summary)).toMatch(/couldn't offer times.*Fully booked/);
+  });
+});
+
+describe("executeTool — list_bids", () => {
+  it("says which bid is accepted, so a visit can be requested on it", async () => {
+    (quoteService as any).getQuotesForRequest = vi.fn().mockResolvedValue([
+      { id: "QUOTE_7", requestId: "REQ_1", contractor: "aaaaa-aa", amount: 40000, timeline: 3, validUntil: 0, status: "accepted", createdAt: 0 },
+    ]);
+    (contractorService as any).getContractor = vi.fn().mockResolvedValue({ name: "Acme", trustScore: 80 });
+    const result = await executeTool("list_bids", { request_id: "REQ_1" });
+    const [bid] = result.data!.bids as Array<Record<string, unknown>>;
+    expect(bid).toMatchObject({ quoteId: "QUOTE_7", contractorId: "aaaaa-aa", status: "accepted" });
+    expect(String(result.data?.summary)).toMatch(/Acme — \$400 in 3 days \(accepted\)/);
   });
 });
