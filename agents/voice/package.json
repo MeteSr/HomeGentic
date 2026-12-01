@@ -44,11 +44,15 @@
       }
     },
     "transformIgnorePatterns": [
-      "/node_modules/(?!(.*/node_modules/)?(@noble|@scure)/)"
-    ]
+      "/node_modules/(?!(.*/node_modules/)?(@noble|@scure|@cloudflare/workers-oauth-provider)/)"
+    ],
+    "moduleNameMapper": {
+      "^cloudflare:workers$": "<rootDir>/__tests__/stubs/cloudflareWorkers.ts"
+    }
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.3.0",
+    "@cloudflare/workers-oauth-provider": "^1.4.0",
     "@icp-sdk/core": "^6.1.1",
     "postal-mime": "4.2.0",
     "resend": "^6.36.1",

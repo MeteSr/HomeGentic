@@ -112,6 +112,26 @@ ownership rather than trusting what a caller was told. The fastest way to cut of
 an incident is to redeploy the frontend built with `ICP_MCP_DISABLED=1`, which leaves the manifest out.
 ICP MCP stops new reads and calls once it sees the file is gone.
 
+## HomeGentic MCP server: assistant grants
+
+The Worker's MCP server (ARCHITECTURE.md → HomeGentic's own MCP server) holds, per connected assistant, an
+Ed25519 key it generated and an Internet Identity delegation to that key, so it can sign canister calls as
+the user. Decided by the owner 2026-12-01: encrypted, at most 30 days, disconnectable.
+
+- The private key never leaves the Worker; II only ever sees its public half. The delegation is requested
+  from homegentic.app/connect, so the principal is the user's own and every canister check applies.
+- Key and chain are the grant's props, encrypted by the OAuth library with a key wrapped by each token; the KV
+  store holds only hashes of tokens. Someone with `OAUTH_KV` alone can't sign as a user.
+- The callback refuses a chain that isn't to this grant's key, has under a minute left, or lasts over 30 days (plus
+  five minutes of clock slack), and runs one real canister call before finishing.
+- Tokens and refresh are capped to the delegation's end. Disconnect (Settings → AI assistants) revokes the grant
+  and its tokens at once; the delegation itself can't be revoked on II and simply expires.
+- v1 has one write, `create_quote_request`, which the user can cancel. No tool pays, accepts, signs, shares or
+  transfers. Records come back as the canisters return them, so text an outsider wrote (a contractor's name,
+  a note) can reach the assistant; the worst a planted instruction can get from it is a quote request the user
+  can cancel.
+- Incident switch: unset `MCP_ORIGIN` (all routes 404) or delete the `OAUTH_KV` namespace (all grants gone).
+
 ## In-app assistant: outside text and evals
 
 Text other people write reaches HomeGentic's own assistant in four places: job descriptions and contractor

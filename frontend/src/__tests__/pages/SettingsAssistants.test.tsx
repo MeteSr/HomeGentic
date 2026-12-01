@@ -7,14 +7,17 @@
  *        consent choice, and how to revoke
  *  SAI.3 each sample prompt has prefilled Ask in ChatGPT / Claude links
  *  SAI.4 "I've connected it" is remembered in this browser
+ *  SAI.5 assistants connected to HomeGentic directly are listed, each with Disconnect; none or a failed
+ *        load shows nothing
  */
 
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 
-const { role, mockToastError, report, contractor } = vi.hoisted(() => ({
+const { role, mockToastError, report, contractor, mcp } = vi.hoisted(() => ({
   role: { current: "Homeowner" },
+  mcp: { listConnectedAssistants: vi.fn(), disconnectAssistant: vi.fn() },
   mockToastError: vi.fn(),
   report: {
     getAllowPublicReports: vi.fn(),
@@ -26,6 +29,8 @@ const { role, mockToastError, report, contractor } = vi.hoisted(() => ({
     setProfilePrivacy: vi.fn(),
   },
 }));
+
+vi.mock("@/services/mcpConnect", () => mcp);
 
 vi.mock("@/services/report", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/services/report")>();
@@ -83,6 +88,7 @@ beforeEach(() => {
   role.current = "Homeowner";
   report.getAllowPublicReports.mockResolvedValue(true);
   localStorage.clear();
+  mcp.listConnectedAssistants.mockResolvedValue([]);
 });
 afterEach(() => {
   delete (window as any).__e2e_ai_connectors;
@@ -128,5 +134,41 @@ describe("AI assistants tab", () => {
     fireEvent.click(box);
     expect(box).toBeChecked();
     expect(isConnectorConnected()).toBe(true);
+  });
+});
+
+describe("SAI.5 connected assistants", () => {
+  const DAY = 86_400_000;
+  beforeEach(() => {
+    (window as any).__e2e_ai_connectors = true;
+  });
+
+  it("lists each one and disconnects it", async () => {
+    mcp.listConnectedAssistants.mockResolvedValue([
+      { id: "g1", clientName: "Claude", createdAt: Date.UTC(2026, 10, 1), expiresAt: Date.UTC(2026, 10, 1) + 30 * DAY },
+    ]);
+    mcp.disconnectAssistant.mockResolvedValue(undefined);
+    renderAt("assistants");
+    expect(await screen.findByRole("heading", { name: "Connected assistants" })).toBeInTheDocument();
+    expect(screen.getByText("Claude")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Disconnect Claude" }));
+    await waitFor(() => expect(mcp.disconnectAssistant).toHaveBeenCalledWith("g1"));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Connected assistants" })).toBeNull());
+  });
+
+  it("says so when disconnecting fails, and keeps the row", async () => {
+    mcp.listConnectedAssistants.mockResolvedValue([{ id: "g1", clientName: "Claude", createdAt: 1 }]);
+    mcp.disconnectAssistant.mockRejectedValue(new Error("500"));
+    renderAt("assistants");
+    fireEvent.click(await screen.findByRole("button", { name: "Disconnect Claude" }));
+    await waitFor(() => expect(mockToastError).toHaveBeenCalled());
+    expect(screen.getByText("Claude")).toBeInTheDocument();
+  });
+
+  it("shows nothing when there are none or the list can't load", async () => {
+    mcp.listConnectedAssistants.mockRejectedValue(new Error("down"));
+    renderAt("assistants");
+    await waitFor(() => expect(mcp.listConnectedAssistants).toHaveBeenCalled());
+    expect(screen.queryByRole("heading", { name: "Connected assistants" })).toBeNull();
   });
 });

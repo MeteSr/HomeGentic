@@ -69,6 +69,19 @@ OQL on bills and property, and the in-app read tool (2026-11-10):
   (earlier work of that kind at the home, directory matches as a listing rather than a recommendation, the price
   range with its basis; suggests one quote request unless one is open or a Free account is at 3).
 
+## HomeGentic's own app (2026-12-01)
+
+Built: the voice Worker serves HomeGentic as its own MCP server with OAuth sign-in (ARCHITECTURE.md →
+HomeGentic's own MCP server). Scope v1, the owner's choice: read records and open quote requests. To turn it on:
+
+1. Set `MCP_ORIGIN` (the Worker's public https origin) and the `CANISTER_ID_QUOTE`, `_BILLS`, `_MAINTENANCE`,
+   `_RECURRING` and `_SENSOR` secrets on the Worker. `OAUTH_KV` is created on the next deploy.
+2. Deploy the voice Worker, then the frontend (for `/connect` and Settings → Disconnect).
+3. In Claude: Settings → Connectors → Add custom connector → `${MCP_ORIGIN}/mcp`. In ChatGPT: developer mode,
+   same address. Directory listings (Anthropic's and OpenAI's) come after a test period.
+
+Next: MCP Apps screens (records and quote cards drawn in the chat).
+
 ## Capabilities and what an assistant may do (2026-11-26)
 
 `packages/shared/src/capabilities.ts` is the one catalogue of what an assistant can find in HomeGentic: each

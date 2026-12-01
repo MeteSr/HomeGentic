@@ -232,6 +232,8 @@ Tool definitions for Claude live in `frontend/src/services/agentTools.ts` (front
 
 **Evals:** `agents/voice/evals/` plants prompt-injection text everywhere outsiders can write and checks the model makes no write the user didn't ask for (`npm run eval:assistant`, live model, needs a key; the Assistant evals workflow runs it when prompts, tools or `AI_MODEL` change). Text from outside the household goes through `quoteUntrusted` (`packages/shared/src/untrustedText.ts`) before the model sees it. See docs/SECURITY.md → In-app assistant.
 
+**MCP server:** `src/mcp/` serves HomeGentic to ChatGPT and Claude (OAuth sign-in, `/connect` in the frontend for the Internet Identity delegation, encrypted grants of at most 30 days). Off until `MCP_ORIGIN` is set. A new tool goes in `src/mcp/tools.ts` with `readOnlyHint`/`destructiveHint` set honestly, and anything it can't undo needs the owner's go-ahead. See docs/ARCHITECTURE.md → HomeGentic's own MCP server.
+
 **Caller identity:** the Worker never trusts a principal or tier the browser asserts. The frontend gets a session token from `auth.issueAgentSession()` (`services/agentSession.ts`) and sends it as `x-agent-session`; the Worker resolves it via the auth canister (`src/session.ts`), then reads the tier from `payment` (`src/tier.ts`).
 
 ### Design System

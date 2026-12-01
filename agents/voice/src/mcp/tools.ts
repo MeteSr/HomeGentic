@@ -4,7 +4,12 @@
  * access checks decide what comes back. Descriptions say what a tool reads or changes and nothing else:
  * no instructions to the assistant (same rule as the canisters' getApiDoc).
  */
-import { queryHomeRecords, type HomeRecordSource, type OqlActor } from "../../../../packages/shared/src/homeRecords";
+import {
+  queryHomeRecords,
+  type HomeRecordSource,
+  type HomeRecordsInput,
+  type OqlActor,
+} from "../../../../packages/shared/src/homeRecords";
 import { nationalPriceRange } from "../../../../packages/shared/src/nationalPrices";
 import { SERVICE_TYPES, serviceTypeKey, serviceTypeLabel } from "../../../../packages/shared/src/serviceTypes";
 import { canisterErrorMessage } from "../../../../packages/shared/src/canisterError";
@@ -97,7 +102,7 @@ export const MCP_TOOLS: McpTool[] = [
     inputSchema: { ...inAppRecords.parameters, additionalProperties: false },
     annotations: READ,
     async run(input, ctx) {
-      const r = await queryHomeRecords(input, (s) => ctx.actors.oql(s));
+      const r = await queryHomeRecords(input as unknown as HomeRecordsInput, (s) => ctx.actors.oql(s));
       return r.success ? ok(JSON.stringify(r.data), r.data) : fail(r.error ?? UNREACHABLE);
     },
   },

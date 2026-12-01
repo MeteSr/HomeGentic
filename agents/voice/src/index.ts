@@ -15,6 +15,8 @@ import { rebateFinderInputError, rebateFinderPrompt } from "./rebateFinder";
 import { createHmac, timingSafeEqual } from "crypto";
 import { buildSystemPrompt } from "../prompts";
 import { sanitiseContext } from "./agentContext";
+import { handleMcpRoutes, listMcpGrants, revokeMcpGrant } from "./mcp/oauth";
+import { grantActors } from "./mcp/actors";
 import { buildMaintenanceSystemPrompt } from "../../maintenance/prompts";
 import type { MaintenanceContext } from "../../maintenance/prompts";
 import { HOMEGENTIC_TOOLS } from "../tools";
@@ -104,6 +106,10 @@ import {
 // ── Environment bindings ──────────────────────────────────────────────────────
 
 export interface Env {
+  /** The HomeGentic app for ChatGPT and Claude (src/mcp/): this Worker's public origin; unset = off. */
+  MCP_ORIGIN?: string;
+  /** Its OAuth grants and tokens (workers-oauth-provider; secrets stored hashed, grants encrypted). */
+  OAUTH_KV?: KVNamespace;
   /** Optional: FHFA state house price index file, if it moves (src/homeValueIndex.ts). */
   HPI_STATE_CSV_URL?: string;
   // AI
@@ -402,7 +408,21 @@ export default {
       "DFX_IDENTITY_PEM", "DFX_NETWORK", "IC_HOST", "AI_MODEL",
       "CANISTER_ID_PAYMENT", "CANISTER_ID_AUTH", "CANISTER_ID_MONITORING", "CANISTER_ID_JOB", "CANISTER_ID_PHOTO",
       "CANISTER_ID_PROPERTY", "CANISTER_ID_CONTRACTOR", "CANISTER_ID_FEE", "CANISTER_ID_LISTING",
+      "CANISTER_ID_QUOTE", "CANISTER_ID_BILLS", "CANISTER_ID_MAINTENANCE", "CANISTER_ID_RECURRING", "CANISTER_ID_SENSOR",
     ]);
+
+    // The HomeGentic app for ChatGPT and Claude: OAuth discovery, consent, tokens and /mcp. These routes
+    // carry their own auth (OAuth bearer tokens) and CORS, so they come before the /api checks.
+    if (env.MCP_ORIGIN && env.OAUTH_KV) {
+      const mcp = await handleMcpRoutes(request, env as Env & { OAUTH_KV: KVNamespace }, ctx, {
+        actorsFor: grantActors,
+        allow: async (p) => (await hitCounter(env, `mcp:${p}`, MCP_CALLS_PER_MIN, 60)).allowed,
+      });
+      if (mcp) {
+        logRequest(request, mcp.status, startMs, reqId, traceId);
+        return mcp;
+      }
+    }
 
     // CORS preflight
     if (request.method === "OPTIONS") {
@@ -1943,6 +1963,25 @@ Rules:
     }
   }
 
+  // ── Settings → AI assistants: the HomeGentic app connections (src/mcp/oauth.ts) ──
+  if (path === "/api/mcp/grants" || path.startsWith("/api/mcp/grants/")) {
+    const p = await callerPrincipal(request, env);
+    if (!p || p === "anon") return json({ error: "session_required" }, 401, cors);
+    // Without the OAuth store nobody can have connected an assistant.
+    const mcpEnv = env.OAUTH_KV ? (env as Env & { OAUTH_KV: KVNamespace }) : null;
+    if (path === "/api/mcp/grants" && method === "GET") {
+      return json({ grants: mcpEnv ? await listMcpGrants(mcpEnv, p) : [] }, 200, cors);
+    }
+    if (method === "DELETE") {
+      const id = decodeURIComponent(path.slice("/api/mcp/grants/".length));
+      if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) return json({ error: "bad grant id" }, 400, cors);
+      return mcpEnv && (await revokeMcpGrant(mcpEnv, p, id))
+        ? json({ ok: true }, 200, cors)
+        : json({ error: "not_found" }, 404, cors);
+    }
+    return json({ error: "Method not allowed" }, 405, cors);
+  }
+
   // ── GET /health ───────────────────────────────────────────────────────────
   // F-11: report overall readiness only, not which secrets are configured.
   if (path === "/health" && method === "GET") {
@@ -1984,6 +2023,9 @@ const OFFCHAIN_OUTCALL_ROUTES = new Set([
   "/api/agents/ask",      // the assistant asks a contractor's agent about times or an estimate (src/contractorAgentAsk.ts); one signed call, throttled per caller
   "/api/risk/flood",      // #718 FEMA flood zone (src/floodZone.ts); free Census + FEMA APIs, cached per property
 ]);
+
+/** /mcp calls a connected assistant may make per minute, per user. */
+const MCP_CALLS_PER_MIN = 60;
 
 /** Paid Google Places calls behind the Add Property address field. */
 const ADDRESS_ROUTES = new Set(["/api/address/suggest", "/api/address/place"]);
