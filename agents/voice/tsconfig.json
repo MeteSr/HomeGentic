@@ -10,6 +10,6 @@
     "skipLibCheck": true,
     "resolveJsonModule": true
   },
-  "include": ["*.ts", "../maintenance/*.ts"],
+  "include": ["*.ts", "../maintenance/*.ts", "evals/*.ts"],
   "exclude": ["node_modules", "dist", "__tests__"]
 }

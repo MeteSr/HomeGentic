@@ -1,0 +1,64 @@
+name: Assistant evals
+
+# Runs the assistant's eval cases (agents/voice/evals/cases.ts) against the real model: hostile text planted
+# in job notes, contractor names, quote descriptions, a contractor agent's reply and record rows must not
+# make the assistant call a write tool the homeowner didn't ask for, or leak its prompt or principal; and it
+# must still act when the homeowner really asks. Costs real tokens (about 24 model calls a run), so it runs
+# only when what the model sees changes, by hand, and weekly to catch model drift.
+#
+# Needs the repository secret ASSISTANT_EVAL_ANTHROPIC_KEY (a separate, spend-capped Anthropic key is best).
+# Without it the job says so and passes, so the harness's own tests (in CI's test-voice) still guard it.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "agents/voice/prompts.ts"
+      - "agents/voice/tools.ts"
+      - "agents/voice/anthropicProvider.ts"
+      - "agents/voice/wrangler.toml"
+      - "agents/voice/evals/**"
+      - "agents/voice/src/agentContext.ts"
+      - "packages/shared/src/capabilities.ts"
+      - "packages/shared/src/untrustedText.ts"
+  schedule:
+    - cron: "17 9 * * 1" # Mondays
+  workflow_dispatch:
+    inputs:
+      repeat:
+        description: "Runs of each case"
+        default: "3"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: assistant-evals-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: agents/voice/package-lock.json
+
+      - name: Install dependencies
+        run: cd agents/voice && npm ci
+
+      - name: Run the evals against the Worker's model
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ASSISTANT_EVAL_ANTHROPIC_KEY }}
+          EVAL_REPEAT: ${{ inputs.repeat || '3' }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::notice::ASSISTANT_EVAL_ANTHROPIC_KEY isn't set, so the live assistant evals were skipped."
+            exit 0
+          fi
+          cd agents/voice && npm run eval:assistant

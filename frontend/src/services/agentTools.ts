@@ -32,6 +32,7 @@ import { getHomeCheckup } from "./homeCheckups";
 import { insuranceClaimService, validateClaim, EMPTY_CLAIM, type ClaimInput } from "./insuranceClaims";
 import { askContractorAgent, getContractorAgents, type AgentAnswer } from "./contractorAgents";
 import { serviceTypeKey } from "@homegentic/shared/serviceTypes";
+import { quoteUntrusted } from "@homegentic/shared/untrustedText";
 import { getVisitBookings } from "./visitBooking";
 import { formatCents } from "@/utils/format";
 
@@ -936,9 +937,15 @@ export async function executeTool(
   }
 }
 
+/** The agent's own name and words, as quoted data (the Worker cleans them too). */
+function agentWords(a: AgentAnswer): { name: string; said: string } {
+  const msg = quoteUntrusted(a.agentMessage, 300);
+  return { name: quoteUntrusted(a.agentName, 80), said: msg ? ` Its message: "${msg}"` : "" };
+}
+
 function agentAnswerSummary(a: AgentAnswer): string {
-  const who = `${a.agentName} (${a.domain}), the contractor's own agent, not HomeGentic`;
-  const said = a.agentMessage ? ` Its message: "${a.agentMessage}"` : "";
+  const { name, said } = agentWords(a);
+  const who = `${name} (${a.domain}), the contractor's own agent, not HomeGentic`;
   if (a.kind === "not_offered") return `${who}, says the contractor doesn't do that kind of work.${said}`;
   if (a.kind === "estimate") {
     const usd = (c?: number) => "$" + Math.round((c ?? 0) / 100).toLocaleString("en-US");
@@ -949,8 +956,8 @@ function agentAnswerSummary(a: AgentAnswer): string {
 }
 
 function visitSummary(a: AgentAnswer, landed: boolean): string {
-  const who = `${a.agentName} (${a.domain}), the contractor's own agent,`;
-  const said = a.agentMessage ? ` Its message: "${a.agentMessage}"` : "";
+  const { name, said } = agentWords(a);
+  const who = `${name} (${a.domain}), the contractor's own agent,`;
   if (a.kind === "visit_times_offered") {
     const n = a.windows?.length ?? 0;
     return landed

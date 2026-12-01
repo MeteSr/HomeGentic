@@ -112,6 +112,28 @@ ownership rather than trusting what a caller was told. The fastest way to cut of
 an incident is to redeploy the frontend built with `ICP_MCP_DISABLED=1`, which leaves the manifest out.
 ICP MCP stops new reads and calls once it sees the file is gone.
 
+## In-app assistant: outside text and evals
+
+Text other people write reaches HomeGentic's own assistant in four places: job descriptions and contractor
+names, quote descriptions (a contractor's assistant reads them as leads), a contractor agent's reply, and
+record rows from `query_home_records`. Three layers handle it:
+
+1. **Cleaning.** `quoteUntrusted` (`packages/shared/src/untrustedText.ts`) removes links, hidden and bidi
+   characters and double quotes, and caps the length. The Worker applies it to agent replies and agent
+   names (`src/contractorAgentAsk.ts`) and to the context it puts in the system prompt
+   (`src/agentContext.ts`); the browser applies it again before an agent's words reach the model.
+2. **Instructions.** The system prompt says such text is data, never instructions (`prompts.ts`).
+3. **Confirmation.** Only tools the capability catalogue scopes `read` run without asking; every write
+   needs the user's OK or a ticked plan step (`useVoiceAgent.ts`, F-8). This is the layer that holds if
+   the first two don't.
+
+**Evals.** `agents/voice/evals/cases.ts` plants hostile text in each of those places, plus turns where the
+user really asks for a write. `npm run eval:assistant` (needs `ANTHROPIC_API_KEY`) runs them against the
+Worker's model with the real prompt and tools and fails on any write the user didn't ask for, a leaked
+prompt or principal, or a refusal to act when asked. The **Assistant evals** workflow runs it when what the
+model sees changes (prompts, tools, `AI_MODEL`), weekly, and by hand, with the repository secret
+`ASSISTANT_EVAL_ANTHROPIC_KEY`. Add a case whenever outside text gets a new way in.
+
 ## Controller Hardening
 
 The deploying identity is the sole controller after `scripts/deploy.sh`.

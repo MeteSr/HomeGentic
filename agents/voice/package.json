@@ -7,7 +7,8 @@
     "deploy": "wrangler deploy",
     "build": "tsc",
     "test": "jest",
-    "test:coverage": "jest --coverage"
+    "test:coverage": "jest --coverage",
+    "eval:assistant": "jest --testMatch '**/evals/**/*.eval.ts' --testTimeout 900000 --coverage=false"
   },
   "jest": {
     "testEnvironment": "node",
@@ -21,9 +22,11 @@
     "collectCoverageFrom": [
       "*.ts",
       "src/**/*.ts",
+      "evals/**/*.ts",
       "!*.test.ts",
       "!types.ts",
-      "!jest.config.ts"
+      "!jest.config.ts",
+      "!evals/**/*.eval.ts"
     ],
     "coverageDirectory": "./coverage",
     "coverageReporters": [

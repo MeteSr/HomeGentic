@@ -20,6 +20,7 @@ import { Principal } from "@icp-sdk/core/principal";
 import { idlFactory } from "../../../packages/shared/src/declarations/contractor";
 import type { _SERVICE as ContractorService } from "../../../packages/shared/src/types/contractor";
 import { SERVICE_TYPES } from "../../../packages/shared/src/serviceTypes";
+import { quoteUntrusted } from "../../../packages/shared/src/untrustedText";
 import { getAgent } from "../paymentCanister";
 import { hitCounter } from "./rateLimiter";
 import { importSigningKey, signRequest } from "./a2aIdentity";
@@ -30,6 +31,7 @@ const MAX_DESCRIPTION = 1000;
 const MAX_PREFERRED = 5;
 const MAX_WINDOWS_BACK = 10;
 const MAX_AGENT_MESSAGE = 300;
+const MAX_AGENT_NAME = 80;
 const MAX_CENTS = 100_000_000; // $1M
 
 const SERVICE_KEYS = new Set<string>(SERVICE_TYPES.map((s) => s.key));
@@ -91,16 +93,18 @@ function parseWindows(raw: unknown, max: number): Window[] | null {
 }
 
 /** Checks the agent's reply and keeps only what the assistant may see. */
-function readReply(json: any, agentName: string, domain: string): Result {
+function readReply(json: any, rawAgentName: string, domain: string): Result {
   const bad = err(502, "The contractor's agent didn't give an answer we could read.");
   const parts = json?.result?.parts;
   if (json?.jsonrpc !== "2.0" || json.error || !Array.isArray(parts)) return bad;
   const data = parts.find((p: any) => p?.kind === "data")?.data;
   const text = parts.find((p: any) => p?.kind === "text" && typeof p.text === "string")?.text as string | undefined;
+  // Written by another business: shown to the assistant as quoted data only.
+  const agentName = quoteUntrusted(rawAgentName, MAX_AGENT_NAME);
   const base = {
     agentName,
     domain,
-    agentMessage: (text ?? "").trim().slice(0, MAX_AGENT_MESSAGE),
+    agentMessage: quoteUntrusted(text, MAX_AGENT_MESSAGE),
   };
   switch (data?.kind) {
     case "availability":
