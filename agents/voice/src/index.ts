@@ -16,6 +16,7 @@ import { createHmac, timingSafeEqual } from "crypto";
 import { buildSystemPrompt } from "../prompts";
 import { sanitiseContext } from "./agentContext";
 import { handleMcpRoutes, listMcpGrants, revokeMcpGrant } from "./mcp/oauth";
+import { handleJobberRoutes } from "./jobber";
 import { grantActors } from "./mcp/actors";
 import { buildMaintenanceSystemPrompt } from "../../maintenance/prompts";
 import type { MaintenanceContext } from "../../maintenance/prompts";
@@ -110,6 +111,10 @@ export interface Env {
   MCP_ORIGIN?: string;
   /** Its OAuth grants and tokens (workers-oauth-provider; secrets stored hashed, grants encrypted). */
   OAUTH_KV?: KVNamespace;
+  /** Jobber import (src/jobber.ts): encrypted tokens and one-time states. */
+  JOBBER_KV?: KVNamespace;
+  JOBBER_CLIENT_ID?: string;
+  JOBBER_CLIENT_SECRET?: string;
   /** Optional: FHFA state house price index file, if it moves (src/homeValueIndex.ts). */
   HPI_STATE_CSV_URL?: string;
   // AI
@@ -1960,6 +1965,16 @@ Rules:
       }, 200, cors);
     } catch (err) {
       return json({ error: "Failed to query monitoring canister" }, 502, cors);
+    }
+  }
+
+  // ── Jobber import for contractors (src/jobber.ts) ──
+  if (path === "/api/jobber" || path.startsWith("/api/jobber/")) {
+    const r = await handleJobberRoutes(request, env, () => callerPrincipal(request, env));
+    if (r) {
+      const headers = new Headers(r.headers);
+      for (const [k, v] of Object.entries(cors)) headers.set(k, v);
+      return new Response(r.body, { status: r.status, headers });
     }
   }
 

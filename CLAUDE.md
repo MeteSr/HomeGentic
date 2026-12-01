@@ -234,6 +234,8 @@ Tool definitions for Claude live in `frontend/src/services/agentTools.ts` (front
 
 **MCP server:** `src/mcp/` serves HomeGentic to ChatGPT and Claude (OAuth sign-in, `/connect` in the frontend for the Internet Identity delegation, encrypted grants of at most 30 days). Off until `MCP_ORIGIN` is set. A new tool goes in `src/mcp/tools.ts` with `readOnlyHint`/`destructiveHint` set honestly, and anything it can't undo needs the owner's go-ahead. See docs/ARCHITECTURE.md → HomeGentic's own MCP server.
 
+**Jobber import:** `src/jobber.ts` (contractors connect Jobber; completed jobs become job proposals the homeowner approves, sent from the browser). Off until `JOBBER_CLIENT_ID`/`JOBBER_CLIENT_SECRET` are set. See docs/ARCHITECTURE.md → Jobber import.
+
 **Caller identity:** the Worker never trusts a principal or tier the browser asserts. The frontend gets a session token from `auth.issueAgentSession()` (`services/agentSession.ts`) and sends it as `x-agent-session`; the Worker resolves it via the auth canister (`src/session.ts`), then reads the tier from `payment` (`src/tier.ts`).
 
 ### Design System

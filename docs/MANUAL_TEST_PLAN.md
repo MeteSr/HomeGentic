@@ -749,6 +749,18 @@ Run MT-06 with a real microphone.
 | 3 | Mark "I've connected it", then look at the dashboard ask bar | Shows "or ask in ChatGPT / Claude" with prefilled links |
 | 4 | Without the flag | No AI assistants tab and no links |
 
+### AI-07 — HomeGentic app in Claude or ChatGPT · P1 · Web + external
+**Preconditions:** `MCP_ORIGIN` and the MCP canister IDs set on the voice Worker; `VITE_AI_CONNECTORS=1`.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | In Claude, add a custom connector with `<MCP_ORIGIN>/mcp` and connect | HomeGentic's consent page names Claude, lists what it can and can't do, and says up to 30 days |
+| 2 | Continue, then sign in with Internet Identity on `/connect` | Back in Claude, connected; same principal as on the web |
+| 3 | Ask "What homes do I have on HomeGentic?" and "What did I spend on bills last quarter?" | Your homes and records only |
+| 4 | Ask it to open a quote request for a home | The request appears in the app and can be cancelled there |
+| 5 | Settings → AI assistants | "Connected assistants" lists Claude with its end date; Disconnect removes it and Claude's next call fails |
+| 6 | Press Cancel on the consent page or on `/connect` | Claude says access was denied; nothing is listed in Settings |
+
 ---
 
 ## 17. Contractors (CON)
@@ -778,6 +790,17 @@ Run MT-06 with a real microphone.
 |---|---|---|
 | 1 | Post a request in a trade both C-Free and C-Pro serve | C-Pro is alerted at once; C-Free about 30 minutes later; both see the lead in the dashboard at once |
 | 2 | Close the request within 30 minutes | C-Free gets no alert |
+
+### CON-07 — Import jobs from Jobber · P1 · Web + Jobber test account
+**Preconditions:** `JOBBER_CLIENT_ID` and `JOBBER_CLIENT_SECRET` set on the voice Worker; a Jobber test account with a completed job at the address of a HomeGentic home owned by H-Pro.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | As C-Pro, open the dashboard and click **Import from Jobber**, then **Connect Jobber** | Jobber's sign-in, then back on `/contractor/jobber` with completed jobs listed, newest first, with address, date and total |
+| 2 | Pick a trade and click **Send to homeowner** on the job | "Sent"; H-Pro sees a pending job proposal to approve |
+| 3 | Send a job whose address isn't on HomeGentic | Says no property matches; nothing is sent |
+| 4 | **Disconnect Jobber** | Back to **Connect Jobber**; jobs no longer listed |
+| 5 | Without the Jobber secrets | The page says Jobber import isn't switched on yet |
 
 ### CON-05 — Public profile contact hiding · P2 · Web
 | # | Step | Expected |

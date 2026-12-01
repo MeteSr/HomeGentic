@@ -13,6 +13,6 @@
       "@icp-sdk/core/*": ["./node_modules/@icp-sdk/core/lib/cjs/*/index.d.ts"]
     }
   },
-  "include": ["*.ts", "../maintenance/*.ts", "evals/*.ts", "src/mcp/*.ts"],
+  "include": ["*.ts", "../maintenance/*.ts", "evals/*.ts", "src/mcp/*.ts", "src/jobber.ts"],
   "exclude": ["node_modules", "dist", "__tests__"]
 }

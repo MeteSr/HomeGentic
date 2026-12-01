@@ -272,3 +272,17 @@ describe("ContractorDashboardPage — visit times", () => {
     expect(screen.queryByText(/schedule visits/i)).toBeNull();
   });
 });
+
+describe("ContractorDashboardPage — Jobber import", () => {
+  it("links to importing jobs from Jobber once the profile is set up", async () => {
+    mockGetMyProfile.mockResolvedValue({ id: "me", name: "Acme", specialties: ["HVAC"], trustScore: 50, jobsCompleted: 1 });
+    renderPage();
+    expect(await screen.findByRole("link", { name: /Import from Jobber/ })).toHaveAttribute("href", "/contractor/jobber");
+  });
+
+  it("doesn't before then", async () => {
+    renderPage();
+    await waitFor(() => expect(mockGetMyProfile).toHaveBeenCalled());
+    expect(screen.queryByRole("link", { name: /Import from Jobber/ })).toBeNull();
+  });
+});
