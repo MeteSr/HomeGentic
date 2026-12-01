@@ -33,6 +33,7 @@ describe("PUBLIC_ROUTES", () => {
     "/verify-record",
     "/faq",
     "/support",
+    "/ai-assistants",
     "/privacy",
     "/terms",
   ])("lists %s", (path) => {

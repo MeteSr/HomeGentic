@@ -22,6 +22,7 @@ import { V2_COLORS, V2_FONTS, V2_RADIUS } from "@/theme";
 import toast from "react-hot-toast";
 import { formatCents } from "@/utils/format";
 import { errorMessage } from "@/services/candid";
+import { SUPPORT_EMAIL } from "@/utils/support";
 
 const UI = V2_COLORS;
 
@@ -198,7 +199,7 @@ export default function ListingDetailPage() {
                     {winner.agentName ?? "your agent"} and we refund their {formatCents(feeCents)} platform fee.
                   </p>
                   <a
-                    href={`mailto:support@homegentic.app?subject=${encodeURIComponent(`We did not sign: listing request ${request.id}`)}`}
+                    href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`We did not sign: listing request ${request.id}`)}`}
                     style={{ display: "inline-block", fontFamily: V2_FONTS.body, fontSize: "0.85rem", fontWeight: 600, color: UI.ink, border: `1.5px solid ${UI.border}`, borderRadius: V2_RADIUS.pill, padding: "6px 14px", textDecoration: "none" }}
                   >
                     Report that we did not sign

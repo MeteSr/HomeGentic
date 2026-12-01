@@ -9,6 +9,7 @@ const PAGES: [path: string, title: RegExp][] = [
   ["/home-systems", /^Home System Age Estimator \| HomeGentic$/],
   ["/prices", /^Home repair cost lookup \| HomeGentic$/],
   ["/faq", /^FAQ — HomeGentic$/],
+  ["/ai-assistants", /^HomeGentic in Claude and ChatGPT — Help$/],
 ];
 
 for (const [path, title] of PAGES) {
