@@ -156,3 +156,18 @@ describe("City of Orlando permits", () => {
     expect(permitCoverageNote("Deltona", "FL")).toBeNull();
   });
 });
+
+describe("triggerPermitImport in e2e", () => {
+  it("returns the result a Playwright spec injected, without calling the Worker", async () => {
+    const { triggerPermitImport } = await import("@/services/permitImport");
+    const injected = { citySupported: true, imported: 0, permits: [] };
+    (window as unknown as Record<string, unknown>).__e2e_permit_import = injected;
+    try {
+      const r = await triggerPermitImport({ id: "p1", address: "1 Main", city: "Orlando", state: "FL", zipCode: "32801" });
+      expect(r).toBe(injected);
+      expect(mockImport).not.toHaveBeenCalled();
+    } finally {
+      delete (window as unknown as Record<string, unknown>).__e2e_permit_import;
+    }
+  });
+});

@@ -364,3 +364,47 @@ test.describe("OnboardingWizard — modal auto-opens on /dashboard", () => {
     });
   });
 });
+
+// ── Public permits found after saving ────────────────────────────────────────
+
+test.describe("saved hub — public permits for the address", () => {
+  test.beforeEach(async ({ page }) => {
+    await injectTestAuth(page);
+    await injectSubscription(page, "Pro");
+    await injectRegisterProperty(page);
+    await page.addInitScript(() => {
+      const permit = (n: string, type: string, description: string) => ({
+        permit: { permitNumber: n, permitType: type, description, issuedDate: "2019-04-02", status: "Finaled" },
+        serviceType: type.split(" ")[0],
+        jobInput: { propertyId: "1", serviceType: type.split(" ")[0], amount: 0, date: "2019-04-02", description, isDiy: false, status: "verified" },
+      });
+      (window as any).__e2e_permit_import = {
+        citySupported: true,
+        imported: 2,
+        permits: [permit("R-1", "Roofing Permit", "Reroof, architectural shingles"), permit("E-2", "Electrical Permit", "200A panel upgrade")],
+      };
+    });
+    await page.goto("/dashboard");
+    await waitForWizard(page);
+    await fillAddressStep(page);
+    await fillDetailsStep(page);
+    await expect(page.getByRole("heading", { name: /your property is saved/i })).toBeVisible();
+  });
+
+  test("lists the permits found, all ticked", async ({ page }) => {
+    const card = page.getByRole("region", { name: /public permits found/i });
+    await expect(card).toBeVisible();
+    await expect(card.getByRole("checkbox")).toHaveCount(2);
+    await expect(card.getByRole("checkbox", { name: /reroof/i })).toBeChecked();
+    await expect(card.getByRole("button", { name: /add 2 permits/i })).toBeEnabled();
+    await assertNoA11yViolations(page);
+  });
+
+  test("unticking one updates the count; Not now hides the card", async ({ page }) => {
+    const card = page.getByRole("region", { name: /public permits found/i });
+    await card.getByRole("checkbox", { name: /panel upgrade/i }).uncheck();
+    await expect(card.getByRole("button", { name: /add 1 permit$/i })).toBeVisible();
+    await card.getByRole("button", { name: /not now/i }).click();
+    await expect(card).toBeHidden();
+  });
+});
