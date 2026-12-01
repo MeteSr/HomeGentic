@@ -226,6 +226,16 @@ describe("AUTH.2 the whole flow", () => {
     expect(seenPrincipal).toBe(user.getPrincipal().toText());
   });
 
+  it("caps the token's life to a shorter delegation", async () => {
+    const { clientId, verifier, jar, connect } = await toConnectPage();
+    const { delegation } = await iiDelegation(connect.searchParams.get("pubkey")!, 20 * 60 * 1000);
+    const back = await finish(jar, connect.searchParams.get("state")!, delegation);
+    const to = new URL(back.headers.get("location")!);
+    const t = await token(clientId, to.searchParams.get("code")!, verifier);
+    expect(t.expires_in).toBeLessThanOrEqual(20 * 60);
+    expect(t.expires_in).toBeGreaterThan(0);
+  });
+
   it("never stores the grant key in the clear", async () => {
     const { jar, connect } = await toConnectPage();
     const { delegation } = await iiDelegation(connect.searchParams.get("pubkey")!);
@@ -252,6 +262,24 @@ describe("AUTH.3 the callback refuses bad delegations", () => {
     const r = await finish(jar, connect.searchParams.get("state")!, delegation);
     expect(r.status).toBe(400);
     expect(await r.text()).toMatch(/start again/i);
+  });
+
+  it("when no canister accepts it", async () => {
+    const { jar, connect } = await toConnectPage();
+    const { delegation } = await iiDelegation(connect.searchParams.get("pubkey")!);
+    const r = await handleMcpRoutes(
+      new Request(
+        `${ORIGIN}/mcp/callback?${new URLSearchParams({ state: connect.searchParams.get("state")!, delegation })}`,
+        {
+          headers: { cookie: jar },
+        },
+      ),
+      env,
+      ctx,
+      { ...deps, verify: async () => Promise.reject(new Error("rejected")) },
+    );
+    expect(r!.status).toBe(400);
+    expect(await r!.text()).toMatch(/start again/i);
   });
 
   it("without the browser's cookie", async () => {
