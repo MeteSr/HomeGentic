@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { RouteHead } from "@/components/RouteHead";
-import { ChevronDown, ChevronUp, Mail, FileText, Settings, CreditCard, Shield } from "lucide-react";
+import { ChevronDown, ChevronUp, Mail, FileText, Settings, CreditCard, Shield, Sparkles } from "lucide-react";
+import { SUPPORT_EMAIL } from "@/utils/support";
 
 const C = {
   blue:   "#2B34FF",
@@ -30,7 +31,7 @@ const FAQS: FaqItem[] = [
   },
   {
     q: "Do you offer refunds?",
-    a: "We don't offer partial refunds on subscription fees. Because you retain full paid-tier access through the end of your billing period, charges for that period are final. If you believe there was a billing error, contact us at support@homegentic.app and we'll investigate within 2 business days.",
+    a: `We don't offer partial refunds on subscription fees. Because you retain full paid-tier access through the end of your billing period, charges for that period are final. If you believe there was a billing error, contact us at ${SUPPORT_EMAIL} and we'll investigate within 2 business days.`,
   },
   {
     q: "What happens to my data after I cancel?",
@@ -83,6 +84,7 @@ const QUICK_LINKS = [
   { icon: <CreditCard size={18} />, label: "Billing & Plans", href: "/pricing", description: "Compare tiers, upgrade, cancel" },
   { icon: <FileText size={18} />, label: "Privacy Policy", href: "/privacy", description: "Data collection, ICP blockchain, your rights" },
   { icon: <Shield size={18} />, label: "Security", href: "/privacy#security", description: "Internet Identity, data encryption" },
+  { icon: <Sparkles size={18} />, label: "AI assistants", href: "/ai-assistants", description: "HomeGentic in Claude and ChatGPT" },
 ];
 
 const RESPONSE_TIMES = [
@@ -239,7 +241,7 @@ export default function SupportPage() {
               Email us and we'll get back to you. Include your account email and a description of the issue.
             </p>
             <a
-              href="mailto:support@homegentic.app"
+              href={`mailto:${SUPPORT_EMAIL}`}
               style={{
                 display: "inline-flex", alignItems: "center", gap: "8px",
                 background: C.blue, color: C.white, padding: "12px 28px",
@@ -248,7 +250,7 @@ export default function SupportPage() {
                 boxShadow: "0 4px 18px rgba(43,52,255,0.28)",
               }}
             >
-              support@homegentic.app
+              {SUPPORT_EMAIL}
             </a>
             <p style={{ fontFamily: F.mono, fontSize: "0.62rem", letterSpacing: "0.12em", textTransform: "uppercase" as const, color: "rgba(255,255,255,0.5)", marginTop: "1rem" }}>
               FOR BILLING ERRORS OR SECURITY ISSUES, INCLUDE "BILLING" OR "SECURITY" IN THE SUBJECT LINE

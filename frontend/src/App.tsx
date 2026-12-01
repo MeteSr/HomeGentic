@@ -72,6 +72,7 @@ const BadgePage                  = React.lazy(() => import("@/pages/BadgePage"))
 const ScoreCertPage              = React.lazy(() => import("@/pages/ScoreCertPage"));
 const VerifyRecordPage           = React.lazy(() => import("@/pages/VerifyRecordPage"));
 const VerifyAgentPage            = React.lazy(() => import("@/pages/VerifyAgentPage"));
+const AssistantHelpPage          = React.lazy(() => import("@/pages/AssistantHelpPage"));
 const SharedHouseGuidePage       = React.lazy(() => import("@/pages/SharedHouseGuidePage"));
 const EmergencyCardPage          = React.lazy(() => import("@/pages/EmergencyCardPage"));
 const ProblemHelpPage            = React.lazy(() => import("@/pages/ProblemHelpPage"));
@@ -194,6 +195,7 @@ export default function App() {
           <Route path="/privacy"     element={<PrivacyPolicyPage />} />
           <Route path="/terms"       element={<TermsOfServicePage />} />
           <Route path="/support"     element={<SupportPage />} />
+          <Route path="/ai-assistants" element={<AssistantHelpPage />} />
           <Route path="/faq"         element={<FAQPage />} />
           <Route path="/gift"             element={<GiftPage />} />
           <Route path="/gift/redeem"      element={<RedeemGiftPage />} />

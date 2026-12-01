@@ -9,6 +9,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import SupportPage from "@/pages/SupportPage";
+import { SUPPORT_EMAIL } from "@/utils/support";
 
 function renderPage() {
   return render(<MemoryRouter><SupportPage /></MemoryRouter>);
@@ -50,5 +51,17 @@ describe("SupportPage — response times table", () => {
     expect(screen.getByText("Free")).toBeInTheDocument();
     expect(screen.getByText("ContractorPro")).toBeInTheDocument();
     expect(screen.getAllByText("Next business day").length).toBeGreaterThan(0);
+  });
+});
+
+describe("SupportPage — links", () => {
+  it("links the help page for the HomeGentic app in Claude and ChatGPT", () => {
+    renderPage();
+    expect(screen.getByRole("link", { name: /AI assistants/ })).toHaveAttribute("href", "/ai-assistants");
+  });
+
+  it("mails the one support address", () => {
+    renderPage();
+    expect(screen.getByRole("link", { name: SUPPORT_EMAIL })).toHaveAttribute("href", `mailto:${SUPPORT_EMAIL}`);
   });
 });

@@ -15,8 +15,9 @@ developers.openai.com/apps-sdk before submitting.
 | Server live on mainnet: `MCP_ORIGIN` set on the production Worker, plus `CANISTER_ID_QUOTE`, `_BILLS`, `_MAINTENANCE`, `_RECURRING`, `_SENSOR` (docs/AI_CONNECTORS.md → HomeGentic's own app) | Owner | Not yet |
 | Privacy policy says what the app reads, what the server holds and how to disconnect (`PrivacyPolicyPage`, "The HomeGentic app in ChatGPT and Claude") | Done in code | Live after the next frontend deploy |
 | Reviewer test account with sample data (see below) | Owner | Not yet |
-| Support contact (an address people and reviewers can write to, e.g. support@homegentic.app) | Owner | Choose one |
-| Public documentation page (how to connect, what it can do, how to disconnect, troubleshooting) | Owner to approve; can be a help page on homegentic.app | Not yet |
+| Support contact: `SUPPORT_EMAIL` in `frontend/src/utils/support.ts`, now `support@homegentic.app` (the address `/support` already shows) | Owner | Confirm that mailbox receives mail, or change the constant |
+| Public documentation page: `https://homegentic.app/ai-assistants` (`AssistantHelpPage`: how to connect, what it can and can't do, data, disconnecting, troubleshooting, support) | Done in code | Live after the next frontend deploy. Once the server is live, set `MCP_SERVER_URL` in that page to show the custom connector address |
+| Disconnecting works: the production frontend build has `VITE_AI_CONNECTORS=1`, or Settings → AI assistants (where the help page and consent page send people to disconnect) doesn't show | Owner | Not yet |
 | Every tool tried in a real client as a custom connector (Claude: Settings → Connectors → Add custom connector → `${MCP_ORIGIN}/mcp`; ChatGPT: developer mode) | Owner or a thread | After mainnet |
 
 No new secrets: the screens are served by the same Worker and need no settings of their own.
@@ -61,9 +62,9 @@ review. Escalations: mcp-review@anthropic.com.
 | One-liner (≤200) | Your home's maintenance record in Claude: what was done, by whom, what it cost and what's due next, and quote requests to local contractors. |
 | Description (≤2,000) | See below |
 | Categories (1–5) | Home & lifestyle, Productivity (pick the closest the portal offers) |
-| Documentation URL | The help page from "Before either submission" |
+| Documentation URL | `https://homegentic.app/ai-assistants` |
 | Privacy policy URL | `https://homegentic.app/privacy` |
-| Support contact | The address chosen above |
+| Support contact | `support@homegentic.app` (or whatever `SUPPORT_EMAIL` is changed to) |
 | Icon | `frontend/public/icon-512.png` |
 | URL slug | `homegentic` (permanent once published) |
 | Reads or writes | Both: reads records; one write opens a quote request |
@@ -121,6 +122,6 @@ Unverified on 2026-12-01; check every line against developers.openai.com/apps-sd
 
 - Whose account submits each listing (Claude: any paid plan in the org; ChatGPT: a verified OpenAI org), and
   accepting Anthropic's Software Directory Terms and OpenAI's app terms.
-- The support address and the public help page.
+- Whether `support@homegentic.app` is the support address (the help page is built).
 - Terms of Service: the privacy policy now covers the app; the Terms say nothing about it yet. A sentence that
   quote requests opened from an assistant are the user's own requests may be worth adding.

@@ -764,6 +764,16 @@ Run MT-06 with a real microphone.
 | 5 | Settings → AI assistants | "Connected assistants" lists Claude with its end date; Disconnect removes it and Claude's next call fails |
 | 6 | Press Cancel on the consent page or on `/connect` | Claude says access was denied; nothing is listed in Settings |
 
+### AI-08 — Help page for the HomeGentic app · P1 · Web
+| # | Step | Expected |
+|---|---|---|
+| 1 | Signed out, open `/ai-assistants` | Opens without sign-in: how to connect in Claude and in ChatGPT, what it can do (List my homes, Home summary, Look up home records, Typical price range, Request quotes from contractors), what it can't do, your data, disconnect, troubleshooting, get help |
+| 2 | View the page source | Its own title "HomeGentic in Claude and ChatGPT — Help", description and canonical `https://homegentic.app/ai-assistants`; listed in `/sitemap.xml` |
+| 3 | Click "Settings → AI assistants" while signed in | Opens Settings on the AI assistants tab |
+| 4 | Click the support address | Opens a mail to the support address `/support` shows |
+| 5 | On `/support`, click the AI assistants quick link | Opens `/ai-assistants` |
+| 6 | Compare with the consent page from AI-07 step 1 | Same list of what it can't do and the same 30-day limit |
+
 ---
 
 ## 17. Contractors (CON)

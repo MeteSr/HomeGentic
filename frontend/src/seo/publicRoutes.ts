@@ -126,6 +126,12 @@ export const PUBLIC_ROUTES: PublicRoute[] = [
       "Get help with HomeGentic: billing, cancellation, Internet Identity, sharing reports, and more. Find answers or contact our support team.",
   },
   {
+    path: "/ai-assistants",
+    title: "HomeGentic in Claude and ChatGPT — Help",
+    description:
+      "How to connect HomeGentic in Claude or ChatGPT, what it can read and do, how your data is handled, how to disconnect, and where to get help.",
+  },
+  {
     path: "/privacy",
     title: "Privacy Policy — HomeGentic",
     description:
