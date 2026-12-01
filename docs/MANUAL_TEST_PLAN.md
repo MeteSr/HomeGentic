@@ -758,6 +758,9 @@ Run MT-06 with a real microphone.
 | 2 | Continue, then sign in with Internet Identity on `/connect` | Back in Claude, connected; same principal as on the web |
 | 3 | Ask "What homes do I have on HomeGentic?" and "What did I spend on bills last quarter?" | Your homes and records only |
 | 4 | Ask it to open a quote request for a home | The request appears in the app and can be cancelled there |
+| 4a | Ask "Give me a summary of my house on HomeGentic" | A home summary card in the chat: address, jobs recorded and signed, total spent, recent work, planned tasks; it follows Claude's light or dark theme; "Open in HomeGentic" opens the home's page |
+| 4b | Look at the quote request from step 4 in the chat | A quote request card: work, urgency, ZIP, description; "Open in HomeGentic" opens the request |
+| 4c | Repeat 4a in ChatGPT | The same card in ChatGPT |
 | 5 | Settings → AI assistants | "Connected assistants" lists Claude with its end date; Disconnect removes it and Claude's next call fails |
 | 6 | Press Cancel on the consent page or on `/connect` | Claude says access was denied; nothing is listed in Settings |
 

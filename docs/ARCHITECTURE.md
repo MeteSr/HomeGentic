@@ -517,7 +517,7 @@ users can add "HomeGentic" by name rather than going through ICP MCP. It is off 
 | `/authorize` | The Worker's consent page: names the assistant, what it can and can't do, and 30 days |
 | `/connect` (frontend) | Internet Identity delegates, from homegentic.app so the principal is the user's own, to an Ed25519 key the Worker made for this grant (`services/mcpConnect.ts`, `pages/McpConnectPage.tsx`) |
 | `/mcp/callback` | Checks the delegation is to that key, unexpired and at most 30 days, and that a canister accepts it; stores key and chain encrypted in the grant |
-| `/mcp` | Streamable HTTP MCP (`server.ts`): `list_my_homes`, `query_home_records`, `get_price_range` (reads) and `create_quote_request` (the one write). Calls sign as the grant (`actors.ts`), so each canister's own access check applies. 60 calls a minute per user |
+| `/mcp` | Streamable HTTP MCP (`server.ts`): `list_my_homes`, `get_home_summary`, `query_home_records`, `get_price_range` (reads) and `create_quote_request` (the one write). Calls sign as the grant (`actors.ts`), so each canister's own access check applies. 60 calls a minute per user. Two in-chat screens (MCP Apps, `apps.ts`) are `ui://` resources: a home summary card and a quote request card. They load nothing from the network and draw only the tool result the client hands them |
 | `/api/mcp/grants` (GET, DELETE `/<id>`) | Settings → AI assistants lists connected assistants and disconnects one (session required) |
 
 A grant never outlives its delegation: token lifetimes are capped to it, and refresh fails once it ends.

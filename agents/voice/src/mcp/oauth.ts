@@ -125,7 +125,7 @@ function servers(env: McpEnv, deps: McpRouteDeps) {
             { status: 429, headers: { "content-type": "application/json", "retry-after": "60" } },
           );
         }
-        return handleMcp(request, contextFor(ctx.props, principal, deps));
+        return handleMcp(request, contextFor(ctx.props, principal, deps, env.FRONTEND_ORIGIN));
       },
     },
   });
@@ -139,8 +139,8 @@ function identityFor(props: GrantProps): DelegationIdentity {
   );
 }
 
-function contextFor(props: GrantProps, principal: string, deps: McpRouteDeps): McpContext {
-  return { principal, actors: deps.actorsFor(identityFor(props)) };
+function contextFor(props: GrantProps, principal: string, deps: McpRouteDeps, appOrigin?: string): McpContext {
+  return { principal, appOrigin, actors: deps.actorsFor(identityFor(props)) };
 }
 
 const hex = (b: ArrayBuffer | Uint8Array) =>
