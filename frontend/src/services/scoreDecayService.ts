@@ -12,29 +12,20 @@
 
 import type { Job } from "./job";
 import type { SystemAges, SystemName } from "./systemAges";
+import {
+  DECAY_LIFESPAN_YEARS, SCORE_DECAY_FLOOR, INACTIVITY_GRACE_MONTHS, INACTIVITY_MAX_DECAY,
+  MAINTENANCE_GAP_MAX_DECAY, WARRANTY_LAPSE_PTS, DAY_MS, MONTH_MS,
+  systemAgeDecays, inactivityDecayPts, maintenanceGapDecayPts,
+} from "@homegentic/shared/scoreDecay";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
+// The rules live in @homegentic/shared/scoreDecay so mobile decays the same way.
 
-/** Rated lifespans in years per tracked system. */
-export const SYSTEM_LIFESPANS: Record<SystemName, number> = {
-  "HVAC":         15,
-  "Roofing":      20,
-  "Water Heater": 10,
-  "Windows":      25,
-  "Electrical":   40,
-  "Plumbing":     50,
-  "Flooring":     20,
-  "Insulation":   30,
-  "Solar Panels": 25,
-};
+export { SCORE_DECAY_FLOOR, INACTIVITY_GRACE_MONTHS, INACTIVITY_MAX_DECAY, MAINTENANCE_GAP_MAX_DECAY };
+export { systemAgeDecayPts } from "@homegentic/shared/scoreDecay";
 
-export const SCORE_DECAY_FLOOR       = 30;
-export const INACTIVITY_GRACE_MONTHS = 6;
-export const INACTIVITY_MAX_DECAY    = 6;
-export const MAINTENANCE_GAP_MAX_DECAY = 5;
-
-const DAY_MS   = 24 * 60 * 60 * 1000;
-const MONTH_MS = 30 * DAY_MS;
+/** Rated lifespans in years per tracked system (the shared score formula's). */
+export const SYSTEM_LIFESPANS = DECAY_LIFESPAN_YEARS as Readonly<Record<SystemName, number>>;
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -67,43 +58,19 @@ export function applyDecayFloor(score: number, floor = SCORE_DECAY_FLOOR): numbe
 
 // ── 8.7.1 System-age depreciation ────────────────────────────────────────────
 
-/**
- * Returns the positive number of pts to deduct for a system of the given age.
- *
- * Linear ramp: 0 pts at 80% of lifespan, 5 pts (max) at 120%+.
- * Each 8 percentage points above the 80% threshold adds 1 pt.
- */
-export function systemAgeDecayPts(ageYears: number, lifespanYears: number): number {
-  if (lifespanYears <= 0 || ageYears < 0) return 0;
-  const pct = ageYears / lifespanYears;
-  if (pct <= 0.8) return 0;
-  return Math.min(Math.ceil((pct - 0.8) * 12.5), 5);
-}
-
 export function getSystemAgeDecayEvents(
   systemAges: SystemAges,
   currentYear: number,
 ): DecayEvent[] {
-  const events: DecayEvent[] = [];
-  for (const [system, installYear] of Object.entries(systemAges) as [SystemName, number][]) {
-    const lifespan = SYSTEM_LIFESPANS[system];
-    if (!lifespan || installYear == null) continue;
-    const ageYears = currentYear - installYear;
-    const pts = systemAgeDecayPts(ageYears, lifespan);
-    if (pts > 0) {
-      const safeId = system.replace(/ /g, "-").toLowerCase();
-      events.push({
-        id:             `system-age-${safeId}`,
-        label:          `${system} — Age Depreciation`,
-        detail:         `${system} is ${ageYears} yr${ageYears !== 1 ? "s" : ""} old (rated life: ${lifespan} yrs)`,
-        pts:            -pts,
-        timestamp:      Date.now(),
-        category:       "SystemAge",
-        recoveryPrompt: `Replace or upgrade your ${system} to restore ${pts} point${pts !== 1 ? "s" : ""}.`,
-      });
-    }
-  }
-  return events;
+  return systemAgeDecays(systemAges, currentYear).map(({ system, ageYears, lifespanYears, pts }) => ({
+    id:             `system-age-${system.replace(/ /g, "-").toLowerCase()}`,
+    label:          `${system} — Age Depreciation`,
+    detail:         `${system} is ${ageYears} yr${ageYears !== 1 ? "s" : ""} old (rated life: ${lifespanYears} yrs)`,
+    pts:            -pts,
+    timestamp:      Date.now(),
+    category:       "SystemAge" as const,
+    recoveryPrompt: `Replace or upgrade your ${system} to restore ${pts} point${pts !== 1 ? "s" : ""}.`,
+  }));
 }
 
 // ── 8.7.2 Warranty expiration events ─────────────────────────────────────────
@@ -124,10 +91,10 @@ export function getWarrantyDecayEvents(jobs: Job[], now: number): DecayEvent[] {
         id:             `warranty-expired-${job.id}`,
         label:          `${job.serviceType} Warranty Expired`,
         detail:         `${job.serviceType} warranty expired — coverage no longer active`,
-        pts:            -2,
+        pts:            -WARRANTY_LAPSE_PTS,
         timestamp:      expiryMs,
         category:       "Warranty",
-        recoveryPrompt: `Log a new ${job.serviceType} service to reestablish coverage and recover 2 pts.`,
+        recoveryPrompt: `Log a new ${job.serviceType} service to reestablish coverage and recover ${WARRANTY_LAPSE_PTS} pts.`,
       });
     }
   }
@@ -144,11 +111,7 @@ export function getWarrantyDecayEvents(jobs: Job[], now: number): DecayEvent[] {
 export function computeInactivityDecay(jobs: Job[], now: number): number {
   const verified = jobs.filter((j) => j.verified || j.status === "verified");
   if (verified.length === 0) return 0;
-  const lastMs    = Math.max(...verified.map((j) => new Date(j.date).getTime()));
-  const monthsAgo = (now - lastMs) / MONTH_MS;
-  if (monthsAgo <= INACTIVITY_GRACE_MONTHS) return 0;
-  const decayMonths = Math.floor(monthsAgo - INACTIVITY_GRACE_MONTHS);
-  return Math.min(decayMonths, INACTIVITY_MAX_DECAY);
+  return inactivityDecayPts(Math.max(...verified.map((j) => new Date(j.date).getTime())), now);
 }
 
 export function getInactivityDecayEvent(jobs: Job[], now: number): DecayEvent | null {
@@ -175,7 +138,7 @@ export function getInactivityDecayEvent(jobs: Job[], now: number): DecayEvent | 
  * -1 pt per overdue task, capped at MAINTENANCE_GAP_MAX_DECAY.
  */
 export function computeMaintenanceGapDecay(overdueCount: number): number {
-  return Math.min(Math.max(overdueCount, 0), MAINTENANCE_GAP_MAX_DECAY);
+  return maintenanceGapDecayPts(overdueCount);
 }
 
 // ── Combined ──────────────────────────────────────────────────────────────────

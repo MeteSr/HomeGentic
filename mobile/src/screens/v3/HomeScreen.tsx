@@ -6,6 +6,7 @@ import { useLoad } from "../../hooks/useLoad";
 import { getJobs } from "../../services/jobService";
 import { dismissNotifications, getOwnerNotifications, initials, OwnerNotification } from "../../services/propertyService";
 import { computeScore, scoreHint } from "../../services/scoreService";
+import { getSystemYears } from "../../services/systemYearsService";
 import {
   FREQUENCY_LABEL, getRecurringServices, getSchedule, isOverdue, logVisit, nextDue,
   RecurringService, SERVICE_ABBR, SERVICE_LABEL,
@@ -55,14 +56,15 @@ export default function HomeScreen() {
 
   const data = useLoad(async () => {
     if (!prop) return null;
-    const [jobs, services, schedule, notes] = await Promise.all([
+    const [jobs, services, schedule, notes, systemYears] = await Promise.all([
       getJobs(prop.id).catch(() => []),
       getRecurringServices(prop.id).catch(() => null),
       getSchedule(prop.id).catch(() => []),
       app.pro ? getOwnerNotifications(prop.id).catch(() => []) : Promise.resolve([] as OwnerNotification[]),
+      getSystemYears(prop.id).catch(() => ({})),
     ]);
     const overdue = schedule.filter((e) => isOverdue(e)).length;
-    return { jobs, services, overdue, unseen: notes.filter((n) => !n.seen) };
+    return { jobs, services, overdue, systemYears, unseen: notes.filter((n) => !n.seen) };
   }, `${prop?.id}:${app.pro}`);
 
   const markDone = useCallback(async (svc: RecurringService) => {
@@ -81,7 +83,8 @@ export default function HomeScreen() {
   }
 
   const jobs     = data.data?.jobs ?? [];
-  const score    = prop ? computeScore(jobs, prop, Date.now(), data.data?.overdue ?? 0) : 0;
+  const years    = data.data?.systemYears ?? {};
+  const score    = prop ? computeScore(jobs, prop, Date.now(), data.data?.overdue ?? 0, years) : 0;
   const verified = jobs.filter((j) => j.verified).length;
   const services = data.data?.services;
   const unseen   = data.data?.unseen ?? [];
@@ -128,7 +131,7 @@ export default function HomeScreen() {
           <View style={{ height: "100%", width: `${score}%`, backgroundColor: v3.blue, borderRadius: 100 }} />
         </View>
         <Text style={[type.body, { marginTop: 12 }]}>
-          {data.data && prop ? scoreHint(jobs, prop, Date.now(), data.data.overdue) : data.error ? "Couldn't load your record. Pull to retry." : "Loading your record…"}
+          {data.data && prop ? scoreHint(jobs, prop, Date.now(), data.data.overdue, years) : data.error ? "Couldn't load your record. Pull to retry." : "Loading your record…"}
         </Text>
       </Card>
 

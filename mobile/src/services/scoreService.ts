@@ -5,22 +5,24 @@
  *   maintenance coverage × 40 % + system modernization × 35 %
  *   + verification depth × 25 %
  *
- * minus the web app's decay: −2 per lapsed warranty, −1 per month past 6
- * months without a verified job (max 6), −1 per overdue maintenance task
- * (max 5); floor 30. Pure functions only, so they're easy to unit test.
+ * minus the shared decay (@homegentic/shared/scoreDecay), as on the web:
+ * aging systems (from the install years on the home record), −2 per lapsed
+ * warranty, −1 per month past 6 months without a verified job (max 6), −1 per
+ * overdue maintenance task (max 5); floor 30. Pure functions only.
  */
 import type { Job } from "./jobService";
 import type { Property } from "./propertyService";
 import { serviceTypeLabel } from "@homegentic/shared/serviceTypes";
 import { scoreBreakdown, weightedPoints, type ScoreJob } from "@homegentic/shared/score";
+import {
+  DAY_MS, MONTH_MS, INACTIVITY_GRACE_MONTHS, MAINTENANCE_GAP_MAX_DECAY, WARRANTY_LAPSE_PTS,
+  applyDecay, inactivityDecayPts, maintenanceGapDecayPts, systemAgeDecays,
+} from "@homegentic/shared/scoreDecay";
 
-const DAY_MS   = 24 * 60 * 60 * 1000;
-const MONTH_MS = 30 * DAY_MS;
+export { SCORE_DECAY_FLOOR, INACTIVITY_GRACE_MONTHS, INACTIVITY_MAX_DECAY, MAINTENANCE_GAP_MAX_DECAY } from "@homegentic/shared/scoreDecay";
 
-export const SCORE_DECAY_FLOOR         = 30;
-export const INACTIVITY_GRACE_MONTHS   = 6;
-export const INACTIVITY_MAX_DECAY      = 6;
-export const MAINTENANCE_GAP_MAX_DECAY = 5;
+/** Install year per system, as saved on the home record (systemYearsService). */
+export type SystemYears = Readonly<Record<string, number>>;
 
 /** Points each part adds to the score. */
 export interface ScoreBreakdown {
@@ -68,29 +70,22 @@ function lastVerifiedMs(jobs: Job[]): number | null {
 }
 
 /** Points currently lost to decay (a positive number). */
-export function decayPoints(jobs: Job[], now: number, overdueTasks = 0): number {
+export function decayPoints(jobs: Job[], now: number, overdueTasks = 0, systemYears: SystemYears = {}): number {
   let pts = 0;
   for (const j of jobs) {
     const exp = warrantyExpiryMs(j);
-    if (exp != null && exp < now) pts += 2;
+    if (exp != null && exp < now) pts += WARRANTY_LAPSE_PTS;
   }
-  const last = lastVerifiedMs(jobs);
-  if (last != null) {
-    const monthsAgo = (now - last) / MONTH_MS;
-    if (monthsAgo > INACTIVITY_GRACE_MONTHS) {
-      pts += Math.min(Math.floor(monthsAgo - INACTIVITY_GRACE_MONTHS), INACTIVITY_MAX_DECAY);
-    }
-  }
-  pts += Math.min(Math.max(overdueTasks, 0), MAINTENANCE_GAP_MAX_DECAY);
+  pts += inactivityDecayPts(lastVerifiedMs(jobs), now);
+  pts += maintenanceGapDecayPts(overdueTasks);
+  for (const d of systemAgeDecays(systemYears, new Date(now).getFullYear())) pts += d.pts;
   return pts;
 }
 
-export function computeScore(jobs: Job[], property: Property, now = Date.now(), overdueTasks = 0): number {
-  const raw   = rawScore(jobs, property);
-  const decay = decayPoints(jobs, now, overdueTasks);
-  if (decay === 0) return raw;
-  // Same as the web: the floor only applies when decay would take the score below zero.
-  return decay >= raw ? SCORE_DECAY_FLOOR : raw - decay;
+export function computeScore(
+  jobs: Job[], property: Property, now = Date.now(), overdueTasks = 0, systemYears: SystemYears = {},
+): number {
+  return applyDecay(rawScore(jobs, property), decayPoints(jobs, now, overdueTasks, systemYears));
 }
 
 export function getScoreGrade(score: number): string {
@@ -132,13 +127,15 @@ export function getAtRisk(jobs: Job[], now: number, lookaheadDays = 30): AtRiskI
  * One sentence under the score: the single most useful next step and what
  * it's worth, worked out with the real formula.
  */
-export function scoreHint(jobs: Job[], property: Property, now = Date.now(), overdueTasks = 0): string {
-  const score = computeScore(jobs, property, now, overdueTasks);
+export function scoreHint(
+  jobs: Job[], property: Property, now = Date.now(), overdueTasks = 0, systemYears: SystemYears = {},
+): string {
+  const score = computeScore(jobs, property, now, overdueTasks, systemYears);
   const unsigned = jobs.filter((j) => !j.verified);
 
   if (unsigned.length > 0) {
     const signed = jobs.map((j) => (j.verified ? j : { ...j, verified: true }));
-    const target = computeScore(signed, property, now, overdueTasks);
+    const target = computeScore(signed, property, now, overdueTasks, systemYears);
     if (target > score) {
       return `${unsigned.length === 1 ? "One job is" : `${unsigned.length} jobs are`} waiting on a signature. Verifying ${unsigned.length === 1 ? "it" : "them"} moves you to ${target}.`;
     }
@@ -152,7 +149,7 @@ export function scoreHint(jobs: Job[], property: Property, now = Date.now(), ove
     .find((sys) => !jobs.some((j) => serviceTypeLabel(j.serviceType) === sys));
   if (missing) {
     const withIt = [...jobs, { ...jobs[0], id: "hypothetical", serviceType: missing, amountCents: 0, verified: true, isDiy: false }];
-    const gain = computeScore(withIt, property, now, overdueTasks) - score;
+    const gain = computeScore(withIt, property, now, overdueTasks, systemYears) - score;
     if (gain > 0) return `${missing} has nothing on record yet. A verified ${missing} job adds ${gain} ${gain === 1 ? "point" : "points"}.`;
   }
   return "Your record covers every key system. Keep logging work as it happens.";

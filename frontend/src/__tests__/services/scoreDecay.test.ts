@@ -122,12 +122,12 @@ describe("getSystemAgeDecayEvents", () => {
   });
 
   it("returns empty array when all systems are within threshold", () => {
-    const ages: SystemAges = { HVAC: 2020 }; // 5yr old in 2025, lifespan=15 → 33%
+    const ages: SystemAges = { HVAC: 2020 }; // 5yr old in 2025, lifespan=18 → 28%
     expect(getSystemAgeDecayEvents(ages, 2025)).toHaveLength(0);
   });
 
   it("emits an event for an overdue system", () => {
-    // HVAC lifespan=15, install 2005 → age 20yr in 2025 → 133% → max 5pts
+    // HVAC lifespan=18, install 2005 → age 20yr in 2025 → 111% → 4pts
     const ages: SystemAges = { HVAC: 2005 };
     const events = getSystemAgeDecayEvents(ages, 2025);
     expect(events).toHaveLength(1);
@@ -144,9 +144,17 @@ describe("getSystemAgeDecayEvents", () => {
 
   it("emits multiple events for multiple overdue systems", () => {
     const ages: SystemAges = { HVAC: 2005, "Water Heater": 2010 };
-    // Water Heater lifespan=10, install 2010 → age 15yr in 2025 → 150% → capped at 5pts
+    // Water Heater lifespan=12, install 2010 → age 15yr in 2025 → 125% → capped at 5pts
     const events = getSystemAgeDecayEvents(ages, 2025);
     expect(events).toHaveLength(2);
+  });
+
+  it("uses the shared score formula's lifespans (HVAC 18 years, not 15)", () => {
+    // 2008 → 17 years old in 2025: 94% of 18 years is 2 points (it was 5 at 15 years).
+    const [ev] = getSystemAgeDecayEvents({ HVAC: 2008 }, 2025);
+    expect(ev.pts).toBe(-2);
+    expect(ev.detail).toContain("rated life: 18 yrs");
+    expect(getSystemAgeDecayEvents({ Roofing: 2005 }, 2025)).toEqual([]);   // 20 of 25 years: not yet
   });
 
   it("includes a non-empty recoveryPrompt", () => {
