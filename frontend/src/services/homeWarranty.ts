@@ -14,6 +14,7 @@ import type { _SERVICE as PropertyCanister } from "@homegentic/shared/types/prop
 import type * as PropertyTypes from "@homegentic/shared/types/property";
 import { canisterError } from "./candid";
 import { isoDateMs } from "./insurancePolicy";
+import { e2eMock } from "@/utils/e2eMock";
 
 const PROPERTY_CANISTER_ID = process.env.PROPERTY_CANISTER_ID || "";
 const getActor = lazyActor<PropertyCanister>(idlFactory, PROPERTY_CANISTER_ID);
@@ -152,7 +153,7 @@ interface E2eStore {
   claims: Record<string, WarrantyClaim[]>;
 }
 function e2e(): E2eStore | undefined {
-  const s = typeof window !== "undefined" ? (window as any).__e2e_home_warranty : undefined;
+  const s = typeof window !== "undefined" ? e2eMock("home_warranty") : undefined;
   if (s) {
     s.plans ??= {};
     s.claims ??= {};

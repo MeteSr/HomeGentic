@@ -5,6 +5,7 @@ import { voiceAgentFetch } from "./voiceAgentHeaders";
 import type { _SERVICE as ContractorCanister } from "@homegentic/shared/types/contractor";
 import { canisterError, unwrap } from "./candid";
 import type * as ContractorTypes from "@homegentic/shared/types/contractor";
+import { e2eMock, e2eStore } from "@/utils/e2eMock";
 export { idlFactory };
 
 const CONTRACTOR_CANISTER_ID = process.env.CONTRACTOR_CANISTER_ID || "";
@@ -89,7 +90,7 @@ function fromLicenseCheck(raw: ContractorTypes.LicenseCheck): LicenseCheck {
 
 /** E2E: window.__e2e_license_checks (LicenseCheck by principal text) replaces the canister and the Worker. */
 function mockLicenseChecks(): Record<string, LicenseCheck> | null {
-  return typeof window !== "undefined" ? ((window as any).__e2e_license_checks ?? null) : null;
+  return typeof window !== "undefined" ? (e2eMock("license_checks") ?? null) : null;
 }
 
 /** A co-signed job a ContractorPro contractor features on their public profile. */
@@ -114,7 +115,7 @@ function fromPortfolioItem(raw: ContractorTypes.PortfolioItem): PortfolioItem {
 
 /** E2E: window.__e2e_portfolios (PortfolioItem[] by principal text) replaces the canister. */
 function mockPortfolios(): Record<string, PortfolioItem[]> | null {
-  return typeof window !== "undefined" ? ((window as any).__e2e_portfolios ?? null) : null;
+  return typeof window !== "undefined" ? (e2eMock("portfolios") ?? null) : null;
 }
 
 export interface RegisterContractorArgs {
@@ -167,12 +168,11 @@ function fromPrivacy(raw: ContractorTypes.ProfilePrivacy): ProfilePrivacy {
 
 /** E2E tests and an undeployed canister keep privacy settings here. */
 function mockPrivacy(): Record<string, ProfilePrivacy> {
-  const w = (typeof window !== "undefined" ? window : globalThis) as any;
-  return (w.__e2e_contractor_privacy ??= {});
+  return e2eStore<Record<string, ProfilePrivacy>>("contractor_privacy", () => ({}));
 }
 
 function isMockMode(): boolean {
-  return (typeof window !== "undefined" && !!(window as any).__e2e_contractors) || !CONTRACTOR_CANISTER_ID;
+  return (typeof window !== "undefined" && !!e2eMock("contractors")) || !CONTRACTOR_CANISTER_ID;
 }
 
 function unwrapProfile(result: { ok: Parameters<typeof fromProfile>[0] } | { err: object }): ContractorProfile {
@@ -187,8 +187,8 @@ function createContractorService() {
 
   return {
   async search(specialty?: string): Promise<ContractorProfile[]> {
-    if (typeof window !== "undefined" && (window as any).__e2e_contractors) {
-      const all = (window as any).__e2e_contractors as ContractorProfile[];
+    if (e2eMock("contractors")) {
+      const all = e2eMock("contractors") as ContractorProfile[];
       return specialty ? all.filter((c) => c.specialties.includes(specialty)) : all;
     }
     const a = await getActor();
@@ -209,8 +209,8 @@ function createContractorService() {
   },
 
   async getMyProfile(): Promise<ContractorProfile | null> {
-    if (typeof window !== "undefined" && (window as any).__e2e_contractors) {
-      const all = (window as any).__e2e_contractors as ContractorProfile[];
+    if (e2eMock("contractors")) {
+      const all = e2eMock("contractors") as ContractorProfile[];
       return all.length > 0 ? all[0] : null;
     }
     if (!CONTRACTOR_CANISTER_ID) return null;
@@ -225,8 +225,8 @@ function createContractorService() {
   },
 
   async getContractor(principalText: string): Promise<ContractorProfile | null> {
-    if (typeof window !== "undefined" && (window as any).__e2e_contractors) {
-      const all = (window as any).__e2e_contractors as ContractorProfile[];
+    if (e2eMock("contractors")) {
+      const all = e2eMock("contractors") as ContractorProfile[];
       return all.find((c) => c.id === principalText) ?? null;
     }
     if (!CONTRACTOR_CANISTER_ID) return null;
@@ -330,7 +330,7 @@ function createContractorService() {
   },
 
   async getCredentials(contractorPrincipalText: string): Promise<JobCredential[]> {
-    const mock = typeof window !== "undefined" ? (window as any).__e2e_credentials : undefined;
+    const mock = typeof window !== "undefined" ? e2eMock("credentials") : undefined;
     if (mock) return mock[contractorPrincipalText] ?? [];
     const a = await getActor();
     const { Principal: P } = await import("@icp-sdk/core/principal");
@@ -346,7 +346,7 @@ function createContractorService() {
   },
 
   async getReviewsForContractor(principalText: string): Promise<{ id: string; rating: number; comment: string; jobId: string; createdAt: number }[]> {
-    if (typeof window !== "undefined" && (window as any).__e2e_properties) return [];
+    if (e2eMock("properties")) return [];
     const { Principal: P } = await import("@icp-sdk/core/principal");
     const a = await getActor();
     const raw = await a.getReviewsForContractor(P.fromText(principalText)) as any[];
@@ -379,7 +379,7 @@ function createContractorService() {
   async setPortfolio(principalText: string, entries: PortfolioInput[]): Promise<PortfolioItem[]> {
     const mock = mockPortfolios();
     if (mock) {
-      const creds: JobCredential[] = (window as any).__e2e_credentials?.[principalText] ?? [];
+      const creds: JobCredential[] = e2eMock("credentials")?.[principalText] ?? [];
       return (mock[principalText] = entries.map((e) => {
         const c = creds.find((x) => x.id === e.credentialId);
         return { ...e, serviceType: c?.serviceType ?? "", verifiedAt: c?.verifiedAt ?? 0, featuredAt: Date.now() };

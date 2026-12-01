@@ -5,6 +5,7 @@ import { getAgentSessionToken, fetchWithAgentSession } from "./agentSession";
 import type { _SERVICE as PhotoCanister } from "@homegentic/shared/types/photo";
 import { canisterError } from "./candid";
 import type * as PhotoTypes from "@homegentic/shared/types/photo";
+import { e2eMock } from "@/utils/e2eMock";
 export { idlFactory };
 
 const PHOTO_CANISTER_ID = process.env.PHOTO_CANISTER_ID || "";
@@ -266,8 +267,8 @@ function createPhotoService() {
   },
 
   async getByJob(jobId: string): Promise<Photo[]> {
-    if (typeof window !== "undefined" && (window as any).__e2e_baseline_photos) {
-      const photosMap = (window as any).__e2e_baseline_photos as Record<string, Photo[]>;
+    if (e2eMock("baseline_photos")) {
+      const photosMap = e2eMock("baseline_photos") as Record<string, Photo[]>;
       if (jobId in photosMap) return photosMap[jobId] ?? [];
     }
     const a = await getActor();
@@ -276,8 +277,8 @@ function createPhotoService() {
 
   /** Records only (name, date, size): no file bytes and no link. For lists that never show the file. */
   async listByJob(jobId: string): Promise<Photo[]> {
-    if (typeof window !== "undefined" && (window as any).__e2e_baseline_photos) {
-      const photosMap = (window as any).__e2e_baseline_photos as Record<string, Photo[]>;
+    if (e2eMock("baseline_photos")) {
+      const photosMap = e2eMock("baseline_photos") as Record<string, Photo[]>;
       if (jobId in photosMap) return photosMap[jobId] ?? [];
     }
     const a = await getActor();
@@ -324,8 +325,8 @@ function createPhotoService() {
    * query so prospective buyers can view listing photos without signing in.
    */
   async getListingPhotos(propertyId: string): Promise<Photo[]> {
-    if (typeof window !== "undefined" && (window as any).__e2e_listing_photos) {
-      const photosMap = (window as any).__e2e_listing_photos as Record<string, Photo[]>;
+    if (e2eMock("listing_photos")) {
+      const photosMap = e2eMock("listing_photos") as Record<string, Photo[]>;
       return photosMap[propertyId] ?? [];
     }
     const a = await getActor();

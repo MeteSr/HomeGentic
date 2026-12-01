@@ -10,6 +10,7 @@
  */
 import { voiceAgentFetch } from "./voiceAgentHeaders";
 import type { Room } from "./room";
+import { e2eMock } from "@/utils/e2eMock";
 
 const VOICE_AGENT_URL = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
 const CACHE_MS = 24 * 3600 * 1000;
@@ -49,7 +50,8 @@ export function recallItems(rooms: Room[]): Array<{ brand: string; model: string
 }
 
 export async function checkRecalls(items: Array<{ brand: string; model: string }>): Promise<RecallMatch[]> {
-  if (typeof window !== "undefined" && (window as any).__e2e_recalls) return (window as any).__e2e_recalls;
+  const mock = e2eMock<RecallMatch[]>("recalls");
+  if (mock) return mock;
   if (items.length === 0) return [];
   const key = `hg_recalls_${JSON.stringify(items).toLowerCase()}`;
   try {

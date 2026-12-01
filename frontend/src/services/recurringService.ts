@@ -3,6 +3,7 @@ import { idlFactory } from "@homegentic/shared/declarations/recurring";
 import type { _SERVICE as RecurringCanister } from "@homegentic/shared/types/recurring";
 import { canisterError, variant, unwrap } from "./candid";
 import type * as RecurringTypes from "@homegentic/shared/types/recurring";
+import { e2eMock } from "@/utils/e2eMock";
 export { idlFactory };
 
 const RECURRING_CANISTER_ID = process.env.RECURRING_CANISTER_ID || "";
@@ -133,8 +134,8 @@ function unwrapVisit(result: { ok: Parameters<typeof fromVisitLog>[0] } | { err:
 function createRecurringService() {
   // Seed from Playwright test globals if present (window.__e2e_recurring set by addInitScript)
   const mockServices: RecurringService[] =
-    typeof window !== "undefined" && (window as any).__e2e_recurring
-      ? [...(window as any).__e2e_recurring]
+    e2eMock("recurring")
+      ? [...e2eMock("recurring")]
       : [];
   const mockVisits: VisitLog[] = [];
 

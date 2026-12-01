@@ -13,6 +13,7 @@ import { LISTING_COPY } from "./fsbo";
 import { unwrap } from "./candid";
 import type { _SERVICE as ListingCanister } from "@homegentic/shared/types/listing";
 import type * as ListingTypes from "@homegentic/shared/types/listing";
+import { e2eMock } from "@/utils/e2eMock";
 
 const LISTING_CANISTER_ID = process.env.LISTING_CANISTER_ID || "";
 
@@ -77,7 +78,7 @@ export function computeContingencyRisk(contingencies: string[]): number {
 const getActor = lazyActor<ListingCanister>(idlFactory, LISTING_CANISTER_ID);
 
 function isMockMode(): boolean {
-  return !LISTING_CANISTER_ID || (typeof window !== "undefined" && !!(window as any).__e2e_properties);
+  return !LISTING_CANISTER_ID || (typeof window !== "undefined" && !!e2eMock("properties"));
 }
 
 function listingUnwrap<T>(result: { ok: T } | { err: object }): T {

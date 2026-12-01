@@ -6,6 +6,7 @@ import { canisterError, variant, unwrap } from "./candid";
 import type { JobCloseout, PaperKind, PermitStatus } from "./jobCloseout";
 export type { JobCloseout, PaperKind, PermitStatus } from "./jobCloseout";
 import type * as JobTypes from "@homegentic/shared/types/job";
+import { e2eMock } from "@/utils/e2eMock";
 export { idlFactory };
 
 const JOB_CANISTER_ID = process.env.JOB_CANISTER_ID || "";
@@ -74,7 +75,7 @@ function fromCloseout(c: JobTypes.JobCloseout): JobCloseout {
 /** E2E: window.__e2e_job_closeouts = JobCloseout[] stands in for the canister's close-outs. */
 function e2eCloseouts(): JobCloseout[] | undefined {
   if (typeof window === "undefined") return undefined;
-  return (window as any).__e2e_job_closeouts as JobCloseout[] | undefined;
+  return e2eMock("job_closeouts") as JobCloseout[] | undefined;
 }
 function e2eCloseout(list: JobCloseout[], jobId: string): JobCloseout {
   let c = list.find((x) => x.jobId === jobId);
@@ -89,13 +90,13 @@ function e2eCloseout(list: JobCloseout[], jobId: string): JobCloseout {
  *  switches; with no job canister (local mock mode) an in-memory list does. */
 const devCostSharing: string[] = [];
 function mockCostSharing(): string[] | undefined {
-  if (typeof window !== "undefined" && (window as any).__e2e_cost_sharing) return (window as any).__e2e_cost_sharing;
+  if (e2eMock("cost_sharing")) return e2eMock("cost_sharing");
   return JOB_CANISTER_ID ? undefined : devCostSharing;
 }
 
 /** E2E: window.__e2e_job_cost_categories = { [jobId]: CostCategory } stands in for the canister's marks. */
 function e2eCostCategories(): Record<string, CostCategory> | undefined {
-  return typeof window !== "undefined" ? (window as any).__e2e_job_cost_categories : undefined;
+  return typeof window !== "undefined" ? e2eMock("job_cost_categories") : undefined;
 }
 
 export interface InvitePreview {
@@ -193,9 +194,9 @@ function createJobService() {
 
   async function jobsForProperties(propertyIds: string[]): Promise<Job[]> {
     if (propertyIds.length === 0) return [];
-    if (typeof window !== "undefined" && (window as any).__e2e_jobs) {
+    if (e2eMock("jobs")) {
       const ids = new Set(propertyIds.map(String));
-      return ((window as any).__e2e_jobs as any[]).filter((j: any) => ids.has(String(j.propertyId)));
+      return (e2eMock("jobs") as any[]).filter((j: any) => ids.has(String(j.propertyId)));
     }
     const a = await getActor();
     let raw: any[];
@@ -211,8 +212,8 @@ function createJobService() {
 
   return {
   async getByProperty(propertyId: string): Promise<Job[]> {
-    if (typeof window !== "undefined" && (window as any).__e2e_jobs) {
-      return ((window as any).__e2e_jobs as any[])
+    if (e2eMock("jobs")) {
+      return (e2eMock("jobs") as any[])
         .filter((j: any) => String(j.propertyId) === String(propertyId));
     }
     return jobsForProperty(await getActor(), propertyId);
@@ -225,9 +226,9 @@ function createJobService() {
   getByProperties: (propertyIds: string[]): Promise<Job[]> => jobsForProperties(propertyIds),
 
   async getJobSnapshotsForProperty(propertyId: string): Promise<JobSnapshot[]> {
-    if (typeof window !== "undefined" && (window as any).__e2e_jobs) {
+    if (e2eMock("jobs")) {
       const year = new Date().getFullYear();
-      return ((window as any).__e2e_jobs as any[])
+      return (e2eMock("jobs") as any[])
         .filter((j: any) => String(j.propertyId) === String(propertyId))
         .map((j: any) => ({
           serviceType:   j.serviceType as string,
@@ -249,8 +250,8 @@ function createJobService() {
   },
 
   async getAll(): Promise<Job[]> {
-    if (typeof window !== "undefined" && (window as any).__e2e_jobs) {
-      return (window as any).__e2e_jobs as Job[];
+    if (e2eMock("jobs")) {
+      return e2eMock("jobs") as Job[];
     }
     // Aggregate across all properties the authenticated user owns.
     // Dynamic import avoids a circular dependency (property.ts ← job.ts).

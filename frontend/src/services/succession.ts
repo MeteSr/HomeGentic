@@ -21,6 +21,7 @@ import { idlFactory } from "@homegentic/shared/declarations/property";
 import type { _SERVICE as PropertyCanister } from "@homegentic/shared/types/property";
 import type * as PropertyTypes from "@homegentic/shared/types/property";
 import { canisterError, variant, unwrap } from "./candid";
+import { e2eMock } from "@/utils/e2eMock";
 
 const PROPERTY_CANISTER_ID = process.env.PROPERTY_CANISTER_ID || "";
 const getActor = lazyActor<PropertyCanister>(idlFactory, PROPERTY_CANISTER_ID);
@@ -151,7 +152,7 @@ interface E2EStore {
 }
 
 function e2e(): E2EStore | undefined {
-  return typeof window !== "undefined" ? (window as any).__e2e_succession : undefined;
+  return typeof window !== "undefined" ? e2eMock("succession") : undefined;
 }
 
 function e2eClaim(s: E2EStore, id: string): SuccessionClaim {

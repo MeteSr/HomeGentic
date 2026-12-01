@@ -3,6 +3,7 @@ import { idlFactory } from "@homegentic/shared/declarations/auth";
 import type { _SERVICE as AuthCanister } from "@homegentic/shared/types/auth";
 import { canisterError, variant, unwrap } from "./candid";
 import type * as AuthTypes from "@homegentic/shared/types/auth";
+import { e2eMock } from "@/utils/e2eMock";
 export { idlFactory };
 
 function getCanisterId() { return process.env.AUTH_CANISTER_ID || ""; }
@@ -59,8 +60,8 @@ function unwrapProfile(result: { ok: Parameters<typeof fromProfile>[0] } | { err
 
 export const authService = {
   async register(args: RegisterArgs): Promise<UserProfile> {
-    if (typeof window !== "undefined" && (window as any).__e2e_register_error) {
-      const code = (window as any).__e2e_register_error as string;
+    if (e2eMock("register_error")) {
+      const code = e2eMock("register_error") as string;
       throw new Error(code === "USERNAME_TAKEN" ? "This email is already taken." : code);
     }
     const a = await getActor();

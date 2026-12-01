@@ -20,6 +20,7 @@ import { unwrap } from "./candid";
 import { voiceAgentFetch } from "./voiceAgentHeaders";
 import type { _SERVICE as ListingCanister } from "@homegentic/shared/types/listing";
 import type * as Listing from "@homegentic/shared/types/listing";
+import { e2eMock } from "@/utils/e2eMock";
 
 const LISTING_CANISTER_ID = process.env.LISTING_CANISTER_ID || "";
 const VOICE_AGENT_URL = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
@@ -42,7 +43,7 @@ export type ShowingRequestInput = Pick<ShowingRequest, "propertyId" | "name" | "
 const getActor = lazyActor<ListingCanister>(idlFactory, LISTING_CANISTER_ID);
 
 function isMockMode(): boolean {
-  return !LISTING_CANISTER_ID || (typeof window !== "undefined" && !!(window as any).__e2e_properties);
+  return !LISTING_CANISTER_ID || (typeof window !== "undefined" && !!e2eMock("properties"));
 }
 
 function listingUnwrap<T>(result: { ok: T } | { err: object }): T {

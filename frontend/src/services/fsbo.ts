@@ -13,6 +13,7 @@ import { idlFactory } from "@homegentic/shared/declarations/listing";
 import type { Property } from "./property";
 import type { _SERVICE as ListingCanister } from "@homegentic/shared/types/listing";
 import type * as ListingTypes from "@homegentic/shared/types/listing";
+import { e2eMock } from "@/utils/e2eMock";
 
 const LISTING_CANISTER_ID = process.env.LISTING_CANISTER_ID || "";
 
@@ -133,8 +134,8 @@ export interface FsboPublicListing {
  * the canister is not deployed (local dev without deploy).
  */
 export async function listPublicFsbos(): Promise<FsboPublicListing[]> {
-  if (typeof window !== "undefined" && (window as any).__e2e_fsbo_listings) {
-    return (window as any).__e2e_fsbo_listings as FsboPublicListing[];
+  if (e2eMock("fsbo_listings")) {
+    return e2eMock("fsbo_listings") as FsboPublicListing[];
   }
   if (isMockMode()) return [...mock.live.values()];
   const { listingService } = await import("./listing");
@@ -147,7 +148,7 @@ const getActor = lazyActor<ListingCanister>(idlFactory, LISTING_CANISTER_ID);
 
 /** No canister (or E2E mock mode): use the in-memory store below. */
 function isMockMode(): boolean {
-  return !LISTING_CANISTER_ID || (typeof window !== "undefined" && !!(window as any).__e2e_properties);
+  return !LISTING_CANISTER_ID || (typeof window !== "undefined" && !!e2eMock("properties"));
 }
 
 /** Listing copy for the payload-less tags; the rest use the shared copy. */
@@ -250,8 +251,8 @@ function createFsboService() {
         if (d) return { propertyId, isFsbo: false, listPriceCents: d.listPriceCents, activatedAt: d.startedAt, step: d.step, hasReport: false, description: d.description };
       }
       // E2E injection: window.__e2e_fsbo[propertyId], until the test saves its own state
-      if (typeof window !== "undefined" && (window as any).__e2e_fsbo) {
-        const injected = (window as any).__e2e_fsbo[propertyId];
+      if (e2eMock("fsbo")) {
+        const injected = e2eMock("fsbo")[propertyId];
         if (injected) return injected as FsboRecord;
       }
       if (isMockMode()) return null;
@@ -360,8 +361,8 @@ function createFsboService() {
 
     /** A live listing as buyers see it, or null when the home isn't listed. */
     async getPublicListing(propertyId: string): Promise<FsboPublicListing | null> {
-      if (typeof window !== "undefined" && (window as any).__e2e_fsbo_listings) {
-        const all = (window as any).__e2e_fsbo_listings as FsboPublicListing[];
+      if (e2eMock("fsbo_listings")) {
+        const all = e2eMock("fsbo_listings") as FsboPublicListing[];
         return all.find((l) => l.propertyId === propertyId) ?? null;
       }
       if (isMockMode()) {

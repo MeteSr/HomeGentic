@@ -22,6 +22,7 @@ import { lazyActor } from "./lazyActor";
 import { idlFactory } from "@homegentic/shared/declarations/report";
 import type { _SERVICE as ReportCanister } from "@homegentic/shared/types/report";
 import type * as ReportTypes from "@homegentic/shared/types/report";
+import { e2eMock, hasE2eMock } from "@/utils/e2eMock";
 
 const REPORT_CANISTER_ID = process.env.REPORT_CANISTER_ID || "";
 const getActor = lazyActor<ReportCanister>(idlFactory, REPORT_CANISTER_ID);
@@ -124,14 +125,14 @@ export async function checkSignedCopy(copy: SignedCopy, published: AttestationKe
 // ─── Canister reads ───────────────────────────────────────────────────────────
 
 function e2e<T>(key: string): { hit: true; value: T } | { hit: false } {
-  if (typeof window !== "undefined" && key in window) return { hit: true, value: (window as any)[key] as T };
+  if (hasE2eMock(key)) return { hit: true, value: e2eMock<T>(key) as T };
   return { hit: false };
 }
 
 export const attestationService = {
   /** The signed statement behind a report share link, or null (unsigned, or the link can't be viewed). */
   async getForReport(token: string): Promise<Attestation | null> {
-    const m = e2e<Attestation | null>("__e2e_attestation");
+    const m = e2e<Attestation | null>("attestation");
     if (m.hit) return m.value;
     if (!REPORT_CANISTER_ID) return null;
     const a = await getActor();
@@ -140,7 +141,7 @@ export const attestationService = {
   },
 
   async getForCert(certId: string): Promise<Attestation | null> {
-    const m = e2e<Attestation | null>("__e2e_attestation");
+    const m = e2e<Attestation | null>("attestation");
     if (m.hit) return m.value;
     if (!REPORT_CANISTER_ID) return null;
     const a = await getActor();
@@ -150,7 +151,7 @@ export const attestationService = {
 
   /** The on-chain score stored with a report, or null. */
   async getReportScore(token: string): Promise<number | null> {
-    const m = e2e<number | null>("__e2e_report_score");
+    const m = e2e<number | null>("report_score");
     if (m.hit) return m.value;
     if (!REPORT_CANISTER_ID) return null;
     const a = await getActor();
@@ -160,7 +161,7 @@ export const attestationService = {
 
   /** The key the report canister signs with now, or null if it hasn't been fetched yet. */
   async getPublishedKey(): Promise<AttestationKey | null> {
-    const m = e2e<AttestationKey | null>("__e2e_attestation_key");
+    const m = e2e<AttestationKey | null>("attestation_key");
     if (m.hit) return m.value;
     if (!REPORT_CANISTER_ID) return null;
     const a = await getActor();

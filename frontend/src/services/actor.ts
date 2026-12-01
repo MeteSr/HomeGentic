@@ -2,6 +2,7 @@ import type { AuthClient } from "@icp-sdk/auth/client";
 import { HttpAgent } from "@icp-sdk/core/agent";
 import { safeGetCanisterEnv } from "@icp-sdk/core/agent/canister-env";
 import { Ed25519KeyIdentity } from "@icp-sdk/core/identity";
+import { e2eMock } from "@/utils/e2eMock";
 
 const DFX_NETWORK = process.env.DFX_NETWORK || "local";
 // IS_LOCAL is true only when running against a local replica (dfx start).
@@ -121,7 +122,7 @@ export async function loginWithLocalIdentity(): Promise<string> {
   // browser tests sign in a second person (e.g. the contractor) by setting
   // window.__e2e_local_seed before the page loads.
   const seed = new Uint8Array(32);
-  const override = typeof window !== "undefined" ? (window as any).__e2e_local_seed : undefined;
+  const override = typeof window !== "undefined" ? e2eMock("local_seed") : undefined;
   seed[0] = typeof override === "number" ? override : 42;
   const identity = Ed25519KeyIdentity.generate(seed);
   // The local root key comes from vite.config.ts (no fetchRootKey); without

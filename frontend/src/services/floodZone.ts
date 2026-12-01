@@ -16,6 +16,7 @@ import type { _SERVICE as PropertyCanister } from "@homegentic/shared/types/prop
 import type * as PropertyTypes from "@homegentic/shared/types/property";
 import { canisterError } from "./candid";
 import { voiceAgentFetch } from "./voiceAgentHeaders";
+import { e2eMock } from "@/utils/e2eMock";
 
 const PROPERTY_CANISTER_ID = process.env.PROPERTY_CANISTER_ID || "";
 const getActor = lazyActor<PropertyCanister>(idlFactory, PROPERTY_CANISTER_ID);
@@ -55,7 +56,7 @@ function fromCanister(r: PropertyTypes.FloodZoneRecord): FloodZone {
 }
 
 function e2e(): Record<string, FloodZone> | undefined {
-  return typeof window !== "undefined" ? (window as any).__e2e_flood_zones : undefined;
+  return typeof window !== "undefined" ? e2eMock("flood_zones") : undefined;
 }
 
 const LOOKUP_ERRORS: Record<string, string> = {

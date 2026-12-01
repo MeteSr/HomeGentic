@@ -24,6 +24,7 @@ import { systemAgesService } from "./systemAges";
 import { insurancePolicyService, type InsurancePolicy } from "./insurancePolicy";
 import { propertyTaxService } from "./propertyTax";
 import type { TaxYearStatus } from "@homegentic/shared/propertyTax";
+import { e2eMock } from "@/utils/e2eMock";
 
 const JOB_CANISTER_ID = process.env.JOB_CANISTER_ID || "";
 const VOICE_AGENT_URL: string = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
@@ -48,7 +49,7 @@ interface E2eCalendar {
 }
 
 function e2e(): E2eCalendar | null {
-  return typeof window !== "undefined" ? ((window as any).__e2e_calendar ?? null) : null;
+  return typeof window !== "undefined" ? (e2eMock("calendar") ?? null) : null;
 }
 
 const toWire = (e: IcsEvent): JobTypes.CalendarEvent => ({

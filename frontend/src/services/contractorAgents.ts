@@ -20,6 +20,7 @@ import type { _SERVICE as QuoteCanister } from "@homegentic/shared/types/quote";
 import type * as QuoteTypes from "@homegentic/shared/types/quote";
 import { CanisterError, canisterError, variantKey } from "./candid";
 import { voiceAgentFetch } from "./voiceAgentHeaders";
+import { e2eMock } from "@/utils/e2eMock";
 
 /** The contractor canister, which holds the agent registry. */
 export const CONTRACTOR_CANISTER_ID: string = process.env.CONTRACTOR_CANISTER_ID || "";
@@ -174,7 +175,7 @@ interface Mock {
   contractorAgents?: Record<string, ContractorAgent[]>;
 }
 function mock(): Mock | null {
-  return typeof window !== "undefined" ? ((window as any).__e2e_agents ?? null) : null;
+  return typeof window !== "undefined" ? (e2eMock("agents") ?? null) : null;
 }
 
 // ── Contractor side ─────────────────────────────────────────────────────────

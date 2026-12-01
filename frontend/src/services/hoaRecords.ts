@@ -11,6 +11,7 @@ import type { _SERVICE as PropertyCanister } from "@homegentic/shared/types/prop
 import type * as PropertyTypes from "@homegentic/shared/types/property";
 import { unwrap } from "./candid";
 import { isoDateMs } from "./insurancePolicy";
+import { e2eMock } from "@/utils/e2eMock";
 
 const PROPERTY_CANISTER_ID = process.env.PROPERTY_CANISTER_ID || "";
 const getActor = lazyActor<PropertyCanister>(idlFactory, PROPERTY_CANISTER_ID);
@@ -186,7 +187,7 @@ interface E2EHoa {
   condo?: Record<string, CondoRecord>;
 }
 function e2e(): E2EHoa | undefined {
-  return typeof window !== "undefined" ? (window as any).__e2e_hoa : undefined;
+  return typeof window !== "undefined" ? e2eMock("hoa") : undefined;
 }
 const e2eId = () => `e2e-${Math.random().toString(36).slice(2, 10)}`;
 const strip = <T extends { propertyId: string }>({ propertyId: _p, ...rest }: T) => rest;

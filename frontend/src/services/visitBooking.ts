@@ -14,6 +14,7 @@ import { idlFactory } from "@homegentic/shared/declarations/quote";
 import type { _SERVICE as QuoteCanister } from "@homegentic/shared/types/quote";
 import type * as QuoteTypes from "@homegentic/shared/types/quote";
 import { canisterError, variantKey } from "./candid";
+import { e2eMock } from "@/utils/e2eMock";
 
 const QUOTE_CANISTER_ID = process.env.QUOTE_CANISTER_ID || "";
 const getActor = lazyActor<QuoteCanister>(idlFactory, QUOTE_CANISTER_ID);
@@ -95,7 +96,7 @@ function unwrap(r: { ok: QuoteTypes.VisitBooking } | { err: QuoteTypes.Error }):
 // ─── E2E in-memory mode ───────────────────────────────────────────────────────
 
 function e2eStore(): Record<string, VisitBooking> | null {
-  return typeof window !== "undefined" ? ((window as any).__e2e_visits ?? null) : null;
+  return typeof window !== "undefined" ? (e2eMock("visits") ?? null) : null;
 }
 
 function e2eUpdate(

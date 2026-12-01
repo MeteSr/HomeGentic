@@ -14,6 +14,7 @@ import { propertyService } from "@/services/property";
 import { clearAgentSession } from "@/services/agentSession";
 import { takeReturnPath, hasReturnPath } from "@/utils/returnPath";
 import { disablePush } from "@/services/pushNotifications";
+import { e2eMock } from "@/utils/e2eMock";
 
 // Per-user data the app caches in localStorage (AI action history, score
 // history, system ages, dismissed prompts, consents...). Cleared on logout so
@@ -64,11 +65,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     // E2E test bypass: Playwright sets window.__e2e_principal before React boots.
     // Only active in development builds; stripped from production by Vite.
-    if (import.meta.env.DEV && (window as any).__e2e_principal) {
-      setAuthenticated((window as any).__e2e_principal);
-      const e2eProfile = (window as any).__e2e_profile;
+    const e2ePrincipal = e2eMock<string>("principal");
+    if (e2ePrincipal) {
+      setAuthenticated(e2ePrincipal);
+      const e2eProfile = e2eMock("profile");
       setProfile({
-        principal:    (window as any).__e2e_principal,
+        principal:    e2ePrincipal,
         role:         e2eProfile?.role        ?? "Homeowner",
         email:        e2eProfile?.email       ?? "e2e@test.com",
         phone:        e2eProfile?.phone       ?? "0000000000",
@@ -79,7 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         onboardingComplete: e2eProfile?.onboardingComplete  ?? false,
       });
       setLastLoginAt(null);
-      const e2eSub = (window as any).__e2e_subscription;
+      const e2eSub = e2eMock("subscription");
       if (e2eSub?.tier) setTier(e2eSub.tier);
       setLoading(false);
       return;

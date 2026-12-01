@@ -8,6 +8,7 @@ import { paymentService } from "@/services/payment";
 import { useAuthStore } from "@/store/authStore";
 import { useAuth } from "@/contexts/AuthContext";
 import { voiceAgentFetch } from "@/services/voiceAgentHeaders";
+import { e2eMock } from "@/utils/e2eMock";
 
 type PageState = "verifying" | "awaiting-login" | "subscription" | "gift" | "error";
 
@@ -35,8 +36,8 @@ export default function PaymentSuccessPage() {
 
   const verifySubscription = useCallback(async () => {
     // E2E test bypass — avoids a cross-origin fetch that Playwright can't intercept reliably.
-    if (import.meta.env.DEV && (window as any).__e2e_verifySubscription) {
-      const mock = (window as any).__e2e_verifySubscription;
+    if (e2eMock("verifySubscription")) {
+      const mock = e2eMock("verifySubscription");
       if (mock.error) throw new Error(mock.error);
       const t = (mock.tier ?? urlTier).replace("Contractor", "Contractor ");
       if (t) setTierName(t);
@@ -81,8 +82,8 @@ export default function PaymentSuccessPage() {
     // Legacy Stripe-hosted checkout flow
     if (!sessionId) { setState("error"); setErrorMsg("No session ID found."); return; }
     // E2E test bypass — avoids a cross-origin fetch that Playwright can't intercept reliably.
-    if (import.meta.env.DEV && (window as any).__e2e_verifySession) {
-      const mock = (window as any).__e2e_verifySession;
+    if (e2eMock("verifySession")) {
+      const mock = e2eMock("verifySession");
       if (mock.error) { setErrorMsg(mock.error); setState("error"); return; }
       if (mock.type === "gift") { setGiftToken(mock.giftToken); setState("gift"); return; }
       if (mock.tier) setTierName(mock.tier.replace("Contractor", "Contractor "));

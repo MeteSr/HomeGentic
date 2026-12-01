@@ -10,6 +10,7 @@
 import { voiceAgentFetch } from "./voiceAgentHeaders";
 import { fileToBase64 } from "./documentOcr";
 import type { Urgency } from "./quote";
+import { e2eMock } from "@/utils/e2eMock";
 
 const VOICE_AGENT_URL = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
 
@@ -38,7 +39,7 @@ export async function askAboutProblem(description: string, photo?: File | null):
       throw new Error(`That photo is over ${MAX_PROBLEM_PHOTO_MB} MB. Try a smaller one.`);
     }
   }
-  const fake = typeof window !== "undefined" ? (window as any).__e2e_problem_help : undefined;
+  const fake = typeof window !== "undefined" ? e2eMock("problem_help") : undefined;
   if (fake) return fake as ProblemHelp;
 
   const body: Record<string, string> = { description: text };

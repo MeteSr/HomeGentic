@@ -4,6 +4,7 @@ import { idlFactory } from "@homegentic/shared/declarations/property";
 import type { _SERVICE as PropertyCanister } from "@homegentic/shared/types/property";
 import { canisterError, CanisterError, variant } from "./candid";
 import type * as PropertyTypes from "@homegentic/shared/types/property";
+import { e2eMock, setE2eMock } from "@/utils/e2eMock";
 export { idlFactory };
 
 const PROPERTY_CANISTER_ID = process.env.PROPERTY_CANISTER_ID || "";
@@ -252,17 +253,17 @@ function unwrapProperty(result: { ok: Parameters<typeof fromProperty>[0] } | { e
 
 /** E2E: window.__e2e_transfers = { [token]: PendingTransfer } stands in for the canister's pending transfers. */
 function e2eTransfers(): Record<string, PendingTransfer> | undefined {
-  return typeof window !== "undefined" ? (window as any).__e2e_transfers : undefined;
+  return typeof window !== "undefined" ? e2eMock("transfers") : undefined;
 }
 function e2eTransferProperty(propertyId: string): Property | null {
-  const props: any[] = (window as any).__e2e_properties ?? [];
+  const props: any[] = e2eMock("properties") ?? [];
   return props.find((p) => String(p.id) === String(propertyId)) ?? null;
 }
 
 export const propertyService = {
   async registerProperty(args: RegisterPropertyArgs): Promise<Property> {
-    if (typeof window !== "undefined" && (window as any).__e2e_register_property) {
-      return (window as any).__e2e_register_property as Property;
+    if (e2eMock("register_property")) {
+      return e2eMock("register_property") as Property;
     }
     const a = await getActor();
     const result = await a.registerProperty({
@@ -279,8 +280,8 @@ export const propertyService = {
   },
 
   async getMyProperties(): Promise<Property[]> {
-    if (typeof window !== "undefined" && (window as any).__e2e_properties) {
-      return (window as any).__e2e_properties as Property[];
+    if (e2eMock("properties")) {
+      return e2eMock("properties") as Property[];
     }
     const a = await getActor();
     const props = await a.getMyProperties();
@@ -288,8 +289,8 @@ export const propertyService = {
   },
 
   async getProperty(id: string): Promise<Property> {
-    if (typeof window !== "undefined" && (window as any).__e2e_properties) {
-      const props = (window as any).__e2e_properties as any[];
+    if (e2eMock("properties")) {
+      const props = e2eMock("properties") as any[];
       const found = props.find((p: any) => String(p.id) === String(id));
       if (found) return found as Property;
     }
@@ -313,8 +314,8 @@ export const propertyService = {
   },
 
   async getVerifyStatus(propertyId: string): Promise<VerifyClaimData> {
-    if (typeof window !== "undefined" && (window as any).__e2e_verify_status) {
-      return (window as any).__e2e_verify_status as VerifyClaimData;
+    if (e2eMock("verify_status")) {
+      return e2eMock("verify_status") as VerifyClaimData;
     }
     if (!PROPERTY_CANISTER_ID) {
       // mock: return a default claim state
@@ -401,7 +402,7 @@ export const propertyService = {
     const e2e = e2eTransfers();
     if (e2e) {
       const now = Date.now();
-      const pt = { propertyId, from: (window as any).__e2e_principal ?? "", token: `e2e-${propertyId}`, initiatedAt: now, expiresAt: now + 90 * 86_400_000 };
+      const pt = { propertyId, from: e2eMock("principal") ?? "", token: `e2e-${propertyId}`, initiatedAt: now, expiresAt: now + 90 * 86_400_000 };
       e2e[pt.token] = pt;
       return pt;
     }
@@ -421,8 +422,8 @@ export const propertyService = {
       const prop = pt && e2eTransferProperty(pt.propertyId);
       if (!prop) throw new Error("NotFound");
       delete e2e[token];
-      if ((window as any).__e2e_grant_handoff) (window as any).__e2e_handoff_grant = Date.now();
-      return { ...prop, owner: (window as any).__e2e_principal ?? prop.owner };
+      if (e2eMock("grant_handoff")) setE2eMock("handoff_grant", Date.now());
+      return { ...prop, owner: e2eMock("principal") ?? prop.owner };
     }
     const a = await getActor();
     const result = await a.claimTransfer(token);

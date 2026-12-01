@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { jobService, type Job } from "@/services/job";
 import type { Property } from "@/services/property";
 import toast from "react-hot-toast";
+import { e2eMock } from "@/utils/e2eMock";
 
 export interface JobSummary {
   allJobs: Job[];
@@ -28,8 +29,8 @@ export function useJobSummary(properties: Property[], propLoading: boolean): Job
 
   const loadPendingProposals = useCallback(async () => {
     try {
-      if (import.meta.env.DEV && (window as any).__e2e_pending_proposals) {
-        setPendingProposals((window as any).__e2e_pending_proposals as Job[]);
+      if (e2eMock("pending_proposals")) {
+        setPendingProposals(e2eMock("pending_proposals") as Job[]);
         return;
       }
       setPendingProposals(await jobService.getPendingProposals());

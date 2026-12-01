@@ -13,6 +13,7 @@ import type * as PropertyTypes from "@homegentic/shared/types/property";
 import { unwrap } from "./candid";
 import { isoDateMs } from "./insurancePolicy";
 import { csvCell } from "@/utils/csv";
+import { e2eMock } from "@/utils/e2eMock";
 
 const PROPERTY_CANISTER_ID = process.env.PROPERTY_CANISTER_ID || "";
 const getActor = lazyActor<PropertyCanister>(idlFactory, PROPERTY_CANISTER_ID);
@@ -194,7 +195,7 @@ function toCanister(i: InventoryInput): PropertyTypes.InventoryItemInput {
 
 /** E2E: window.__e2e_inventory = { [propertyId]: InventoryItem[] } stands in for the canister. */
 function e2eStore(): Record<string, InventoryItem[]> | undefined {
-  return typeof window !== "undefined" ? (window as any).__e2e_inventory : undefined;
+  return typeof window !== "undefined" ? e2eMock("inventory") : undefined;
 }
 
 function e2eFind(store: Record<string, InventoryItem[]>, id: string): InventoryItem {

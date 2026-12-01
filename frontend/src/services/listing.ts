@@ -6,6 +6,7 @@ import { voiceAgentFetch } from "./voiceAgentHeaders";
 
 const VOICE_AGENT_URL = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
 import type * as Listing from "@homegentic/shared/types/listing";
+import { e2eMock } from "@/utils/e2eMock";
 export { idlFactory };
 
 const LISTING_CANISTER_ID = process.env.LISTING_CANISTER_ID || "";
@@ -494,8 +495,8 @@ function createListingService() {
 
   /** Returns the ordered photo IDs for a listing (first = cover image). */
   async getListingPhotos(propertyId: string): Promise<string[]> {
-    if (typeof window !== "undefined" && (window as any).__e2e_listing_photo_order) {
-      const orderMap = (window as any).__e2e_listing_photo_order as Record<string, string[]>;
+    if (e2eMock("listing_photo_order")) {
+      const orderMap = e2eMock("listing_photo_order") as Record<string, string[]>;
       return orderMap[propertyId] ?? [];
     }
     const actor = await getActor();
@@ -529,8 +530,8 @@ function createListingService() {
   },
 
   async getPanoramas(propertyId: string): Promise<PanoramaEntry[]> {
-    if (typeof window !== "undefined" && (window as any).__e2e_panoramas) {
-      const map = (window as any).__e2e_panoramas as Record<string, PanoramaEntry[]>;
+    if (e2eMock("panoramas")) {
+      const map = e2eMock("panoramas") as Record<string, PanoramaEntry[]>;
       return map[propertyId] ?? [];
     }
     if (!LISTING_CANISTER_ID) return [];
@@ -549,8 +550,8 @@ function createListingService() {
   // ── Public FSBO search index ─────────────────────────────────────────────────
 
   async listActiveFsboListings(): Promise<import("./fsbo").FsboPublicListing[]> {
-    if (typeof window !== "undefined" && (window as any).__e2e_fsbo_listings) {
-      return (window as any).__e2e_fsbo_listings as import("./fsbo").FsboPublicListing[];
+    if (e2eMock("fsbo_listings")) {
+      return e2eMock("fsbo_listings") as import("./fsbo").FsboPublicListing[];
     }
     if (!LISTING_CANISTER_ID) return [];
     const actor = await getActor();

@@ -13,6 +13,7 @@ import type * as PropertyTypes from "@homegentic/shared/types/property";
 import { unwrap } from "./candid";
 import { isoDateMs } from "./insurancePolicy";
 import { formatIsoDate } from "@/utils/format";
+import { e2eMock } from "@/utils/e2eMock";
 
 const PROPERTY_CANISTER_ID = process.env.PROPERTY_CANISTER_ID || "";
 const getActor = lazyActor<PropertyCanister>(idlFactory, PROPERTY_CANISTER_ID);
@@ -124,7 +125,7 @@ function toCanister(c: ClaimInput): PropertyTypes.ClaimInput {
 
 /** E2E: window.__e2e_insurance_claims = { [propertyId]: InsuranceClaim[] } stands in for the canister. */
 function e2eClaims(): Record<string, InsuranceClaim[]> | undefined {
-  return typeof window !== "undefined" ? (window as any).__e2e_insurance_claims : undefined;
+  return typeof window !== "undefined" ? e2eMock("insurance_claims") : undefined;
 }
 
 function e2eFind(store: Record<string, InsuranceClaim[]>, id: string): InsuranceClaim {

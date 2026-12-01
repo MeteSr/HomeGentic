@@ -3,6 +3,7 @@ import { idlFactory } from "@homegentic/shared/declarations/job";
 import type { _SERVICE as JobCanister } from "@homegentic/shared/types/job";
 import { unwrap } from "./candid";
 import type * as JobTypes from "@homegentic/shared/types/job";
+import { e2eMock } from "@/utils/e2eMock";
 
 /**
  * The homeowner's forwarding address for invoices (job canister inbox).
@@ -33,7 +34,7 @@ export interface EmailDraft {
 }
 
 function e2e(): { domain?: string; token?: string; drafts?: EmailDraft[] } | null {
-  return typeof window !== "undefined" ? (window as any).__e2e_inbox ?? null : null;
+  return typeof window !== "undefined" ? e2eMock("inbox") ?? null : null;
 }
 
 function fromDraft(d: JobTypes.EmailDraft): EmailDraft {

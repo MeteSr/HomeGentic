@@ -13,6 +13,7 @@ import { idlFactory } from "@homegentic/shared/declarations/report";
 import type { _SERVICE as ReportCanister } from "@homegentic/shared/types/report";
 import { canisterError, variant, variantKey } from "./candid";
 import type * as Report from "@homegentic/shared/types/report";
+import { e2eMock, hasE2eMock } from "@/utils/e2eMock";
 export { idlFactory };
 
 const REPORT_CANISTER_ID = process.env.REPORT_CANISTER_ID || "";
@@ -440,8 +441,8 @@ function createReportService() {
   },
 
   async getReport(token: string): Promise<{ link: ShareLink; snapshot: ReportSnapshot }> {
-    if (typeof window !== "undefined" && (window as any).__e2e_report) {
-      return (window as any).__e2e_report as { link: ShareLink; snapshot: ReportSnapshot };
+    if (e2eMock("report")) {
+      return e2eMock("report") as { link: ShareLink; snapshot: ReportSnapshot };
     }
     const a = await getActor();
     const result = await a.getReport(token);
@@ -461,8 +462,8 @@ function createReportService() {
   /** Monthly-costs summary attached to a report link; null when none was
    *  shared or the link is no longer viewable. */
   async getBillsSummary(token: string): Promise<BillsSummary | null> {
-    if (typeof window !== "undefined" && "__e2e_report_bills" in window) {
-      return (window as any).__e2e_report_bills as BillsSummary | null;
+    if (hasE2eMock("report_bills")) {
+      return e2eMock("report_bills") as BillsSummary | null;
     }
     const a = await getActor();
     const result = await a.getBillsSummary(token) as any[];
@@ -472,8 +473,8 @@ function createReportService() {
   /** #716: permit counts and larger contractor jobs with a waiver on file,
    *  as the report was made; null for older reports or unviewable links. */
   async getCloseout(token: string): Promise<ReportCloseout | null> {
-    if (typeof window !== "undefined" && "__e2e_report_closeout" in window) {
-      return (window as any).__e2e_report_closeout as ReportCloseout | null;
+    if (hasE2eMock("report_closeout")) {
+      return e2eMock("report_closeout") as ReportCloseout | null;
     }
     const a = await getActor();
     const [raw] = await a.getReportCloseout(token);
@@ -489,8 +490,8 @@ function createReportService() {
 
   /** Public /check lookup: the newest public report whose street address matches (anonymous query). */
   async findPublicReport(address: string): Promise<PublicReportMatch | null> {
-    if (typeof window !== "undefined" && "__e2e_public_report" in window) {
-      return (window as any).__e2e_public_report as PublicReportMatch | null;
+    if (hasE2eMock("public_report")) {
+      return e2eMock("public_report") as PublicReportMatch | null;
     }
     if (!REPORT_CANISTER_ID) return null;
     const a = await getActor();
@@ -502,13 +503,13 @@ function createReportService() {
 
   /** Settings → Privacy: while off, every Public link of the caller needs a signed-in viewer. */
   async getAllowPublicReports(): Promise<boolean> {
-    if (!REPORT_CANISTER_ID || (typeof window !== "undefined" && (window as any).__e2e_properties)) return mockAllowPublic;
+    if (!REPORT_CANISTER_ID || (e2eMock("properties"))) return mockAllowPublic;
     const a = await getActor();
     return await a.getAllowPublicReports() as boolean;
   },
 
   async setAllowPublicReports(allow: boolean): Promise<void> {
-    if (!REPORT_CANISTER_ID || (typeof window !== "undefined" && (window as any).__e2e_properties)) { mockAllowPublic = allow; return; }
+    if (!REPORT_CANISTER_ID || (e2eMock("properties"))) { mockAllowPublic = allow; return; }
     const a = await getActor();
     const result = await a.setAllowPublicReports(allow);
     if ("err" in result) throw canisterError(result.err);
