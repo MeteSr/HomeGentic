@@ -5,7 +5,7 @@ import type { IssuedSession } from "@homegentic/shared/agentSession";
 import { actorFor } from "./canister";
 import type { _SERVICE as AuthCanister } from "@homegentic/shared/types/auth";
 import type * as AuthTypes from "@homegentic/shared/types/auth";
-import { canisterError, hasErrorCode } from "@homegentic/shared/canisterError";
+import { hasErrorCode, unwrap } from "@homegentic/shared/canisterError";
 import type { UserRole } from "./authTypes";
 
 export type { UserRole, UserProfile } from "./authTypes";
@@ -14,9 +14,8 @@ export { fromProfile } from "./authTypes";
 const AUTH_CANISTER_ID = process.env.EXPO_PUBLIC_AUTH_CANISTER_ID ?? "";
 
 
-function unwrap(result: any): UserProfile {
-  if ("ok" in result) return fromProfile(result.ok);
-  throw canisterError(result.err);
+function unwrapProfile(result: { ok: AuthTypes.UserProfile } | { err: object }): UserProfile {
+  return fromProfile(unwrap(result));
 }
 
 /**
@@ -30,7 +29,7 @@ export async function getProfile(agent: HttpAgent): Promise<UserProfile | null> 
   if (!AUTH_CANISTER_ID) return null;
   const actor = actorFor<AuthCanister>(idlFactory, AUTH_CANISTER_ID, agent);
   const result = await actor.getProfile();
-  return unwrap(result);
+  return unwrapProfile(result);
 }
 
 /**
@@ -56,7 +55,7 @@ export async function register(
     email: args.email,
     phone: args.phone,
   });
-  return unwrap(result);
+  return unwrapProfile(result);
 }
 
 /**

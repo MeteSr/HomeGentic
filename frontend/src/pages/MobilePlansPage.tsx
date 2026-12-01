@@ -4,6 +4,7 @@ import { ArrowLeft, Check } from "lucide-react";
 import { paymentService } from "@/services/payment";
 import { V2_FONTS } from "@/theme";
 import type { PlanTier, BillingCycle } from "@/services/planConstants";
+import { errorMessage } from "@/services/candid";
 
 const F = V2_FONTS;
 
@@ -228,7 +229,7 @@ function ConfirmStep({
       await paymentService.startStripeCheckout(selected, cycle);
       // startStripeCheckout redirects the browser — we only reach here if it fails
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Payment failed. Please try again.");
+      setError(errorMessage(e, "Payment failed. Please try again."));
     } finally {
       setLoading(false);
     }

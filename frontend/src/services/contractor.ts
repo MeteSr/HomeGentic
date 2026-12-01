@@ -3,7 +3,7 @@ import { idlFactory } from "@homegentic/shared/declarations/contractor";
 import { serviceTypeVariant, serviceTypeFromVariant, serviceTypeLabel } from "@homegentic/shared/serviceTypes";
 import { voiceAgentFetch } from "./voiceAgentHeaders";
 import type { _SERVICE as ContractorCanister } from "@homegentic/shared/types/contractor";
-import { canisterError } from "./candid";
+import { canisterError, unwrap } from "./candid";
 import type * as ContractorTypes from "@homegentic/shared/types/contractor";
 export { idlFactory };
 
@@ -175,9 +175,8 @@ function isMockMode(): boolean {
   return (typeof window !== "undefined" && !!(window as any).__e2e_contractors) || !CONTRACTOR_CANISTER_ID;
 }
 
-function unwrap(result: any): ContractorProfile {
-  if ("ok" in result) return fromProfile(result.ok);
-  throw canisterError(result.err);
+function unwrapProfile(result: { ok: Parameters<typeof fromProfile>[0] } | { err: object }): ContractorProfile {
+  return fromProfile(unwrap(result));
 }
 
 // ─── Service factory ──────────────────────────────────────────────────────────
@@ -259,7 +258,7 @@ function createContractorService() {
 
   async register(args: RegisterContractorArgs): Promise<ContractorProfile> {
     const a = await getActor();
-    return unwrap(await a.register({
+    return unwrapProfile(await a.register({
       name:        args.name,
       specialties: args.specialties.map(serviceTypeVariant),
       email:       args.email,
@@ -269,7 +268,7 @@ function createContractorService() {
 
   async updateProfile(args: UpdateContractorArgs): Promise<ContractorProfile> {
     const a = await getActor();
-    return unwrap(await a.updateProfile({
+    return unwrapProfile(await a.updateProfile({
       name:          args.name,
       specialties:   args.specialties.map(serviceTypeVariant),
       email:         args.email,
@@ -286,7 +285,7 @@ function createContractorService() {
     const a = await getActor();
     const current = await a.getMyProfile();
     if ("err" in current) throw new Error("Create your contractor profile first");
-    return unwrap(await a.updateNotificationPrefs({
+    return unwrapProfile(await a.updateNotificationPrefs({
       notifyEmail: current.ok.notifyEmail,
       notifyPush:  [enabled],
       alertZips:   current.ok.alertZips,
@@ -422,7 +421,7 @@ function createContractorService() {
   async verifyContractor(principalText: string): Promise<ContractorProfile> {
     const { Principal: P } = await import("@icp-sdk/core/principal");
     const a = await getActor();
-    return unwrap(await a.verifyContractor(P.fromText(principalText)));
+    return unwrapProfile(await a.verifyContractor(P.fromText(principalText)));
   },
 
   reset() {

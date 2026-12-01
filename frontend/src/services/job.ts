@@ -2,7 +2,7 @@ import { lazyActor } from "./lazyActor";
 import { idlFactory } from "@homegentic/shared/declarations/job";
 import { serviceTypeVariant, jobServiceLabel } from "@homegentic/shared/serviceTypes";
 import type { _SERVICE as JobCanister } from "@homegentic/shared/types/job";
-import { canisterError, variant } from "./candid";
+import { canisterError, variant, unwrap } from "./candid";
 import type { JobCloseout, PaperKind, PermitStatus } from "./jobCloseout";
 export type { JobCloseout, PaperKind, PermitStatus } from "./jobCloseout";
 import type * as JobTypes from "@homegentic/shared/types/job";
@@ -161,9 +161,8 @@ export function isEditableRecord(job: Pick<Job, "verified" | "homeownerSigned" |
   return !job.verified && !job.homeownerSigned && !(job.contractorSigned && !job.isDiy) && !job.contractor;
 }
 
-function unwrapJob(result: any): Job {
-  if ("ok" in result) return fromJob(result.ok);
-  throw canisterError(result.err);
+function unwrapJob(result: { ok: Parameters<typeof fromJob>[0] } | { err: object }): Job {
+  return fromJob(unwrap(result));
 }
 
 // ─── Service factory ──────────────────────────────────────────────────────────

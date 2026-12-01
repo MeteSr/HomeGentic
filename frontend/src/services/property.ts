@@ -2,7 +2,7 @@ import { lazyActor } from "./lazyActor";
 import { voiceAgentFetch } from "./voiceAgentHeaders";
 import { idlFactory } from "@homegentic/shared/declarations/property";
 import type { _SERVICE as PropertyCanister } from "@homegentic/shared/types/property";
-import { canisterError, variant } from "./candid";
+import { canisterError, CanisterError, variant } from "./candid";
 import type * as PropertyTypes from "@homegentic/shared/types/property";
 export { idlFactory };
 
@@ -241,17 +241,11 @@ function fromOwnerNotification(r: PropertyTypes.OwnerNotification): OwnerNotific
   };
 }
 
-function unwrap(result: any): Property {
+function unwrapProperty(result: { ok: Parameters<typeof fromProperty>[0] } | { err: PropertyTypes.Error }): Property {
   if ("ok" in result) return fromProperty(result.ok);
-  const key = Object.keys(result.err)[0];
-  const val = result.err[key];
-  if (key === "AddressConflict") {
-    const expiresMs = Number(val) / 1_000_000;
-    const expiresDate = new Date(expiresMs).toLocaleDateString();
-    throw new Error(`Address already claimed. Verification window expires ${expiresDate}.`);
-  }
-  if (key === "DuplicateAddress") {
-    throw new Error("This address is already registered and verified by another owner.");
+  if ("AddressConflict" in result.err) {
+    const expiresDate = new Date(Number(result.err.AddressConflict) / 1_000_000).toLocaleDateString();
+    throw new CanisterError("AddressConflict", `Address already claimed. Verification window expires ${expiresDate}.`);
   }
   throw canisterError(result.err);
 }
@@ -281,7 +275,7 @@ export const propertyService = {
       squareFeet: BigInt(args.squareFeet),
       tier: variant(args.tier),
     });
-    return unwrap(result);
+    return unwrapProperty(result);
   },
 
   async getMyProperties(): Promise<Property[]> {
@@ -301,7 +295,7 @@ export const propertyService = {
     }
     const a = await getActor();
     const result = await a.getProperty(id);
-    return unwrap(result);
+    return unwrapProperty(result);
   },
 
   /** Submit a verification document for admin review.
@@ -315,7 +309,7 @@ export const propertyService = {
   ): Promise<Property> {
     const a = await getActor();
     const result = await a.submitVerification(propertyId, method, documentHash, nameOnDocument ? [nameOnDocument] : []);
-    return unwrap(result);
+    return unwrapProperty(result);
   },
 
   async getVerifyStatus(propertyId: string): Promise<VerifyClaimData> {
@@ -399,7 +393,7 @@ export const propertyService = {
   async verifyProperty(id: string, level: VerificationLevel, method?: string): Promise<Property> {
     const a = await getActor();
     const result = await a.verifyProperty(id, variant(level), method ? [method] : []);
-    return unwrap(result);
+    return unwrapProperty(result);
   },
 
   /** Step 1: seller generates a bearer-token link for this property. */
@@ -432,7 +426,7 @@ export const propertyService = {
     }
     const a = await getActor();
     const result = await a.claimTransfer(token);
-    return unwrap(result);
+    return unwrapProperty(result);
   },
 
   async cancelTransfer(propertyId: string): Promise<void> {

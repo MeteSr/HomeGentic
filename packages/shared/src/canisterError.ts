@@ -55,8 +55,8 @@ export class CanisterError extends Error {
   readonly detail: string | undefined;
   readonly retry: RetryPolicy;
 
-  constructor(code: string, detail?: string) {
-    super(messageFor(code, detail));
+  constructor(code: string, detail?: string, copy?: ErrorCopy) {
+    super(messageFor(code, detail, copy));
     this.name = "CanisterError";
     this.code = code;
     this.detail = detail;
@@ -67,11 +67,14 @@ export class CanisterError extends Error {
 /** Tags whose text payload is data, not a message (photo #Duplicate carries the existing photo's id). */
 const DATA_PAYLOAD = new Set(["Duplicate"]);
 
-function messageFor(code: string, detail: string | undefined): string {
+/** Per-call copy for tags without a text payload, e.g. `{ NotFound: "This listing no longer exists." }`. */
+export type ErrorCopy = Readonly<Partial<Record<string, string>>>;
+
+function messageFor(code: string, detail: string | undefined, copy?: ErrorCopy): string {
   // A text payload is written for a person (Errors.mo), so it wins over the
   // generic copy; Unavailable and InvalidInput always carry one.
   if (detail && !DATA_PAYLOAD.has(code)) return detail;
-  return COPY[code] ?? "Something went wrong. Please try again.";
+  return copy?.[code] ?? COPY[code] ?? "Something went wrong. Please try again.";
 }
 
 /** The `{ Tag: payload }` object of a Candid variant: its tag and text payload. */
@@ -81,9 +84,19 @@ function parts(err: object): [string, string | undefined] {
 }
 
 /** A CanisterError for a canister's `#err` value. */
-export function canisterError(err: object): CanisterError {
+export function canisterError(err: object, copy?: ErrorCopy): CanisterError {
   const [code, detail] = parts(err);
-  return new CanisterError(code, detail);
+  return new CanisterError(code, detail, copy);
+}
+
+/**
+ * Unwrap a Candid `Result`: returns `ok`, or throws a CanisterError whose
+ * message is plain copy for the person and whose `code` is the variant tag.
+ * `copy` overrides the shared copy for this call's payload-less tags.
+ */
+export function unwrap<T>(result: { ok: T } | { err: object }, copy?: ErrorCopy): T {
+  if ("ok" in result) return result.ok;
+  throw canisterError(result.err, copy);
 }
 
 /** The person-facing message for a canister `#err` value. */

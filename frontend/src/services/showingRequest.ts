@@ -15,7 +15,8 @@
 
 import { lazyActor } from "./lazyActor";
 import { idlFactory } from "@homegentic/shared/declarations/listing";
-import { listingErrorMessage } from "./fsbo";
+import { LISTING_COPY } from "./fsbo";
+import { unwrap } from "./candid";
 import { voiceAgentFetch } from "./voiceAgentHeaders";
 import type { _SERVICE as ListingCanister } from "@homegentic/shared/types/listing";
 import type * as Listing from "@homegentic/shared/types/listing";
@@ -44,9 +45,8 @@ function isMockMode(): boolean {
   return !LISTING_CANISTER_ID || (typeof window !== "undefined" && !!(window as any).__e2e_properties);
 }
 
-function unwrap<T>(result: { ok: T } | { err: unknown }): T {
-  if ("err" in result) throw new Error(listingErrorMessage(result.err));
-  return result.ok;
+function listingUnwrap<T>(result: { ok: T } | { err: object }): T {
+  return unwrap(result, LISTING_COPY);
 }
 
 export function fromShowing(r: Listing.ShowingRequest): ShowingRequest {
@@ -76,7 +76,7 @@ function createShowingRequestService() {
   async function respond(propertyId: string, id: string, response: Listing.ShowingResponse, patch: Partial<ShowingRequest>): Promise<ShowingRequest> {
     if (isMockMode()) return _update(id, patch);
     const actor = await getActor();
-    return fromShowing(unwrap(await actor.respondToShowing(propertyId, id, response)));
+    return fromShowing(listingUnwrap(await actor.respondToShowing(propertyId, id, response)));
   }
 
   return {
@@ -110,7 +110,7 @@ function createShowingRequestService() {
     async getByProperty(propertyId: string): Promise<ShowingRequest[]> {
       if (isMockMode()) return _store.filter((r) => r.propertyId === propertyId).reverse();
       const actor = await getActor();
-      return (unwrap(await actor.getShowingRequests(propertyId)) as any[]).map(fromShowing);
+      return (listingUnwrap(await actor.getShowingRequests(propertyId)) as any[]).map(fromShowing);
     },
 
     accept(propertyId: string, id: string): Promise<ShowingRequest> {

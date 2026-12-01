@@ -10,7 +10,7 @@ import { lazyActor } from "./lazyActor";
 import { idlFactory } from "@homegentic/shared/declarations/property";
 import type { _SERVICE as PropertyCanister } from "@homegentic/shared/types/property";
 import type * as PropertyTypes from "@homegentic/shared/types/property";
-import { canisterError } from "./candid";
+import { unwrap } from "./candid";
 import { isoDateMs } from "./insurancePolicy";
 import { csvCell } from "@/utils/csv";
 
@@ -203,11 +203,6 @@ function e2eFind(store: Record<string, InventoryItem[]>, id: string): InventoryI
     .find((x) => x.id === id);
   if (!i) throw new Error("Item not found");
   return i;
-}
-
-function unwrap<T>(res: { ok: T } | { err: PropertyTypes.Error }): T {
-  if ("err" in res) throw canisterError(res.err);
-  return res.ok;
 }
 
 export const inventoryService = {

@@ -12,6 +12,7 @@ import { Layout } from "@/components/Layout";
 import { Panel } from "@/components/hud";
 import { SHELL_PAGE_MIN_HEIGHT } from "@/components/dashboardV3/chrome";
 import { askAboutProblem, problemQuotePrefill, MAX_PROBLEM_PHOTO_MB, type ProblemHelp } from "@/services/problemHelp";
+import { errorMessage } from "@/services/candid";
 
 const MONO = "'JetBrains Mono',monospace";
 const SERIF = "'Bricolage Grotesque',system-ui,sans-serif";
@@ -87,7 +88,7 @@ export default function ProblemHelpPage() {
     try {
       setHelp(await askAboutProblem(description, photo));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "We couldn't get suggestions right now. Please try again.");
+      setError(errorMessage(e, "We couldn't get suggestions right now. Please try again."));
     } finally {
       setBusy(false);
     }

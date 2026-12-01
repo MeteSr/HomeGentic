@@ -5,6 +5,7 @@ import { quoteService, type Quote } from "@/services/quote";
 import { referralService } from "@/services/referralService";
 import { PLANS } from "@/services/planConstants";
 import { V2_COLORS, V2_FONTS, V2_RADIUS } from "@/theme";
+import { errorMessage } from "@/services/candid";
 
 const C = V2_COLORS;
 const F = V2_FONTS;
@@ -97,7 +98,7 @@ export function ReferralCardBox({ card, justSaved }: { card: ReferralCard | null
       const url = await feeService.startReferralCardSetup(`${window.location.origin}/settings?tab=subscription`);
       window.location.assign(url);
     } catch (e: any) {
-      setError(e?.message ?? "Couldn't open the card form just now.");
+      setError(errorMessage(e, "Couldn't open the card form just now."));
       setOpening(false);
     }
   };

@@ -1,7 +1,7 @@
 import { idlFactory } from "@homegentic/shared/declarations/property";
 import type { _SERVICE as PropertyCanister, RoomRecord } from "@homegentic/shared/types/property";
 import { lazyActor } from "./lazyActor";
-import { canisterError } from "./candid";
+import { unwrap } from "./candid";
 
 // Rooms and fixtures live on the property canister (merged from the old room canister).
 const getActor = lazyActor<PropertyCanister>(idlFactory, () => (process.env as any).PROPERTY_CANISTER_ID || "");
@@ -92,11 +92,6 @@ function mapRoom(r: RoomRecord): Room {
     createdAt: BigInt(r.createdAt),
     updatedAt: BigInt(r.updatedAt),
   };
-}
-
-function unwrap<T>(result: { ok: T } | { err: object }): T {
-  if ("ok" in result) return result.ok;
-  throw canisterError(result.err);
 }
 
 // ─── Service factory ──────────────────────────────────────────────────────────

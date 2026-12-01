@@ -8,6 +8,7 @@
  */
 
 import { lazyActor } from "./lazyActor";
+import { unwrap, type ErrorCopy } from "./candid";
 import { idlFactory } from "@homegentic/shared/declarations/listing";
 import type { Property } from "./property";
 import type { _SERVICE as ListingCanister } from "@homegentic/shared/types/listing";
@@ -149,20 +150,14 @@ function isMockMode(): boolean {
   return !LISTING_CANISTER_ID || (typeof window !== "undefined" && !!(window as any).__e2e_properties);
 }
 
-function unwrap<T>(result: { ok: T } | { err: unknown }): T {
-  if ("err" in result) throw new Error(listingErrorMessage(result.err));
-  return result.ok;
-}
+/** Listing copy for the payload-less tags; the rest use the shared copy. */
+export const LISTING_COPY: ErrorCopy = {
+  NotAuthorized: "You don't have permission to do that.",
+  NotFound:      "This listing no longer exists.",
+};
 
-export function listingErrorMessage(err: unknown): string {
-  if (err && typeof err === "object") {
-    const [key, val] = Object.entries(err as Record<string, unknown>)[0] ?? [];
-    if (key === "InvalidInput" && typeof val === "string") return val;
-    if (key === "NotAuthorized") return "You don't have permission to do that.";
-    if (key === "NotFound")      return "This listing no longer exists.";
-    if (key) return key;
-  }
-  return String(err);
+function listingUnwrap<T>(result: { ok: T } | { err: object }): T {
+  return unwrap(result, LISTING_COPY);
 }
 
 export function fromPublicListing(r: ListingTypes.PublicFsboListing): FsboPublicListing {
@@ -282,7 +277,7 @@ function createFsboService() {
         return (await this.getRecord(propertyId))!;
       }
       const actor = await getActor();
-      const d = unwrap(await actor.saveFsboDraft(propertyId, BigInt(Math.round(listPriceCents)), desc ? [desc] : [], BigInt(step)));
+      const d = listingUnwrap(await actor.saveFsboDraft(propertyId, BigInt(Math.round(listPriceCents)), desc ? [desc] : [], BigInt(step)));
       return recordFromDraft(propertyId, d);
     },
 
@@ -330,7 +325,7 @@ function createFsboService() {
         return recordFromLive(updated);
       }
       const actor = await getActor();
-      return recordFromLive(fromPublicListing(unwrap(await actor.updateFsboPrice(propertyId, BigInt(Math.round(listPriceCents))))));
+      return recordFromLive(fromPublicListing(listingUnwrap(await actor.updateFsboPrice(propertyId, BigInt(Math.round(listPriceCents))))));
     },
 
     /**
@@ -351,8 +346,8 @@ function createFsboService() {
       }
       const actor = await getActor();
       const live = (await actor.getFsboListing(propertyId)) as any[];
-      if (live[0]) unwrap(await actor.deactivateFsboListing(propertyId));
-      else unwrap(await actor.discardFsboDraft(propertyId));
+      if (live[0]) listingUnwrap(await actor.deactivateFsboListing(propertyId));
+      else listingUnwrap(await actor.discardFsboDraft(propertyId));
     },
 
     /** Asking-price history of a live listing, oldest first. */
@@ -385,7 +380,7 @@ function createFsboService() {
         return;
       }
       const actor = await getActor();
-      unwrap(await actor.setFsboScoreVisible(propertyId, visible));
+      listingUnwrap(await actor.setFsboScoreVisible(propertyId, visible));
     },
 
     async isScoreHidden(propertyId: string): Promise<boolean> {

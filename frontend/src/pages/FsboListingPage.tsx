@@ -23,6 +23,7 @@ import { showingRequestService } from "@/services/showingRequest";
 import { V2_COLORS, V2_FONTS } from "@/theme";
 import { useBreakpoint } from "@/hooks/useBreakpoint";
 import { isValidEmailOrPhone } from "@/utils/validators";
+import { errorMessage } from "@/services/candid";
 
 // PlayCanvas is ~580 KB gzipped; load it only for listings that have panoramas.
 const PlayCanvas360Viewer = lazy(() => import("@/components/PlayCanvas360Viewer"));
@@ -70,7 +71,7 @@ export function ShowingRequestForm({ propertyId }: { propertyId: string }) {
       await showingRequestService.create({ propertyId, name, contact, preferredTime: time });
       setSent(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't send your request. Please try again.");
+      setError(errorMessage(err, "Couldn't send your request. Please try again."));
     } finally {
       setSending(false);
     }

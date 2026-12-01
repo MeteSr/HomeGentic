@@ -15,7 +15,7 @@ import { idlFactory } from "@homegentic/shared/declarations/job";
 import type { _SERVICE as JobCanister } from "@homegentic/shared/types/job";
 import type * as JobTypes from "@homegentic/shared/types/job";
 import type { IcsEvent } from "@homegentic/shared/ics";
-import { canisterError } from "./candid";
+import { unwrap } from "./candid";
 import { collectCalendarEvents, feedVersion } from "./calendarEvents";
 import { propertyService } from "./property";
 import { jobService } from "./job";
@@ -49,11 +49,6 @@ interface E2eCalendar {
 
 function e2e(): E2eCalendar | null {
   return typeof window !== "undefined" ? ((window as any).__e2e_calendar ?? null) : null;
-}
-
-function unwrap<T>(r: { ok: T } | { err: JobTypes.Error }): T {
-  if ("ok" in r) return r.ok;
-  throw canisterError(r.err);
 }
 
 const toWire = (e: IcsEvent): JobTypes.CalendarEvent => ({

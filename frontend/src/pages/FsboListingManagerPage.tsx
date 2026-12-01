@@ -45,6 +45,7 @@ import ShowingCalendar                        from "@/components/ShowingCalendar
 import FsboOfferPanel                         from "@/components/FsboOfferPanel";
 import FsboPanel                              from "@/components/FsboPanel";
 import ListingPhotoManager                    from "@/components/ListingPhotoManager";
+import { errorMessage } from "@/services/candid";
 
 // ─── Design tokens ────────────────────────────────────────────────────────────
 
@@ -234,7 +235,7 @@ export default function FsboListingManagerPage() {
       }
     } catch (err) {
       setRecord(null);
-      setError(err instanceof Error ? err.message : "Couldn't load your listing.");
+      setError(errorMessage(err, "Couldn't load your listing."));
     }
   }, [propertyId]);
 
@@ -265,7 +266,7 @@ export default function FsboListingManagerPage() {
     try {
       await action();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't save. Please try again.");
+      setError(errorMessage(err, "Couldn't save. Please try again."));
     } finally {
       setBusy(false);
     }

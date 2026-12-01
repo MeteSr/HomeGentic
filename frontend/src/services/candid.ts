@@ -26,4 +26,4 @@ export function variantKey<V extends object>(value: V): VariantKey<V> {
  * `canisterError(err)` rather than `new Error(candidErrorMessage(err))` so the
  * catcher can still read the tag and retry policy.
  */
-export { canisterErrorMessage as candidErrorMessage, canisterError, CanisterError, errorMessage, hasErrorCode, isRetryable } from "@homegentic/shared/canisterError";
+export { canisterErrorMessage as candidErrorMessage, canisterError, CanisterError, errorMessage, hasErrorCode, isRetryable, unwrap, type ErrorCopy } from "@homegentic/shared/canisterError";

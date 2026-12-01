@@ -24,6 +24,7 @@ import {
 } from "@/services/fsboOffer";
 import { V2_COLORS, V2_FONTS } from "@/theme";
 import { formatCents } from "@/utils/format";
+import { errorMessage } from "@/services/candid";
 
 const UI = {
   ink:      V2_COLORS.ink,
@@ -76,7 +77,7 @@ function OfferRow({ offer, underContract, onUpdate, onAccepted }: OfferRowProps)
     try {
       await action();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't save. Please try again.");
+      setError(errorMessage(err, "Couldn't save. Please try again."));
     } finally {
       setBusy(false);
     }

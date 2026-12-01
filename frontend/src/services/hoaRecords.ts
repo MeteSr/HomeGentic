@@ -9,7 +9,7 @@ import { lazyActor } from "./lazyActor";
 import { idlFactory } from "@homegentic/shared/declarations/property";
 import type { _SERVICE as PropertyCanister } from "@homegentic/shared/types/property";
 import type * as PropertyTypes from "@homegentic/shared/types/property";
-import { canisterError } from "./candid";
+import { unwrap } from "./candid";
 import { isoDateMs } from "./insurancePolicy";
 
 const PROPERTY_CANISTER_ID = (process.env as any).PROPERTY_CANISTER_ID || "";
@@ -190,11 +190,6 @@ function e2e(): E2EHoa | undefined {
 }
 const e2eId = () => `e2e-${Math.random().toString(36).slice(2, 10)}`;
 const strip = <T extends { propertyId: string }>({ propertyId: _p, ...rest }: T) => rest;
-
-function unwrap<T>(res: { ok: T } | { err: PropertyTypes.Error }): T {
-  if ("err" in res) throw canisterError(res.err);
-  return res.ok;
-}
 
 export const hoaService = {
   async listReviews(propertyId: string): Promise<ReviewRequest[]> {

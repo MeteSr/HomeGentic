@@ -1,7 +1,7 @@
 import { lazyActor } from "./lazyActor";
 import { idlFactory } from "@homegentic/shared/declarations/job";
 import type { _SERVICE as JobCanister } from "@homegentic/shared/types/job";
-import { canisterError } from "./candid";
+import { unwrap } from "./candid";
 import type * as JobTypes from "@homegentic/shared/types/job";
 
 /**
@@ -34,11 +34,6 @@ export interface EmailDraft {
 
 function e2e(): { domain?: string; token?: string; drafts?: EmailDraft[] } | null {
   return typeof window !== "undefined" ? (window as any).__e2e_inbox ?? null : null;
-}
-
-function unwrap<T>(r: any): T {
-  if ("ok" in r) return r.ok as T;
-  throw canisterError(r.err);
 }
 
 function fromDraft(d: JobTypes.EmailDraft): EmailDraft {

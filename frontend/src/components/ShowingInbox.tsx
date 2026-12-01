@@ -10,6 +10,7 @@
 import React, { useState } from "react";
 import { showingRequestService, contactHref, type ShowingRequest } from "@/services/showingRequest";
 import { V2_COLORS, V2_FONTS } from "@/theme";
+import { errorMessage } from "@/services/candid";
 
 const UI = {
   ink:      V2_COLORS.ink,
@@ -48,7 +49,7 @@ function ShowingRow({ request, onUpdate }: RowProps) {
       onUpdate(await action());
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't save. Please try again.");
+      setError(errorMessage(err, "Couldn't save. Please try again."));
       return false;
     } finally {
       setBusy(false);

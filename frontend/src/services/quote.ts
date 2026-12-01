@@ -4,7 +4,7 @@ import { serviceTypeVariant, serviceTypeFromVariant, serviceSubtypeKey, serviceS
 import { ibeEncryptAmount, ibeDecryptBids, sealedBidIdentity, type RevealedBid as SealedRevealedBid } from "./sealedBid";
 import type { UsageCategory, UsageSummary } from "./quoteUsage";
 import type { _SERVICE as QuoteCanister } from "@homegentic/shared/types/quote";
-import { canisterError, variant, type VariantKey } from "./candid";
+import { canisterError, variant, type VariantKey, unwrap } from "./candid";
 import type * as QuoteTypes from "@homegentic/shared/types/quote";
 export { idlFactory };
 
@@ -76,10 +76,8 @@ function usageFromCanister(raw: QuoteTypes.UsageSummary): UsageSummary {
   };
 }
 
-function unwrapUnit(result: any): void {
-  if ("err" in result) {
-    throw canisterError(result.err);
-  }
+function unwrapUnit(result: { ok: unknown } | { err: object }): void {
+  unwrap(result);
 }
 
 const URGENCY_MAP: Record<string, Urgency> = {
@@ -143,9 +141,8 @@ function fromQuote(raw: QuoteTypes.Quote): Quote {
   };
 }
 
-function unwrapRequest(result: any): QuoteRequest {
-  if ("ok" in result) return fromRequest(result.ok);
-  throw canisterError(result.err);
+function unwrapRequest(result: { ok: Parameters<typeof fromRequest>[0] } | { err: object }): QuoteRequest {
+  return fromRequest(unwrap(result));
 }
 
 /**

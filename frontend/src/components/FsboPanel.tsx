@@ -23,6 +23,7 @@ import {
 } from "@/services/fsbo";
 import type { Property } from "@/services/property";
 import { V2_COLORS, V2_FONTS } from "@/theme";
+import { errorMessage } from "@/services/candid";
 
 const UI = {
   ink:      V2_COLORS.ink,
@@ -104,7 +105,7 @@ export default function FsboPanel({ propertyId, score, verifiedJobCount, hasRepo
     try {
       onChange(await action());
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't save. Please try again.");
+      setError(errorMessage(err, "Couldn't save. Please try again."));
     } finally {
       setSaving(false);
     }

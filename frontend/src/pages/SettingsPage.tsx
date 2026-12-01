@@ -583,7 +583,7 @@ function SmsAlertsRow({ relay, desc, last }: { relay: RelayPrefs; desc: string; 
     try {
       await action();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      setError(errorMessage(err, "Something went wrong"));
     } finally {
       setBusy(false);
     }

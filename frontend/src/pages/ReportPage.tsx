@@ -15,6 +15,7 @@ import { formatCents, formatIsoDate } from "@/utils/format";
 import { SignedRecordPanel } from "@/components/SignedRecordPanel";
 import { attestationService } from "@/services/attestation";
 import { scoreFromReportJobs } from "@/services/scoreService";
+import { errorMessage } from "@/services/candid";
 
 const UI = {
   ink:      V2_COLORS.ink,
@@ -112,7 +113,7 @@ export default function ReportPage() {
       if (msg.includes("expired"))       setState("expired");
       else if (msg.includes("revoked"))  setState("revoked");
       else if (msg.includes("not found")) setState("notfound");
-      else { setError(err.message); setState("error"); }
+      else { setError(errorMessage(err, "We couldn't load this report.")); setState("error"); }
     });
   }, [token]);
 

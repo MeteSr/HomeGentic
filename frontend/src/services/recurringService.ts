@@ -1,7 +1,7 @@
 import { lazyActor } from "./lazyActor";
 import { idlFactory } from "@homegentic/shared/declarations/recurring";
 import type { _SERVICE as RecurringCanister } from "@homegentic/shared/types/recurring";
-import { canisterError, variant } from "./candid";
+import { canisterError, variant, unwrap } from "./candid";
 import type * as RecurringTypes from "@homegentic/shared/types/recurring";
 export { idlFactory };
 
@@ -120,14 +120,12 @@ function fromVisitLog(raw: RecurringTypes.VisitLog): VisitLog {
   };
 }
 
-function unwrapService(result: any): RecurringService {
-  if ("ok" in result) return fromService(result.ok);
-  throw canisterError(result.err);
+function unwrapService(result: { ok: Parameters<typeof fromService>[0] } | { err: object }): RecurringService {
+  return fromService(unwrap(result));
 }
 
-function unwrapVisit(result: any): VisitLog {
-  if ("ok" in result) return fromVisitLog(result.ok);
-  throw canisterError(result.err);
+function unwrapVisit(result: { ok: Parameters<typeof fromVisitLog>[0] } | { err: object }): VisitLog {
+  return fromVisitLog(unwrap(result));
 }
 
 // ─── Service factory ──────────────────────────────────────────────────────────

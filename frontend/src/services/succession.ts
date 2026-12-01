@@ -20,7 +20,7 @@ import { lazyActor } from "./lazyActor";
 import { idlFactory } from "@homegentic/shared/declarations/property";
 import type { _SERVICE as PropertyCanister } from "@homegentic/shared/types/property";
 import type * as PropertyTypes from "@homegentic/shared/types/property";
-import { canisterError, variant } from "./candid";
+import { canisterError, variant, unwrap } from "./candid";
 
 const PROPERTY_CANISTER_ID = (process.env as any).PROPERTY_CANISTER_ID || "";
 const getActor = lazyActor<PropertyCanister>(idlFactory, PROPERTY_CANISTER_ID);
@@ -141,11 +141,6 @@ function claimFrom(c: PropertyTypes.SuccessionClaim): SuccessionClaim {
 
 function successorFrom(s: PropertyTypes.Successor): Successor {
   return { name: s.name, email: s.email, relationship: s.relationship, token: s.token, namedAt: nsToMs(s.namedAt) };
-}
-
-function unwrap<T>(res: { ok: T } | { err: PropertyTypes.Error }): T {
-  if ("err" in res) throw canisterError(res.err);
-  return res.ok;
 }
 
 interface E2EStore {

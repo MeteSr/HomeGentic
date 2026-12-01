@@ -12,6 +12,7 @@ import { roomService, type Room } from "@/services/room";
 import { homeWarrantyService, type HomeWarrantyPlan } from "@/services/homeWarranty";
 import { renewalStatus } from "@/services/insurancePolicy";
 import { V2_COLORS, V2_FONTS } from "@/theme";
+import { errorMessage } from "@/services/candid";
 
 const UI = {
   ink:      V2_COLORS.ink,
@@ -214,7 +215,7 @@ function ScanDocumentPanel({ properties }: { properties: Property[] }) {
       });
       setStep("confirm");
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Extraction failed");
+      setError(errorMessage(err, "Extraction failed"));
       setStep("idle");
     }
   }
@@ -248,7 +249,7 @@ function ScanDocumentPanel({ properties }: { properties: Property[] }) {
       setStep("idle");
       setExtraction(null);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Couldn't save");
+      setError(errorMessage(err, "Couldn't save"));
     } finally {
       setSaving(false);
     }

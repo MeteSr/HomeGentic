@@ -16,6 +16,7 @@ import { reportService, ReportSnapshot, ShareLink } from "@/services/report";
 import { getScoreGrade, scoreFromReportJobs } from "@/services/scoreService";
 import { attestationService } from "@/services/attestation";
 import { V2_COLORS, V2_FONTS } from "@/theme";
+import { errorMessage } from "@/services/candid";
 
 const UI = {
   ink:      V2_COLORS.ink,
@@ -153,7 +154,7 @@ export default function BadgePage() {
     if (!token) { setState("error"); setError("No token"); return; }
     reportService.getReport(token)
       .then(({ link, snapshot }) => { setLink(link); setSnapshot(snapshot); setState("loaded"); })
-      .catch((err: Error) => { setError(err.message); setState("error"); });
+      .catch((err: unknown) => { setError(errorMessage(err, "This badge link is invalid or has expired.")); setState("error"); });
   }, [token]);
 
   const [onChainScore, setOnChainScore] = useState<number | null>(null);

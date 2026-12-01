@@ -65,6 +65,11 @@ describe("listing helpers", () => {
     expect(listingErrorMessage({ InvalidInput: "This offer is closed" })).toBe("This offer is closed");
     expect(listingErrorMessage({ NotAuthorized: null })).toMatch(/only the seller/i);
   });
+
+  it("never shows a bare tag for the shared errors", () => {
+    expect(listingErrorMessage({ Paused: null })).toMatch(/down for maintenance/i);
+    expect(listingErrorMessage({ RateLimited: null })).toMatch(/wait a minute/i);
+  });
 });
 
 describe("listingSummary", () => {

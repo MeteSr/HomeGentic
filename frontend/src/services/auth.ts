@@ -1,7 +1,7 @@
 import { lazyActor } from "./lazyActor";
 import { idlFactory } from "@homegentic/shared/declarations/auth";
 import type { _SERVICE as AuthCanister } from "@homegentic/shared/types/auth";
-import { canisterError, variant } from "./candid";
+import { canisterError, variant, unwrap } from "./candid";
 import type * as AuthTypes from "@homegentic/shared/types/auth";
 export { idlFactory };
 
@@ -53,9 +53,8 @@ function fromProfile(raw: AuthTypes.UserProfile): UserProfile {
   };
 }
 
-function unwrap(result: any): UserProfile {
-  if ("ok" in result) return fromProfile(result.ok);
-  throw canisterError(result.err);
+function unwrapProfile(result: { ok: Parameters<typeof fromProfile>[0] } | { err: object }): UserProfile {
+  return fromProfile(unwrap(result));
 }
 
 export const authService = {
@@ -70,19 +69,19 @@ export const authService = {
       email: args.email,
       phone: args.phone,
     });
-    return unwrap(result);
+    return unwrapProfile(result);
   },
 
   async getProfile(): Promise<UserProfile> {
     const a = await getActor();
     const result = await a.getProfile();
-    return unwrap(result);
+    return unwrapProfile(result);
   },
 
   async updateProfile(args: { email: string; phone: string }): Promise<UserProfile> {
     const a = await getActor();
     const result = await a.updateProfile(args);
-    return unwrap(result);
+    return unwrapProfile(result);
   },
 
   async recordLogin(): Promise<void> {

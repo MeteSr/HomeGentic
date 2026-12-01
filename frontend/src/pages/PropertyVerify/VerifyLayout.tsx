@@ -4,6 +4,7 @@ import { Layout } from "@/components/Layout";
 import { propertyService } from "@/services/property";
 import type { VerifyClaimData, VerifyContextValue } from "./types";
 import { V2_COLORS, V2_FONTS } from "@/theme";
+import { errorMessage } from "@/services/candid";
 
 const VerifyContext = createContext<VerifyContextValue | null>(null);
 
@@ -26,7 +27,7 @@ export default function VerifyLayout() {
       const data = await propertyService.getVerifyStatus(id);
       setClaim(data);
     } catch (err: any) {
-      setError(err?.message ?? "Failed to load verification status.");
+      setError(errorMessage(err, "Failed to load verification status."));
     } finally {
       setLoading(false);
     }
