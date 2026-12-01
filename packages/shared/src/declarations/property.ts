@@ -502,6 +502,27 @@ export const idlFactory = ({ IDL }: any) => {
     createdAt:  IDL.Int,
     updatedAt:  IDL.Int,
   });
+  const RoomFields = {
+    name:       IDL.Text,
+    floorName:  IDL.Text,
+    floorType:  IDL.Text,
+    paintColor: IDL.Text,
+    paintBrand: IDL.Text,
+    paintCode:  IDL.Text,
+    notes:      IDL.Text,
+  };
+  const CreateRoomArgs = IDL.Record({ propertyId: IDL.Text, ...RoomFields });
+  const UpdateRoomArgs = IDL.Record(RoomFields);
+  const AddFixtureArgs = IDL.Record({
+    brand:          IDL.Text,
+    model:          IDL.Text,
+    serialNumber:   IDL.Text,
+    installedDate:  IDL.Text,
+    warrantyExpiry: IDL.Text,
+    notes:          IDL.Text,
+  });
+  const RoomResult = IDL.Variant({ ok: RoomRecord, err: Error });
+  const RoomMetrics = IDL.Record({ totalRooms: IDL.Nat, totalFixtures: IDL.Nat });
 
   const AddressMatch = IDL.Record({
     id:      IDL.Text,
@@ -525,6 +546,14 @@ export const idlFactory = ({ IDL }: any) => {
     schema:  IDL.Func([], [IDL.Text], ["query"]),
     execute: IDL.Func([IDL.Text], [OqlResult], ["query"]),
     getRoomsByProperty: IDL.Func([IDL.Text], [IDL.Vec(RoomRecord)], ["query"]),
+    createRoom:     IDL.Func([CreateRoomArgs], [RoomResult], []),
+    getRoom:        IDL.Func([IDL.Text], [RoomResult], ["query"]),
+    updateRoom:     IDL.Func([IDL.Text, UpdateRoomArgs], [RoomResult], []),
+    deleteRoom:     IDL.Func([IDL.Text], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
+    addFixture:     IDL.Func([IDL.Text, AddFixtureArgs], [RoomResult], []),
+    updateFixture:  IDL.Func([IDL.Text, IDL.Text, AddFixtureArgs], [RoomResult], []),
+    removeFixture:  IDL.Func([IDL.Text, IDL.Text], [RoomResult], []),
+    getRoomMetrics: IDL.Func([], [RoomMetrics], ["query"]),
     registerProperty: IDL.Func([RegisterArgs], [IDL.Variant({ ok: Property, err: Error })], []),
     getMyProperties: IDL.Func([], [IDL.Vec(Property)], ["query"]),
     getProperty: IDL.Func([IDL.Text], [IDL.Variant({ ok: Property, err: Error })], ["query"]),

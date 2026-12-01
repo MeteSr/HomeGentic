@@ -20,8 +20,8 @@ import {
   getZipStats,
   getNeighborhoodPublicKey,
   computePropertyScore,
-  neighbourhoodIdlFactory,
 } from "@/services/market";
+import { idlFactory as neighbourhoodIdlFactory } from "@homegentic/shared/declarations/market";
 import type { ZipStats } from "@/services/market";
 import { propertyService } from "@/services/property";
 import { jobService } from "@/services/job";
