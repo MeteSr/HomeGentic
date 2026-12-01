@@ -875,3 +875,33 @@ describe("predictMaintenance — climate zone lifespan effects (12.2.7)", () => 
     expect(report.climateZone.id).toBe("mixed");
   });
 });
+
+// ─── chat: posts to the voice Worker the deploys configure ───────────────────
+// It used to read VITE_AGENT_URL, which no deploy sets, so production builds
+// sent the maintenance chat to http://localhost:8787.
+
+describe("maintenanceService.chat", () => {
+  it("streams from VITE_VOICE_AGENT_URL/api/maintenance/chat", async () => {
+    vi.stubEnv("VITE_VOICE_AGENT_URL", "https://worker.example");
+    const body = new ReadableStream({
+      start(c) {
+        c.enqueue(new TextEncoder().encode('data: {"text":"Replace the filter."}\n\ndata: [DONE]\n\n'));
+        c.close();
+      },
+    });
+    const fetchSpy = vi.fn().mockResolvedValue({ ok: true, status: 200, body });
+    vi.doMock("@/services/voiceAgentHeaders", () => ({
+      voiceAgentHeaders: () => ({}),
+      voiceAgentFetch: fetchSpy,
+    }));
+    try {
+      const chunks: string[] = [];
+      for await (const t of maintenanceService.chat("hvac?", { yearBuilt: 2000 })) chunks.push(t);
+      expect(fetchSpy.mock.calls[0][0]).toBe("https://worker.example/api/maintenance/chat");
+      expect(chunks).toEqual(["Replace the filter."]);
+    } finally {
+      vi.doUnmock("@/services/voiceAgentHeaders");
+      vi.unstubAllEnvs();
+    }
+  });
+});
