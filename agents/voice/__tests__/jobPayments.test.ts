@@ -11,6 +11,13 @@
  * JP.5 webhook: completed (paid / processing), async succeeded / failed, expired
  * JP.6 a referral fee settled another way is refunded from HomeGentic's share
  * JP.7 the canister's refusal reaches the homeowner as a 400 with its message
+ * JP.8 S-7 (security audit 2026-11-30): no checkout unless Stripe's account
+ *      for the payout names the quote's contractor
+ * JP.9 S-2: one start per job at a time (a lock around the start)
+ * JP.10 S-2: a payment the canister reports as not needed is refunded in full
+ *      once it has gone through
+ * JP.11 S-1: a refund of HomeGentic's share that was already made isn't made
+ *      again on a retried event
  */
 
 import { describe, it, expect, jest } from "@jest/globals";
@@ -44,14 +51,21 @@ function ledger(over: Partial<PaymentLedger> = {}) {
     prepare: jest.fn(async (_q: string, _payer: string) => TERMS),
     getPayment: jest.fn(async (_q: string) => null as any),
     record: jest.fn(async (_q: string, _payer: string, _m: "Bank" | "Card", _r: number, _ref: string) => {}),
-    update: jest.fn(async (_q: string, _ref: string, _s: string, _pi: string) => ({ refundCents: 0 })),
+    update: jest.fn(async (_q: string, _ref: string, _s: string, _pi: string) => ({
+      refundCents: 0,
+      refundPayment: false,
+    })),
     ...over,
   } satisfies PaymentLedger;
 }
 
 function stripe(over: Record<string, any> = {}) {
   return {
-    accounts: { create: jest.fn(async (_a: any) => ({ id: "acct_new" })) },
+    accounts: {
+      create: jest.fn(async (_a: any) => ({ id: "acct_new" })),
+      retrieve: jest.fn(async (id: string) => ({ id, metadata: { icp_principal: PRO } })),
+    },
+    refunds: { create: jest.fn(async (_a: any, _o: any) => ({ id: "re_1" })) },
     accountLinks: { create: jest.fn(async (_a: any) => ({ url: "https://connect.stripe.com/setup/x" })) },
     checkout: {
       sessions: {
@@ -63,7 +77,10 @@ function stripe(over: Record<string, any> = {}) {
     paymentIntents: {
       retrieve: jest.fn(async (_id: string, _o: any) => ({ id: "pi_1", latest_charge: { application_fee: "fee_1" } })),
     },
-    applicationFees: { createRefund: jest.fn(async (_id: string, _a: any) => ({ id: "fr_1" })) },
+    applicationFees: {
+      retrieve: jest.fn(async (id: string) => ({ id, amount_refunded: 0 })),
+      createRefund: jest.fn(async (_id: string, _a: any) => ({ id: "fr_1" })),
+    },
     ...over,
   } as any;
 }
@@ -258,7 +275,7 @@ describe("JP.5 webhook events", () => {
 describe("JP.6 refunding HomeGentic's share", () => {
   it("refunds the referral fee from the application fee when the canister says so", async () => {
     const s = stripe();
-    const l = ledger({ update: jest.fn(async () => ({ refundCents: 3_600 })) });
+    const l = ledger({ update: jest.fn(async () => ({ refundCents: 3_600, refundPayment: false })) });
     await handleJobPaymentEvent(
       "checkout.session.completed",
       {
@@ -274,7 +291,7 @@ describe("JP.6 refunding HomeGentic's share", () => {
     expect(s.applicationFees.createRefund).toHaveBeenCalledWith(
       "fee_1",
       { amount: 3_600 },
-      { idempotencyKey: ["jp", "refund", "pi_1"].join("-") },
+      { idempotencyKey: ["jp", "refund", "pi_1", "3600"].join("-") },
     );
   });
 });
@@ -312,5 +329,80 @@ describe("JP.7 refusals", () => {
       }),
     );
     expect(out.status).toBe(403);
+  });
+});
+
+describe("JP.8 the payout account must be the contractor's", () => {
+  it("won't open a checkout to an account Stripe doesn't tie to the contractor", async () => {
+    const s = stripe();
+    s.accounts.retrieve = jest.fn(async (id: string) => ({ id, metadata: { icp_principal: "someone-else" } }));
+    const err = jest.spyOn(console, "error").mockImplementation(() => {});
+    const out = await startJobPayment(OWNER, "Q_1", "bank", RETURN, s, ledger());
+    err.mockRestore();
+    expect(out.status).toBe(409);
+    expect(s.accounts.retrieve).toHaveBeenCalledWith("acct_1");
+    expect(s.checkout.sessions.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("JP.9 one start per job at a time", () => {
+  it("refuses a second start while one is running, and frees the lock after", async () => {
+    const held = new Set<string>();
+    const lock = {
+      claim: jest.fn(async (k: string) => (held.has(k) ? false : (held.add(k), true))),
+      release: jest.fn(async (k: string) => {
+        held.delete(k);
+      }),
+    };
+    held.add("jobpay:start:Q_1");
+    const s = stripe();
+    const busy = await startJobPayment(OWNER, "Q_1", "bank", RETURN, s, ledger(), lock);
+    expect(busy.status).toBe(409);
+    expect(s.checkout.sessions.create).not.toHaveBeenCalled();
+    held.clear();
+    const out = await startJobPayment(OWNER, "Q_1", "bank", RETURN, s, ledger(), lock);
+    expect(out.status).toBe(200);
+    expect(lock.release).toHaveBeenCalledWith("jobpay:start:Q_1");
+    expect(held.size).toBe(0);
+  });
+});
+
+describe("JP.10 a payment the job no longer needs", () => {
+  const session = { id: "cs_b", payment_intent: "pi_b", payment_status: "paid", metadata: { type: "job_payment", quote_id: "Q_1" } };
+
+  it("is refunded in full once paid", async () => {
+    const s = stripe();
+    const l = ledger({ update: jest.fn(async () => ({ refundCents: 0, refundPayment: true })) });
+    const err = jest.spyOn(console, "error").mockImplementation(() => {});
+    await handleJobPaymentEvent("checkout.session.completed", session, s, l);
+    err.mockRestore();
+    expect(s.refunds.create).toHaveBeenCalledWith(
+      { payment_intent: "pi_b", reverse_transfer: true, refund_application_fee: true },
+      { idempotencyKey: "jp-dup-pi_b" },
+    );
+  });
+
+  it("waits while a bank payment is still processing", async () => {
+    const s = stripe();
+    const l = ledger({ update: jest.fn(async () => ({ refundCents: 0, refundPayment: true })) });
+    const err = jest.spyOn(console, "error").mockImplementation(() => {});
+    await handleJobPaymentEvent("checkout.session.completed", { ...session, payment_status: "unpaid" }, s, l);
+    err.mockRestore();
+    expect(s.refunds.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("JP.11 a refund of HomeGentic's share already made", () => {
+  it("isn't made again on a retried event", async () => {
+    const s = stripe();
+    s.applicationFees.retrieve = jest.fn(async (id: string) => ({ id, amount_refunded: 3_600 }));
+    const l = ledger({ update: jest.fn(async () => ({ refundCents: 3_600, refundPayment: false })) });
+    await handleJobPaymentEvent(
+      "checkout.session.completed",
+      { id: "cs_1", payment_intent: "pi_1", payment_status: "paid", metadata: { type: "job_payment", quote_id: "Q_1" } },
+      s,
+      l,
+    );
+    expect(s.applicationFees.createRefund).not.toHaveBeenCalled();
   });
 });

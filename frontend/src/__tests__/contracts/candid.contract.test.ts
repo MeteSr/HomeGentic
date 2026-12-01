@@ -751,6 +751,7 @@ describe("contractor IDL factory", () => {
   it("exposes the expected methods", () => {
     const svc = extractService(contractorIdlFactory);
     expect(Object.keys(svc).sort()).toEqual([
+      "acceptAgentLink",
       "addLicenseRelay",
       "addNotifier",
       "createOrLinkGuestProfile",
@@ -768,6 +769,7 @@ describe("contractor IDL factory", () => {
       "getLeadAlertTargetsPage",
       "getLicenseCheck",
       "getMyAgents",
+      "getMyPendingAgents",
       "getMyProfile",
       "getMyProfilePrivacy",
       "getPage",
@@ -779,6 +781,7 @@ describe("contractor IDL factory", () => {
       "register",
       "relayDropAgentEndpoint",
       "relayListAgentEndpoints",
+      "relayListAgentEndpointsAfter",
       "relayRecordAgentEndpoint",
       "relayRecordLicenseCheck",
       "removeAgentEndpoint",
@@ -817,6 +820,7 @@ describe("contractor IDL factory", () => {
       "getLeadAlertTargetsPage",
       "getLicenseCheck",
       "getMyAgents",
+      "getMyPendingAgents",
       "getMyProfile",
       "getMyProfilePrivacy",
       "getPage",
@@ -824,6 +828,7 @@ describe("contractor IDL factory", () => {
       "getProfilePrivacies",
       "getReviewsForContractor",
       "relayListAgentEndpoints",
+      "relayListAgentEndpointsAfter",
     ]);
   });
 

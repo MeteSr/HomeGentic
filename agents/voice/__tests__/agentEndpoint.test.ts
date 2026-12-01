@@ -197,10 +197,27 @@ describe("AEP.3 weekly re-check", () => {
     const { d, recorded, dropped } = deps();
     const fresh = ep({ agent: "fresh-agent", checkedAt: BigInt(NOW) * 1_000_000n });
     const gone = ep({ agent: "gone-agent", cardUrl: "https://gone.example/card.json", domain: "gone.example" });
-    d.list = async (offset) => (offset === 0 ? [ep(), fresh, gone] : []);
+    d.list = async (after) => (after === null ? [ep(), fresh, gone] : []);
     const r = await recheckAgentEndpoints(d, good(), NOW);
     expect(r).toEqual({ checked: 2, dropped: 1 });
     expect(recorded.map((x) => x.agent)).toEqual([AGENT]);
     expect(dropped).toEqual(["gone-agent"]);
+  });
+
+  it("C-9 (audit 2026-11-30): pages by the last agent seen, so dropping one doesn't skip the next", async () => {
+    const { d } = deps();
+    const all = Array.from({ length: 150 }, (_, i) =>
+      ep({ agent: `a${String(i).padStart(3, "0")}`, checkedAt: BigInt(NOW) * 1_000_000n }),
+    );
+    all[120] = { ...all[120], checkedAt: BigInt(NOW - RECHECK_AFTER_MS - 1) * 1_000_000n };
+    const asked: (string | null)[] = [];
+    d.list = async (after) => {
+      asked.push(after);
+      const from = after === null ? 0 : all.findIndex((e) => e.agent === after) + 1;
+      return all.slice(from, from + 100);
+    };
+    const r = await recheckAgentEndpoints(d, good(), NOW);
+    expect(asked).toEqual([null, "a099"]);
+    expect(r.checked).toBe(1);
   });
 });

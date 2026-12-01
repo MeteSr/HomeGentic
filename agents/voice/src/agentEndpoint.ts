@@ -19,6 +19,7 @@
 import { Actor } from "@icp-sdk/core/agent";
 import { Principal } from "@icp-sdk/core/principal";
 import { idlFactory } from "../../../packages/shared/src/declarations/contractor";
+import type { _SERVICE as ContractorService } from "../../../packages/shared/src/types/contractor";
 import { getAgent } from "../paymentCanister";
 import { hitCounter } from "./rateLimiter";
 
@@ -53,7 +54,8 @@ export class DomainHeldError extends Error {
 export interface EndpointDeps {
   getRegistration: (agent: string) => Promise<{ contractor: string } | null>;
   record: (contractor: string, e: EndpointRecord) => Promise<void>;
-  list: (offset: number) => Promise<StoredEndpoint[]>;
+  /** The next page of endpoints after agent `after` (null: from the start). */
+  list: (after: string | null) => Promise<StoredEndpoint[]>;
   drop: (agent: string) => Promise<void>;
 }
 
@@ -62,7 +64,7 @@ export function canisterDeps(): EndpointDeps {
   const actor = async () => {
     const canisterId = process.env.CANISTER_ID_CONTRACTOR;
     if (!canisterId) throw new Error("CANISTER_ID_CONTRACTOR is not set");
-    return Actor.createActor(idlFactory, { agent: await getAgent(), canisterId }) as any;
+    return Actor.createActor<ContractorService>(idlFactory, { agent: await getAgent(), canisterId });
   };
   return {
     async getRegistration(agent) {
@@ -81,10 +83,10 @@ export function canisterDeps(): EndpointDeps {
         throw new Error(`Agent endpoint record failed: ${Object.keys(res.err)[0]}`);
       }
     },
-    async list(offset) {
-      const res = await (await actor()).relayListAgentEndpoints(BigInt(offset));
+    async list(after) {
+      const res = await (await actor()).relayListAgentEndpointsAfter(after === null ? [] : [Principal.fromText(after)]);
       if ("err" in res) throw new Error(`Agent endpoint list failed: ${Object.keys(res.err)[0]}`);
-      return res.ok.map((e: any) => ({ ...e, agent: e.agent.toText(), contractor: e.contractor.toText() }));
+      return res.ok.map((e) => ({ ...e, agent: e.agent.toText(), contractor: e.contractor.toText() }));
     },
     async drop(agent) {
       await (await actor()).relayDropAgentEndpoint(Principal.fromText(agent));
@@ -206,12 +208,15 @@ export async function recheckAgentEndpoints(
   now = Date.now(),
 ): Promise<{ checked: number; dropped: number }> {
   const due: StoredEndpoint[] = [];
-  for (let offset = 0; due.length < RECHECKS_PER_RUN; offset += 100) {
-    const page = await deps.list(offset);
+  // Page by the last agent seen, not by position: dropping an endpoint
+  // mid-run would otherwise shift the next page past one (C-9).
+  for (let after: string | null = null; due.length < RECHECKS_PER_RUN;) {
+    const page = await deps.list(after);
     for (const e of page) {
       if (Number(e.checkedAt / 1_000_000n) + RECHECK_AFTER_MS < now) due.push(e);
     }
     if (page.length < 100) break;
+    after = page[page.length - 1].agent;
   }
   let dropped = 0;
   for (const e of due.slice(0, RECHECKS_PER_RUN)) {

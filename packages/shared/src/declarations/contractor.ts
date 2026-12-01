@@ -152,6 +152,8 @@ export const idlFactory = ({ IDL }: any) => {
     linkAgent: IDL.Func([AgentLinkInput], [IDL.Variant({ ok: AgentLink, err: Error })], []),
     revokeAgent: IDL.Func([IDL.Principal], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
     getMyAgents: IDL.Func([], [IDL.Vec(AgentLink)], ["query"]),
+    acceptAgentLink: IDL.Func([IDL.Principal], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
+    getMyPendingAgents: IDL.Func([], [IDL.Vec(IDL.Principal)], ["query"]),
     getAgentRegistration: IDL.Func([IDL.Principal], [IDL.Opt(AgentRegistration)], ["query"]),
     relayRecordAgentEndpoint: IDL.Func(
       [IDL.Principal, AgentEndpointInput],
@@ -160,6 +162,11 @@ export const idlFactory = ({ IDL }: any) => {
     ),
     relayDropAgentEndpoint: IDL.Func([IDL.Principal], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
     relayListAgentEndpoints: IDL.Func([IDL.Nat], [IDL.Variant({ ok: IDL.Vec(AgentEndpoint), err: Error })], ["query"]),
+    relayListAgentEndpointsAfter: IDL.Func(
+      [IDL.Opt(IDL.Principal)],
+      [IDL.Variant({ ok: IDL.Vec(AgentEndpoint), err: Error })],
+      ["query"],
+    ),
     removeAgentEndpoint: IDL.Func([IDL.Principal], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
     getAgentEndpoint: IDL.Func([IDL.Principal], [IDL.Opt(AgentEndpoint)], ["query"]),
     getContractorAgentEndpoints: IDL.Func([IDL.Principal], [IDL.Vec(AgentEndpoint)], ["query"]),

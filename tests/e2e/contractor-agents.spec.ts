@@ -51,6 +51,8 @@ test.describe("Contractor AI agents", () => {
     await expect(row).toContainText("Front desk");
     await expect(row).toContainText("Send quotes up to $2,500");
     await expect(row).toContainText("Expires in 30 days");
+    // S-3: a new link waits for the agent's key to accept it.
+    await expect(row).toContainText("Waiting for the agent to accept");
 
     await page.getByRole("button", { name: "Revoke Front desk" }).click();
     await expect(page.getByText("No agents yet.")).toBeVisible();

@@ -6,13 +6,14 @@
 import Array "mo:core/Array";
 import Principal "mo:core/Principal";
 import Text "mo:core/Text";
+import Nat "mo:core/Nat";
+import AgentKeys "../shared/AgentKeys";
 
 module {
-  /// What an agent may do for its contractor, in the quote canister.
-  ///  - ReadLeads:       agentGetOpenRequests, agentGetMyQuotes
-  ///  - OfferVisitTimes: agentOfferVisitTimes
-  ///  - SubmitQuote:     agentSubmitQuote, up to maxQuoteCents
-  public type AgentScope = { #ReadLeads; #OfferVisitTimes; #SubmitQuote };
+  /// Shared with the quote canister (backend/shared/AgentKeys.mo).
+  public type AgentScope = AgentKeys.AgentScope;
+  public type AgentVerification = AgentKeys.AgentVerification;
+  public type AgentRegistration = AgentKeys.AgentRegistration;
 
   public type AgentLink = {
     agent:         Principal;   // the agent's own key (self-authenticating principal)
@@ -30,24 +31,6 @@ module {
     scopes:        [AgentScope];
     maxQuoteCents: ?Nat;
     days:          Nat;         // 1 to 90
-  };
-
-  /// Why HomeGentic treats the contractor as a real business: an admin
-  /// verified them, or Florida DBPR's file shows their licence active under
-  /// their name (and they hold the number).
-  public type AgentVerification = { #Admin; #License : Text };
-
-  /// A live agent registration, as anyone (the quote canister, a homeowner,
-  /// another platform) can look it up.
-  public type AgentRegistration = {
-    agent:         Principal;
-    contractor:    Principal;
-    businessName:  Text;
-    name:          Text;
-    scopes:        [AgentScope];
-    maxQuoteCents: ?Nat;
-    expiresAt:     Int;
-    verifiedBy:    AgentVerification;
   };
 
   /// Phase 2: where an agent can be reached (its A2A Agent Card). The voice
@@ -113,10 +96,7 @@ module {
   public let MAX_DAYS : Nat = 90;
   public let MAX_NAME_CHARS : Nat = 60;
 
-  public func hasScope(scopes : [AgentScope], s : AgentScope) : Bool {
-    for (x in scopes.values()) { if (x == s) return true };
-    false
-  };
+  public func hasScope(scopes : [AgentScope], s : AgentScope) : Bool { AgentKeys.hasScope(scopes, s) };
 
   /// The scopes in a fixed order, each once.
   public func normalizeScopes(scopes : [AgentScope]) : [AgentScope] {
@@ -130,9 +110,9 @@ module {
       return ?"The agent key must be a public-key principal the agent signs with, not a canister or the anonymous principal.";
     if (input.agent == owner) return ?"Use a separate key for the agent, not your own account.";
     if (input.name.size() == 0) return ?"Give the agent a name.";
-    if (input.name.size() > MAX_NAME_CHARS) return ?"Keep the agent's name under 60 characters.";
+    if (input.name.size() > MAX_NAME_CHARS) return ?("Keep the agent's name under " # MAX_NAME_CHARS.toText() # " characters.");
     if (input.scopes.size() == 0) return ?"Choose at least one thing the agent may do.";
-    if (input.days == 0 or input.days > MAX_DAYS) return ?"An agent key lasts 1 to 90 days. Renew it to keep it working.";
+    if (input.days == 0 or input.days > MAX_DAYS) return ?("An agent key lasts 1 to " # MAX_DAYS.toText() # " days. Renew it to keep it working.");
     if (hasScope(input.scopes, #SubmitQuote)) {
       switch (input.maxQuoteCents) {
         case (?c) { if (c == 0) return ?"Set a maximum quote amount above zero." };

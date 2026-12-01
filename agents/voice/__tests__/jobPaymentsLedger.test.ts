@@ -114,7 +114,9 @@ describe("JPL.1 canister calls", () => {
     expect(quote.relayRecordJobPayment).toHaveBeenCalledWith("Q_1", pro, { Card: null }, 3_600n, "cs_1");
 
     quote.relayUpdateJobPayment.mockResolvedValueOnce({ ok: { payment: {}, refundCents: 3_600n } });
-    expect(await l.update("Q_1", "cs_1", "Paid", "pi_1")).toEqual({ refundCents: 3_600 });
+    expect(await l.update("Q_1", "cs_1", "Paid", "pi_1")).toEqual({ refundCents: 3_600, refundPayment: false });
+    quote.relayUpdateJobPayment.mockResolvedValueOnce({ ok: { payment: {}, refundCents: 0n, refundPayment: true } });
+    expect(await l.update("Q_1", "cs_2", "Paid", "pi_2")).toEqual({ refundCents: 0, refundPayment: true });
     expect(quote.relayUpdateJobPayment).toHaveBeenCalledWith("Q_1", "cs_1", { Paid: null }, "pi_1");
   });
 });

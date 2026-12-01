@@ -54,6 +54,8 @@ export interface AgentLink {
   maxQuoteCents: number | null;
   createdAt: number;
   expiresAt: number;
+  /** The agent's key hasn't accepted the link yet (acceptAgentLink), so it can't act. */
+  pending: boolean;
 }
 
 export interface AgentStamp {
@@ -145,8 +147,9 @@ export function agentSentLabel(
   return `${what === "visit" ? "Visit times sent" : "Sent"} by ${who} assistant (${stamp.name})`;
 }
 
-function fromLink(l: ContractorTypes.AgentLink): AgentLink {
+function fromLink(l: ContractorTypes.AgentLink, pending: boolean): AgentLink {
   return {
+    pending,
     agent: l.agent.toText(),
     name: l.name,
     scopes: l.scopes.map((s) => FROM_TAG[variantKey(s)]),
@@ -190,6 +193,7 @@ export async function linkAgent(input: AgentLinkInput): Promise<AgentLink> {
       maxQuoteCents: quotes ? input.maxQuoteCents : null,
       createdAt: now,
       expiresAt: now + input.days * 86_400_000,
+      pending: m.links.find((l) => l.agent === input.agent.trim())?.pending ?? true,
     };
     const rest = m.links.filter((l) => l.agent !== link.agent);
     if (rest.length >= MAX_AGENTS)
@@ -205,7 +209,8 @@ export async function linkAgent(input: AgentLinkInput): Promise<AgentLink> {
     maxQuoteCents: quotes && input.maxQuoteCents ? [BigInt(Math.round(input.maxQuoteCents))] : [],
     days: BigInt(input.days),
   });
-  if ("ok" in res) return fromLink(res.ok);
+  // A renewal keeps an accepted link live; the list (getMyAgents) says which.
+  if ("ok" in res) return fromLink(res.ok, true);
   if ("NotAuthorized" in res.err)
     throw new CanisterError(
       "NotAuthorized",
@@ -235,7 +240,9 @@ export async function getMyAgents(): Promise<AgentLink[]> {
   if (m) return [...m.links];
   if (!CONTRACTOR_CANISTER_ID) return [];
   const a = await contractorActor();
-  return (await a.getMyAgents()).map(fromLink);
+  const [links, pending] = await Promise.all([a.getMyAgents(), a.getMyPendingAgents()]);
+  const waiting = new Set(pending.map((p) => p.toText()));
+  return links.map((l) => fromLink(l, waiting.has(l.agent.toText())));
 }
 
 // ── Anyone ──────────────────────────────────────────────────────────────────
@@ -350,7 +357,13 @@ export async function askContractorAgent(ask: AgentAsk): Promise<AgentAnswer> {
     const agentName = m.contractorAgents?.[ask.contractorId]?.[0]?.cardName ?? "Demo desk";
     const base = { agentName, domain: "demo.example", agentMessage: "" };
     if (ask.skill === "estimate")
-      return { ...base, kind: "estimate", lowCents: 15_000, highCents: 45_000, note: `An estimate from ${agentName}, not a quote or a bid.` };
+      return {
+        ...base,
+        kind: "estimate",
+        lowCents: 15_000,
+        highCents: 45_000,
+        note: `An estimate from ${agentName}, not a quote or a bid.`,
+      };
     const start = new Date(Date.now() + 86_400_000);
     return {
       ...base,

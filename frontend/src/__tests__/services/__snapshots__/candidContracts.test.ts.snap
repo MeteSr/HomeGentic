@@ -67,7 +67,8 @@ updateRecurringExpense(2) -> (1)"
 `;
 
 exports[`Candid contract snapshots — method arity > contractor 1`] = `
-"addLicenseRelay(1) -> (1)
+"acceptAgentLink(1) -> (1)
+addLicenseRelay(1) -> (1)
 addNotifier(1) -> (1)
 createOrLinkGuestProfile(7) -> (1)
 deleteMyData(0) -> (1)
@@ -84,6 +85,7 @@ getLeadAlertTargets(0) -> (1) [query]
 getLeadAlertTargetsPage(2) -> (1) [query]
 getLicenseCheck(1) -> (1) [query]
 getMyAgents(0) -> (1) [query]
+getMyPendingAgents(0) -> (1) [query]
 getMyProfile(0) -> (1) [query]
 getMyProfilePrivacy(0) -> (1) [query]
 getPage(2) -> (1) [query]
@@ -95,6 +97,7 @@ recordJobVerified(4) -> (1)
 register(1) -> (1)
 relayDropAgentEndpoint(1) -> (1)
 relayListAgentEndpoints(1) -> (1) [query]
+relayListAgentEndpointsAfter(1) -> (1) [query]
 relayRecordAgentEndpoint(2) -> (1)
 relayRecordLicenseCheck(2) -> (1)
 removeAgentEndpoint(1) -> (1)

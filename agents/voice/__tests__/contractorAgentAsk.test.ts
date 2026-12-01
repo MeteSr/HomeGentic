@@ -139,7 +139,8 @@ describe("ASK.2 what is sent", () => {
       },
     ]);
     expect(JSON.stringify(sent)).not.toMatch(/Main St|Pat|2vxsx/);
-    expect(await verifyRequest(headers, "a2a.acme.example", [key.jwk], Math.floor(NOW / 1000))).toEqual({
+    const req = { method: "POST", path: "/a2a", body: String(init.body) };
+    expect(await verifyRequest(headers, "a2a.acme.example", [key.jwk], Math.floor(NOW / 1000), req)).toEqual({
       ok: true,
       keyid: key.kid,
     });

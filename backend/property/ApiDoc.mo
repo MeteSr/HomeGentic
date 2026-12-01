@@ -33,6 +33,7 @@ module {
     "- `getSuccessionInvite(token)` (query): what a successor link shows: the home (identity and verification evidence blanked), the successor's name and the waiting period in days; null for an unknown link.\n" #
     "- `getOpenSuccessionClaim(propertyId)` (query): the open successor claim on the home, or null. Owner and co-owners only. `getMySuccessionClaims()` (query): the claims the caller opened, newest first.\n" #
     "- `listSuccessionClaimsForReview()` / `getSuccessionProof(claimId)` (query): HomeGentic administrators only.\n" #
+    "- `setQuoteCanisterId(id)`: HomeGentic administrators only. Wires the quote canister, which is told when a home is sold so the seller stops seeing that home's quote requests.\n" #
     "- `getSuccessionNotice(claimId)` / `getNotificationEvents(afterSeq, limit)` (query): only for HomeGentic's notification relay, which emails the household about successor claims. Any other caller gets `#NotAuthorized`.\n" #
     "- `relayFloodTarget(propertyId, user)` (query) and `relaySetFloodZone(propertyId, user, result)`: only for HomeGentic's own server, which looks the address up with FEMA for a user who has a role on the home. Any other caller gets `#NotAuthorized`.\n\n" #
     "## Questions over the whole record (OQL)\n" #

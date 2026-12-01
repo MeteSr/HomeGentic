@@ -823,6 +823,11 @@ if [ -n "$PROPERTY_ID" ] && [ -n "$PAYMENT_ID" ];    then
   echo "  Wiring payment -> property..."
   bg_call property setPaymentCanisterId    "(principal \"$PAYMENT_ID\")" -e "$ENV"
 fi
+if [ -n "$PROPERTY_ID" ] && [ -n "$QUOTE_ID" ];      then
+  # A sale tells quote, which stops the seller reading that home's requests (S-6).
+  echo "  Wiring quote -> property..."
+  bg_call property setQuoteCanisterId      "(principal \"$QUOTE_ID\")"   -e "$ENV"
+fi
 if [ -n "$PHOTO_ID" ]    && [ -n "$PAYMENT_ID" ];    then
   echo "  Wiring payment -> photo..."
   bg_call photo    setPaymentCanisterId    "(principal \"$PAYMENT_ID\")" -e "$ENV"

@@ -203,6 +203,7 @@ export type UpdateArgs = {
 
 /** The methods this declaration lists, for `lazyActor<_SERVICE>(idlFactory, canisterId)`. */
 export interface _SERVICE {
+  acceptAgentLink: ActorMethod<[Principal], { ok: null } | { err: Error }>;
   addLicenseRelay: ActorMethod<[Principal], { ok: null } | { err: Error }>;
   addNotifier: ActorMethod<[Principal], { ok: null } | { err: Error }>;
   createOrLinkGuestProfile: ActorMethod<
@@ -233,6 +234,7 @@ export interface _SERVICE {
   getLeadAlertTargetsPage: ActorMethod<[[] | [Principal], bigint], LeadAlertTarget[]>;
   getLicenseCheck: ActorMethod<[Principal], [] | [LicenseCheck]>;
   getMyAgents: ActorMethod<[], AgentLink[]>;
+  getMyPendingAgents: ActorMethod<[], Principal[]>;
   getMyProfile: ActorMethod<[], { ok: ContractorProfile } | { err: Error }>;
   getMyProfilePrivacy: ActorMethod<[], ProfilePrivacy>;
   getPage: ActorMethod<[bigint, bigint], ContractorProfile[]>;
@@ -244,6 +246,7 @@ export interface _SERVICE {
   register: ActorMethod<[RegisterArgs], { ok: ContractorProfile } | { err: Error }>;
   relayDropAgentEndpoint: ActorMethod<[Principal], { ok: null } | { err: Error }>;
   relayListAgentEndpoints: ActorMethod<[bigint], { ok: AgentEndpoint[] } | { err: Error }>;
+  relayListAgentEndpointsAfter: ActorMethod<[[] | [Principal]], { ok: AgentEndpoint[] } | { err: Error }>;
   relayRecordAgentEndpoint: ActorMethod<[Principal, AgentEndpointInput], { ok: AgentEndpoint } | { err: Error }>;
   relayRecordLicenseCheck: ActorMethod<[Principal, LicenseCheckInput], { ok: LicenseCheck } | { err: Error }>;
   removeAgentEndpoint: ActorMethod<[Principal], { ok: null } | { err: Error }>;

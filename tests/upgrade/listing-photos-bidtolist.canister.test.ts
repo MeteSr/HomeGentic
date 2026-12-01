@@ -233,6 +233,12 @@ describe("listing photos and Bid to List on real canisters", () => {
 
       expect(Object.keys(ok<any>(await as("fee", stripeRelay).relayMarkPlatformFeePaid(feeId, bidA.id)).status)).toEqual(["Paid"]);
       ok(await as("fee", stripeRelay).relayMarkPlatformFeePaid(feeId, bidA.id));   // webhook retry
+      // S-8: the payment that paid the fee may repeat; a second payment for it
+      // is refused (the Worker refunds it), and only the relay may report one.
+      ok(await as("fee", stripeRelay).relayMarkPlatformFeePaidBy(feeId, bidA.id, "pi_first"));
+      ok(await as("fee", stripeRelay).relayMarkPlatformFeePaidBy(feeId, bidA.id, "pi_first"));
+      expect(errKey(await as("fee", stripeRelay).relayMarkPlatformFeePaidBy(feeId, bidA.id, "pi_second"))).toBe("AlreadyExists");
+      expect(errKey(await as("fee", agentA).relayMarkPlatformFeePaidBy(feeId, bidA.id, "pi_first"))).toBe("NotAuthorized");
       ok(await as("listing", admin).markListingFeePaid(requestId, bidA.id));      // admin retry
       // The winner now sees the address; the other bidder still doesn't.
       expect(ok<any>(await as("listing", agentA).getBidRequest(requestId)).address).toBe("5 Bay Street");

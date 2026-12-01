@@ -41,6 +41,7 @@ const LINK = {
   maxQuoteCents: 250_000,
   createdAt: Date.now() - DAY,
   expiresAt: Date.now() + 29 * DAY,
+  pending: false,
 };
 
 beforeEach(() => {
@@ -72,6 +73,14 @@ describe("ContractorAgentsSettings", () => {
     expect(row).toHaveTextContent("Send quotes up to $2,500");
     expect(row).toHaveTextContent(/Expires in 29 days/);
     expect(screen.getByTestId("agent-old-key")).toHaveTextContent("Expired");
+  });
+
+  it("S-3: says a pending agent can't act until its key accepts the link", async () => {
+    svc.getMyAgents.mockResolvedValue([{ ...LINK, pending: true }]);
+    render(<ContractorAgentsSettings />);
+    const row = await screen.findByTestId("agent-abcde-key");
+    expect(row).toHaveTextContent(/Waiting for the agent to accept/);
+    expect(row).toHaveTextContent(/acceptAgentLink/);
   });
 
   it("says anyone can check an agent, and links each one to its public check", async () => {

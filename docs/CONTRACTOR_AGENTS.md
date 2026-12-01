@@ -13,6 +13,11 @@ accepted quotes, and send quotes up to a limit the contractor sets. This is phas
 2. **The contractor links it** in Settings → AI agents (`contractor.linkAgent`): a name, what it may do, the
    largest quote it may send, and how long the key lasts (1 to 90 days; linking again renews it). At most 5
    agents. Revoke takes effect at once (`contractor.revokeAgent`).
+   **The link is pending until the agent accepts it**: the agent calls `contractor.acceptAgentLink(contractor)`
+   with its own key, naming the contractor's principal. Until then it can't act, Settings shows "Waiting for the
+   agent to accept" (`contractor.getMyPendingAgents`), and another business may link the same key, which
+   replaces the pending link. An accepted key can't be taken by another business (S-3, security audit
+   2026-11-30).
 3. **Only verified businesses can link agents**: admin-verified (`verifyContractor`), or the Florida DBPR check
    shows the licence active under their name and they hold the number (X-3). If that stops being true, every
    agent of theirs stops working until it is true again.
@@ -43,12 +48,18 @@ day) and, on the free contractor plan, the same 3% referral fee.
 ```ts
 import { Ed25519KeyIdentity } from "@icp-sdk/core/identity";
 import { Actor, HttpAgent } from "@icp-sdk/core/agent";
+import { Principal } from "@icp-sdk/core/principal";
 import { idlFactory } from "@homegentic/shared/declarations/quote"; // or a copy of packages/shared/src/declarations/quote.ts
+import { idlFactory as contractorIdl } from "@homegentic/shared/declarations/contractor";
 
 const identity = Ed25519KeyIdentity.generate(); // store identity.toJSON() somewhere safe and reuse it
 console.log("Paste this into HomeGentic Settings → AI agents:", identity.getPrincipal().toText());
 
 const agent = await HttpAgent.create({ identity, host: "https://icp-api.io" });
+// Once the contractor has linked the key, accept the link (once):
+const contractor = Actor.createActor(contractorIdl, { agent, canisterId: CONTRACTOR_CANISTER_ID });
+await contractor.acceptAgentLink(Principal.fromText(CONTRACTOR_PRINCIPAL)); // { ok: null } or { err }
+
 const quote = Actor.createActor(idlFactory, { agent, canisterId: QUOTE_CANISTER_ID });
 
 const leads = await quote.agentGetOpenRequests();          // { ok: QuoteRequest[] } or { err }
@@ -103,17 +114,23 @@ When HomeGentic's assistant calls a contractor's agent, every request is signed 
 key using Web Bot Auth (HTTP Message Signatures, RFC 9421; `agents/voice/src/a2aIdentity.ts`):
 
 - `Signature-Agent: "<HomeGentic's agent origin>"`
-- `Signature-Input: sig1=("@authority" "signature-agent");created=…;expires=…;keyid="…";alg="ed25519";nonce="…";tag="web-bot-auth"`
+- `Content-Digest: sha-256=:<base64 SHA-256 of the body>:` (RFC 9530)
+- `Signature-Input: sig1=("@method" "@authority" "@path" "content-digest" "signature-agent");created=…;expires=…;keyid="…";alg="ed25519";nonce="…";tag="web-bot-auth"`
 - `Signature: sig1=:<base64 signature>:`
 
-A signature is good for 60 seconds. To check one, the contractor's agent:
+The signature covers the method, path and body, so a captured signature can't be sent again with other content.
+A signature is good for 60 seconds; refuse a `nonce` you have already seen in that time, so it can't be replayed
+as it is either (S-4, security audit 2026-11-30). To check one, the contractor's agent:
 
 1. reads the origin from `Signature-Agent` and confirms it is HomeGentic's;
 2. fetches `<origin>/.well-known/http-message-signatures-directory` (`{"keys": [<Ed25519 JWK>]}`) and picks
    the key whose RFC 7638 thumbprint equals `keyid`;
-3. rebuilds the signature base (`"@authority": <its own host>`, `"signature-agent": <header value>`,
-   `"@signature-params": <the Signature-Input value after sig1=>`, joined by newlines) and verifies it,
-   and checks `expires`. `verifyRequest` in the same file does all of this.
+3. checks that `Content-Digest` is the SHA-256 of the body it received;
+4. rebuilds the signature base (`"@method": POST`, `"@authority": <its own host>`, `"@path": <the request
+   path>`, `"content-digest": <header value>`, `"signature-agent": <header value>`, `"@signature-params": <the
+   Signature-Input value after sig1=>`, joined by newlines) and verifies it, and checks `expires`.
+   `verifyRequest(headers, host, keys, now, { method, path, body })` in the same file does all of this;
+   `signatureNonce(headers)` gives the nonce for a replay cache. The demo agent does both.
 
 HomeGentic's A2A Agent Card is at `<origin>/.well-known/agent-card.json`. It carries a JWS signature over its
 canonical JSON (RFC 8785) with `jku` pointing at the key directory, so it can be checked the same way. It takes
