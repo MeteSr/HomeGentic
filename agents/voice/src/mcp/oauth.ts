@@ -82,7 +82,7 @@ const PATHS = new Set([
 ]);
 
 function servers(env: McpEnv, deps: McpRouteDeps) {
-  const origin = env.MCP_ORIGIN!.replace(/\/+$/, "");
+  const origin = new URL(env.MCP_ORIGIN!).origin;
   const now = () => (deps.now ?? Date.now)();
   const auth = new OAuthAuthorizationServer<McpEnv>({
     issuer: origin,

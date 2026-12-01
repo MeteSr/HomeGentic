@@ -27,10 +27,14 @@ export default defineConfig({
     alias: {
       "@homegentic/shared": resolve(__dirname, "../../packages/shared/src"),
       "@": resolve(__dirname, "../../frontend/src"),
+      // The photo tests load the voice Worker, whose OAuth library imports this Workers-only module.
+      "cloudflare:workers": resolve(__dirname, "../../agents/voice/__tests__/stubs/cloudflareWorkers.ts"),
     },
   },
   test: {
     environment: "node",
+    // Run it through Vite so the cloudflare:workers alias above applies.
+    server: { deps: { inline: ["@cloudflare/workers-oauth-provider"] } },
     globals: true,
     // PocketIC ops (Wasm install, canister calls) are slow in CI
     testTimeout: 60_000,
