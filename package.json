@@ -36,13 +36,13 @@
     "gen:declaration-types": "node --experimental-strip-types --no-warnings scripts/gen-declaration-types.mjs"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.11.1",
+    "@axe-core/playwright": "^4.14.1",
     "@dfinity/internet-identity-playwright": "^3.0.0",
-    "@playwright/test": "^1.44.0",
+    "@playwright/test": "^1.65.2",
     "axe-playwright": "^2.2.2",
-    "knip": "^6.44.1",
-    "oxlint": "^1.90.0",
-    "prettier": "^3.9.10",
+    "knip": "^6.51.1",
+    "oxlint": "^1.96.0",
+    "prettier": "^3.10.2",
     "typescript": "^7.0.2"
   },
   "overrides": {
