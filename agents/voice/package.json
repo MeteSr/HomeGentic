@@ -51,12 +51,12 @@
     }
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.3.0",
+    "@anthropic-ai/sdk": "^1.17.0",
     "@cloudflare/workers-oauth-provider": "^1.4.0",
-    "@icp-sdk/core": "^6.1.1",
-    "postal-mime": "4.2.0",
-    "resend": "^6.36.1",
-    "stripe": "^23.1.0"
+    "@icp-sdk/core": "^6.1.4",
+    "postal-mime": "4.2.1",
+    "resend": "^6.41.0",
+    "stripe": "^23.2.0"
   },
   "overrides": {
     "uuid": "^14.0.0"
