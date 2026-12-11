@@ -37,6 +37,7 @@ type QuoteError = QuoteTypes.Error;
 import type { _SERVICE as ContractorService } from "../../../packages/shared/src/types/contractor";
 import { canisterError } from "../../../packages/shared/src/canisterError";
 import { getAgent, PRINCIPAL_RE } from "../paymentCanister";
+import { STRIPE_MIN_CHARGE_CENTS } from "../../../packages/shared/src/money";
 
 export type PaymentMethod = "bank" | "card";
 type CanisterMethod = "Bank" | "Card";
@@ -261,6 +262,16 @@ async function startLocked(
     throw err;
   }
 
+  // ICPSwap audit F5: Stripe refuses a charge under 50¢ or an application
+  // fee larger than the charge. The quote canister already refuses these;
+  // this keeps a checkout from ever being opened for one.
+  const card = method === "card";
+  const amount = card ? terms.cardCents : terms.bidCents;
+  const applicationFee = terms.referralFeeCents + (card ? terms.cardCents - terms.bidCents : 0);
+  if (!Number.isInteger(amount) || amount < STRIPE_MIN_CHARGE_CENTS || applicationFee < 0 || applicationFee > amount) {
+    return { status: 400, body: { error: "This job can't be paid in the app. Please pay your contractor directly." } };
+  }
+
   // S-7: the money goes only to an account Stripe ties to this contractor
   // (metadata the platform set when it made the account; Express users
   // can't change it), whatever the canister's record says.
@@ -284,9 +295,6 @@ async function startLocked(
     if (old.status === "open") await stripe.checkout.sessions.expire(prior.checkoutRef);
   }
 
-  const card = method === "card";
-  const amount = card ? terms.cardCents : terms.bidCents;
-  const applicationFee = terms.referralFeeCents + (card ? terms.cardCents - terms.bidCents : 0);
   const metadata = { type: "job_payment", quote_id: quoteId, principal };
   const session = await stripe.checkout.sessions.create({
     mode: "payment",

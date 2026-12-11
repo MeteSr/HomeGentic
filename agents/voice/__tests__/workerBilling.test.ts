@@ -72,6 +72,7 @@ import worker from "../src/index";
 import { recordGift } from "../paymentCanister";
 import { markIdentityCleared } from "../src/propertyCanister";
 import { sendGiftEmail } from "../src/offchainOutcalls";
+import { SCAM_WARNING } from "../../../packages/shared/src/scamWarning";
 
 const { sendGiftEmail: realSendGiftEmail } = jest.requireActual("../src/offchainOutcalls");
 
@@ -226,7 +227,7 @@ describe("WBILL.4 — identity webhook", () => {
 describe("WBILL.5 — paid gift", () => {
   it("records the gift and emails the recipient", async () => {
     await hook({ id: "evt_g", type: "checkout.session.completed", data: { object: {
-      id: "cs_test_gift1", payment_status: "paid", status: "complete",
+      id: "cs_test_gift1", payment_status: "paid", status: "complete", amount_total: 5_900, currency: "usd",
       metadata: { is_gift: "true", tier: "Pro", billing: "Yearly", recipient_email: "friend@example.com",
         recipient_name: "Sam", sender_name: "Ali", gift_message: "Enjoy" } } } });
     expect(recordGift).toHaveBeenCalledWith("cs_test_gift1", "Pro", "Yearly", expect.objectContaining({ recipientEmail: "friend@example.com" }));
@@ -249,6 +250,9 @@ describe("WBILL.6 — sendGiftEmail", () => {
     const payload = JSON.parse(init.body);
     expect(payload.html).toContain("https://app.test/gift/redeem?token=cs_test_abc");
     expect(payload.html).not.toContain("<b>");
+    // ICPSwap audit F7: the scam warning ends every email.
+    expect(payload.text).toContain(SCAM_WARNING);
+    expect(payload.html).toContain(SCAM_WARNING);
   });
 
   it("sends nothing without Resend or with a bad address", async () => {

@@ -7,6 +7,7 @@ import { PLANS } from "@/services/planConstants";
 import { V2_COLORS, V2_FONTS, V2_RADIUS } from "@/theme";
 import { errorMessage } from "@/services/candid";
 import { formatCents, formatCentsExact } from "@/utils/format";
+import { AUTO_CHARGE_MAX_CENTS } from "@homegentic/shared/money";
 
 const C = V2_COLORS;
 const F = V2_FONTS;
@@ -41,15 +42,21 @@ interface LedgerRow {
 
 /** Where a referral fee stands, in the contractor's words. */
 export function referralFeeStatus(f: ReferralFee): string {
+  const invoiced = f.feeCents > AUTO_CHARGE_MAX_CENTS;
   switch (f.status) {
     case "Pending":
       return f.acceptedAt
         ? `Charged when the job is verified, or on ${shortDate(f.acceptedAt + REFERRAL_FALLBACK_DAYS * DAY_MS)}`
         : "Charged when the job is verified";
-    case "Due":     return "Charging your card";
+    case "Due":     return invoiced ? "Invoicing you, because it's over $1,500" : "Charging your card";
     case "Paid":    return "Paid";
     case "Waived":  return "Waived";
     case "PaymentFailed":
+      // ICPSwap audit F1: a fee over $1,500 is invoiced, never charged to the card.
+      if (invoiced)
+        return f.failedAt
+          ? `Invoiced because it's over $1,500. Pay the invoice by ${shortDate(f.failedAt + 30 * DAY_MS)} to keep bidding`
+          : "Invoiced because it's over $1,500. Pay the invoice to keep bidding";
       return f.failedAt
         ? `Card declined. Pay the invoice by ${shortDate(f.failedAt + 30 * DAY_MS)} to keep bidding`
         : "Card declined. Pay the invoice to keep bidding";
@@ -114,7 +121,7 @@ export function ReferralCardBox({ card, justSaved }: { card: ReferralCard | null
           <p style={{ fontFamily: F.body, fontSize: "0.8125rem", color: C.amberText, margin: "0.375rem 0 0", lineHeight: 1.55 }}>
             {justSaved
               ? "Stripe has your card. It can take a minute to show here; refresh if it doesn't."
-              : `Each bid a homeowner accepts carries a ${FEE_LABEL} fee (${FLOOR_LABEL} minimum). We charge it to this card once the job is verified, or ${REFERRAL_FALLBACK_DAYS} days after the homeowner accepts if it never is. If the homeowner pays you in the app, it comes out of that payment instead.`}
+              : `Each bid a homeowner accepts carries a ${FEE_LABEL} fee (${FLOOR_LABEL} minimum). We charge it to this card once the job is verified, or ${REFERRAL_FALLBACK_DAYS} days after the homeowner accepts if it never is. A fee over $1,500 is invoiced instead. If the homeowner pays you in the app, it comes out of that payment instead.`}
           </p>
         </>
       )}

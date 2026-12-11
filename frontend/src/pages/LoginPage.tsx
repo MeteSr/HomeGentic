@@ -227,7 +227,7 @@ export default function LoginPage() {
               </button>
 
               <p style={{ textAlign: "center", fontSize: "0.75rem", marginBottom: "1.75rem" }}>
-                <a href="https://identity.ic0.app" target="_blank" rel="noopener noreferrer"
+                <a href="https://id.ai" target="_blank" rel="noopener noreferrer"
                    style={{ color: C.blue, fontWeight: 500, textDecoration: "none" }}>
                   What's Internet Identity?
                 </a>

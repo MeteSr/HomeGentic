@@ -171,7 +171,8 @@ describe("quote: sealed bids with real vetKD", () => {
 
     // The key for A, checked against B's identity, fails verification.
     await expect(reveal(owner, reqA, reqB)).rejects.toThrow();
-    // A's key, used on B's ciphertext, doesn't decrypt.
+    // A's key, used on B's ciphertext, doesn't decrypt: the bid comes back
+    // unreadable, with no amount and never the winner (F3, 2026-12-11).
     const tsk = TransportSecretKey.random();
     const resA = ok<any>(await as("quote", owner).revealBidsEncrypted(reqA, tsk.publicKeyBytes()));
     const resB = ok<any>(await as("quote", owner).revealBidsEncrypted(reqB, TransportSecretKey.random().publicKeyBytes()));
@@ -179,7 +180,8 @@ describe("quote: sealed bids with real vetKD", () => {
       id: b.id, requestId: b.requestId, contractor: b.contractor.toText(),
       ciphertext: Array.from(b.ciphertext as Uint8Array), timelineDays: Number(b.timelineDays), submittedAt: b.submittedAt,
     }));
-    await expect(ibeDecryptBids(new Uint8Array(resA.encryptedKey), pubKey, sealedBidIdentity(reqA), tsk, rawB)).rejects.toThrow();
+    const wrongKey = await ibeDecryptBids(new Uint8Array(resA.encryptedKey), pubKey, sealedBidIdentity(reqA), tsk, rawB);
+    expect(wrongKey.map((b) => [b.readable, b.amountCents, b.isWinner])).toEqual([[false, null, false]]);
 
     expect(ok<any[]>(await reveal(owner, reqB) as any).map((b) => b.amountCents)).toEqual([8_000_00]);
   });

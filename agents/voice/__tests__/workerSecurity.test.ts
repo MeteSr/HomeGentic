@@ -150,6 +150,7 @@ describe("WSEC.3 — body size cap", () => {
 describe("WSEC.4/5/6 — verify-subscription", () => {
   const activeSub = (over: object = {}) => ({
     id: "sub_A", status: "active", current_period_end: 1_900_000_000,
+    items: { data: [{ price: { id: "price_pro_y" } }] },
     metadata: { icp_principal: "user-aaa", tier: "Pro", billing: "Yearly" }, ...over,
   });
 
@@ -194,10 +195,38 @@ describe("WSEC.4/5/6 — verify-subscription", () => {
   });
 
   it("WSEC.6 reads the period end from subscription items (newer API versions)", async () => {
-    mockSubscriptionsRetrieve.mockResolvedValueOnce(activeSub({ current_period_end: undefined, items: { data: [{ current_period_end: 1_888_000_000 }] } }));
+    mockSubscriptionsRetrieve.mockResolvedValueOnce(activeSub({ current_period_end: undefined, items: { data: [{ current_period_end: 1_888_000_000, price: { id: "price_pro_y" } }] } }));
     const res = await worker.fetch(req("/api/stripe/verify-subscription", { subscriptionId: "sub_A" }, SESSION), makeEnv(), ctx);
     expect(res.status).toBe(200);
     expect(activateSubscriptionUntil).toHaveBeenCalledWith("user-aaa", "Pro", 1_888_000_000, "sub:sub_A:1888000000");
+  });
+});
+
+describe("WSEC.6b — the plan comes from the price paid (ICPSwap audit F6)", () => {
+  const sub = (priceId: string | null, tier = "Pro") => ({
+    id: "sub_A", status: "active", current_period_end: 1_900_000_000,
+    items: { data: priceId ? [{ price: { id: priceId } }] : [] },
+    metadata: { icp_principal: "user-aaa", tier, billing: "Yearly" },
+  });
+
+  it.each([
+    ["a price for another plan", sub("price_cpro_m")],
+    ["an unknown price", sub("price_other")],
+    ["no price", sub(null)],
+  ])("refuses to activate a subscription with %s", async (_label, s) => {
+    mockSubscriptionsRetrieve.mockResolvedValueOnce(s);
+    const env = makeEnv({ STRIPE_PRICE_CONTRACTOR_PRO_MONTHLY: "price_cpro_m" });
+    const res = await worker.fetch(req("/api/stripe/verify-subscription", { subscriptionId: "sub_A" }, SESSION), env, ctx);
+    expect(res.status).toBe(400);
+    expect(activateSubscriptionUntil).not.toHaveBeenCalled();
+  });
+
+  it("activates the plan the price is for", async () => {
+    mockSubscriptionsRetrieve.mockResolvedValueOnce(sub("price_cpro_m", "ContractorPro"));
+    const env = makeEnv({ STRIPE_PRICE_CONTRACTOR_PRO_MONTHLY: "price_cpro_m" });
+    const res = await worker.fetch(req("/api/stripe/verify-subscription", { subscriptionId: "sub_A" }, SESSION), env, ctx);
+    expect(res.status).toBe(200);
+    expect(activateSubscriptionUntil).toHaveBeenCalledWith("user-aaa", "ContractorPro", 1_900_000_000, "sub:sub_A:1900000000");
   });
 });
 

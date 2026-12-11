@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { TRADE_LABELS } from "@homegentic/shared/serviceTypes";
+import { MAX_BID_CENTS, validBidCents } from "@homegentic/shared/money";
 import { Briefcase, Star, Zap, Clock, ChevronDown, ChevronUp, X, Send, UserCog, PenLine, CheckCircle2, Lock } from "lucide-react";
 import { Layout } from "@/components/Layout";
 import { Button } from "@/components/Button";
@@ -79,12 +80,14 @@ function SubmitQuoteModal({ request, onSubmit, onClose }: SubmitModalProps) {
     return () => { cancelled = true; };
   }, [request.id]);
 
-  const canSubmit = amount && parseFloat(amount) > 0 && timeline && parseInt(timeline) > 0;
+  const amountCents = Math.round(parseFloat(amount) * 100);
+  // ICPSwap audit F1: the canister refuses a bid above $1,000,000.
+  const overMax = amount !== "" && amountCents > MAX_BID_CENTS;
+  const canSubmit = amount && validBidCents(amountCents) && timeline && parseInt(timeline) > 0;
 
   const handleSubmit = async () => {
     setLoading(true);
     try {
-      const amountCents  = Math.round(parseFloat(amount) * 100);
       const days         = parseInt(timeline);
       const validUntilMs = Date.now() + parseInt(validDays) * 86_400_000;
       await onSubmit(request.id, amountCents, days, validUntilMs);
@@ -136,10 +139,17 @@ function SubmitQuoteModal({ request, onSubmit, onClose }: SubmitModalProps) {
               <label className="form-label" htmlFor="quote-price">Your Price ($) *</label>
               <input
                 id="quote-price"
-                type="number" min="1" step="0.01" placeholder="e.g. 850"
+                type="number" min="1" max={MAX_BID_CENTS / 100} step="0.01" placeholder="e.g. 850"
                 value={amount} onChange={(e) => setAmount(e.target.value)}
                 className="form-input"
+                aria-invalid={overMax || undefined}
+                aria-describedby={overMax ? "quote-price-max" : undefined}
               />
+              {overMax && (
+                <p id="quote-price-max" role="alert" style={{ fontSize: "0.75rem", color: V2_COLORS.coralText, marginTop: "0.25rem" }}>
+                  A quote can be at most $1,000,000.
+                </p>
+              )}
             </div>
             <div>
               <label className="form-label" htmlFor="quote-timeline">Timeline (days) *</label>

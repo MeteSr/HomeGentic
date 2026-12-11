@@ -10,6 +10,7 @@ import { describe, it, expect } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import SupportPage from "@/pages/SupportPage";
 import { SUPPORT_EMAIL } from "@/utils/support";
+import { SCAM_WARNING } from "@homegentic/shared/scamWarning";
 
 function renderPage() {
   return render(<MemoryRouter><SupportPage /></MemoryRouter>);
@@ -41,7 +42,7 @@ describe("SupportPage — FAQ", () => {
 
   it("shows the correct FAQ count label", () => {
     renderPage();
-    expect(screen.getByText("11 QUESTIONS")).toBeInTheDocument();
+    expect(screen.getByText("12 QUESTIONS")).toBeInTheDocument();
   });
 });
 
@@ -63,5 +64,21 @@ describe("SupportPage — links", () => {
   it("mails the one support address", () => {
     renderPage();
     expect(screen.getByRole("link", { name: SUPPORT_EMAIL })).toHaveAttribute("href", `mailto:${SUPPORT_EMAIL}`);
+  });
+});
+
+describe("SupportPage — fake messages (ICPSwap audit F7)", () => {
+  it("says how HomeGentic contacts you and what it never asks for", () => {
+    renderPage();
+    fireEvent.click(screen.getByText("How does HomeGentic contact me? Is this message really from you?"));
+    expect(screen.getByText(SCAM_WARNING)).toBeInTheDocument();
+    expect(SCAM_WARNING).toContain(SUPPORT_EMAIL);
+  });
+
+  it("sends Internet Identity recovery to id.ai, its current address", () => {
+    renderPage();
+    fireEvent.click(screen.getByText("I lost access to my Internet Identity. Can you help?"));
+    expect(screen.getByText(/Visit id\.ai and follow the recovery flow/)).toBeInTheDocument();
+    expect(screen.queryByText(/identity\.ic0\.app/)).not.toBeInTheDocument();
   });
 });

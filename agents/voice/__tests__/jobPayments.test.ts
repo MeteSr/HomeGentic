@@ -406,3 +406,25 @@ describe("JP.11 a refund of HomeGentic's share already made", () => {
     expect(s.applicationFees.createRefund).not.toHaveBeenCalled();
   });
 });
+
+describe("JP.11 a charge Stripe would refuse (ICPSwap audit F5)", () => {
+  it.each([
+    ["a fee more than the bid", { bidCents: 1_999, cardCents: 2_090, referralFeeCents: 2_000 }, "bank"],
+    ["a bid under Stripe's 50¢ minimum", { bidCents: 49, cardCents: 82, referralFeeCents: 0 }, "bank"],
+  ] as const)("opens no checkout for %s", async (_label, over, method) => {
+    const s = stripe();
+    const l = ledger({ prepare: jest.fn(async () => ({ ...TERMS, ...over })) });
+    const out = await startJobPayment(OWNER, "Q_1", method, "https://app.example/quotes/Q_1", s, l);
+    expect(out.status).toBe(400);
+    expect(s.checkout.sessions.create).not.toHaveBeenCalled();
+    expect(l.record).not.toHaveBeenCalled();
+  });
+
+  it("still opens one when the fee equals the bid", async () => {
+    const s = stripe();
+    const l = ledger({ prepare: jest.fn(async () => ({ ...TERMS, bidCents: 2_000, cardCents: 2_091, referralFeeCents: 2_000 })) });
+    const out = await startJobPayment(OWNER, "Q_1", "bank", "https://app.example/quotes/Q_1", s, l);
+    expect(out.status).toBe(200);
+    expect(s.checkout.sessions.create.mock.calls[0][0].payment_intent_data.application_fee_amount).toBe(2_000);
+  });
+});

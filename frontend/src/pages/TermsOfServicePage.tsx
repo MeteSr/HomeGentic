@@ -103,6 +103,7 @@ const SECTIONS: Section[] = [
           <li>If the job is never verified, the fee is charged 60 days after the homeowner accepted your bid, unless HomeGentic waives it (for example, because the job was cancelled).</li>
           <li>If you send a homeowner a bid through HomeGentic and, within 6 months, a job you did for the same home in the same trade is verified in HomeGentic without that bid being accepted, the fee on your bid is charged when the job is verified. We treat that job as one HomeGentic referred to you.</li>
         </ul>
+        <p><strong>Large fees.</strong> A fee over $1,500 is not charged to your card. We email you an invoice payable within 30 days instead, so you can check it first, and the rule below about unpaid invoices applies to it.</p>
         <p><strong>Declined cards.</strong> If a charge is declined we email you an invoice payable within 30 days. While a fee is more than 30 days past that, you cannot send new bids.</p>
         <p><strong>Disputes and waivers.</strong> If you think a fee is wrong, contact <a href="mailto:billing@homegentic.app" style={{ color: C.blue }}>billing@homegentic.app</a>. We can waive a fee that has not been paid; your fee history shows each fee's status and the reason it was charged.</p>
       </>

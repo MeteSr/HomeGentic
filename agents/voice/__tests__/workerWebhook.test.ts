@@ -102,7 +102,7 @@ function makeEnv(over: Record<string, unknown> = {}): any {
   return {
     ANTHROPIC_API_KEY: "sk-ant", VOICE_AGENT_API_KEY: "pubkey", FRONTEND_ORIGIN: "https://app.test",
     NODE_ENV: "production", CANISTER_ID_AUTH: "auth-id", STRIPE_SECRET_KEY: "sk_test_x",
-    STRIPE_WEBHOOK_SECRET: "whsec_x", RATE_LIMIT: fakeKV(), ...over,
+    STRIPE_WEBHOOK_SECRET: "whsec_x", STRIPE_PRICE_PRO_YEARLY: "price_pro_y", RATE_LIMIT: fakeKV(), ...over,
   };
 }
 
@@ -120,6 +120,7 @@ function deliver(event: Record<string, any>, env = makeEnv()) {
 const PERIOD_END = 1_900_000_000;
 const sub = (over: Record<string, any> = {}) => ({
   id: "sub_1", status: "active", current_period_end: PERIOD_END,
+  items: { data: [{ price: { id: "price_pro_y" } }] },
   metadata: { icp_principal: "user-aaa", tier: "Pro" }, ...over,
 });
 
@@ -159,7 +160,7 @@ describe("WH.2 — subscription lifecycle", () => {
 
   it("reads the period end from the subscription item on newer API versions", async () => {
     await deliver({ type: "customer.subscription.updated", data: { object: sub({
-      current_period_end: undefined, items: { data: [{ current_period_end: PERIOD_END + 5 }] },
+      current_period_end: undefined, items: { data: [{ current_period_end: PERIOD_END + 5, price: { id: "price_pro_y" } }] },
     }) } });
     expect(activateSubscriptionUntil).toHaveBeenCalledWith("user-aaa", "Pro", PERIOD_END + 5, `sub:sub_1:${PERIOD_END + 5}`);
   });
@@ -240,7 +241,7 @@ describe("WH.2 — subscription lifecycle", () => {
 });
 
 describe("WH.3 — checkout.session.completed", () => {
-  const session = (over: Record<string, any>) => ({ id: "cs_test_abc123", payment_status: "paid", status: "complete", ...over });
+  const session = (over: Record<string, any>) => ({ id: "cs_test_abc123", payment_status: "paid", status: "complete", amount_total: 5_900, currency: "usd", ...over });
 
   it("grants a known credit pack once, keyed by the session", async () => {
     await deliver({ type: "checkout.session.completed", data: { object: session({ metadata: { type: "agent_credits", principal: "user-aaa", pack_size: "25" } }) } });
@@ -266,6 +267,14 @@ describe("WH.3 — checkout.session.completed", () => {
     await deliver({ type: "checkout.session.completed", data: { object: session({ metadata: meta }) } });
     expect(recordGift).toHaveBeenCalledWith("cs_test_abc123", "Pro", "Yearly", expect.objectContaining({ recipientEmail: "kim@example.com" }));
     expect(sendGiftEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("a gift paid less than its price records nothing (ICPSwap audit F6)", async () => {
+    const meta = { is_gift: "true", tier: "Pro", billing: "Yearly", recipient_email: "kim@example.com", recipient_name: "Kim", sender_name: "Lee", gift_message: "", delivery_date: "" };
+    const res = await deliver({ type: "checkout.session.completed", data: { object: session({ metadata: meta, amount_total: 5_899 }) } });
+    expect(res.status).toBe(500);
+    expect(recordGift).not.toHaveBeenCalled();
+    expect(sendGiftEmail).not.toHaveBeenCalled();
   });
 
   it("a gift with no valid tier is refused (500, so Stripe retries) and records nothing", async () => {

@@ -133,6 +133,27 @@ describe("payment: Stripe relay, gifts and agent credits", () => {
       ok(await as(relay).adminActivateStripeSubscription(u.getPrincipal(), { Free: null }, 0n));
       expect(tierOf(await pay.getTierForPrincipal(u.getPrincipal()))).toBe("Pro");
     });
+
+    // ICPSwap audit F4: the upgrade's backfill (payment/StripeSource.mo) only
+    // gives a plan back to the Stripe subscription whose period it still is.
+    it("X2.5 after an upgrade, Stripe's plan still ends on its event and an admin grant still doesn't", async () => {
+      const t0 = await nowNs();
+      const endS = (t0 + 300n * DAY_NS) / 1_000_000_000n;
+      const sold = user();
+      ok(await as(relay).stripeActivateSubscription(sold.getPrincipal(), { Pro: null }, endS * 1_000_000_000n, `sub:up${n}:${endS}`));
+      const subId = `up${n}`;
+      const granted = user();
+      ok(await as(relay).stripeActivateSubscription(granted.getPrincipal(), { Pro: null }, endS * 1_000_000_000n, `sub:upg${n}:${endS}`));
+      const grantId = `upg${n}`;
+      ok(await as(admin).adminActivateStripeSubscription(granted.getPrincipal(), { Pro: null }, 12n));
+
+      await pic.upgradeCanister({ canisterId: cid, wasm: wasmPath("payment") });
+
+      expect(ok(await as(relay).stripeDowngrade(granted.getPrincipal(), grantId))).toBe(false);
+      expect(tierOf(await pay.getTierForPrincipal(granted.getPrincipal()))).toBe("Pro");
+      expect(ok(await as(relay).stripeDowngrade(sold.getPrincipal(), subId))).toBe(true);
+      expect(tierOf(await pay.getTierForPrincipal(sold.getPrincipal()))).toBe("Free");
+    });
   });
 
   describe("stripeActivateSubscription", () => {

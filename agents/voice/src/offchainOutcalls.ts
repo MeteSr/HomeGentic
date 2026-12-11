@@ -19,6 +19,7 @@ import { EMAIL_RE, escapeHtml, subjectText } from "./security";
 import type { InvitePreview } from "./jobCanister";
 import { hitCounter } from "./rateLimiter";
 import { reportServiceError } from "./serviceErrors";
+import { withScamWarning } from "../../../packages/shared/src/scamWarning";
 
 export interface OutcallEnv {
   RATE_LIMIT:           KVNamespace;
@@ -283,6 +284,8 @@ async function sendViaResend(
   msg: { to: string; subject: string; html: string; text: string; replyTo?: string; idempotencyKey: string },
   fetchImpl: typeof fetch,
 ): Promise<boolean> {
+  // ICPSwap audit F7: every email says what HomeGentic never asks for.
+  msg = withScamWarning(msg);
   let resp: Response;
   try {
     resp = await fetchImpl("https://api.resend.com/emails", {

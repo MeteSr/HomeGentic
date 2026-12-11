@@ -2,7 +2,8 @@
  * @jest-environment node
  */
 // Notification email through Resend.
-import { emailConfigured, renderEmail, sendEmail } from "../email";
+import { emailConfigured, renderEmail, sendEmail, sendRawEmail } from "../email";
+import { SCAM_WARNING } from "../../../packages/shared/src/scamWarning";
 
 const saved = { ...process.env };
 let fetchMock: jest.Mock;
@@ -50,5 +51,18 @@ describe("sendEmail", () => {
     expect(emailConfigured()).toBe(false);
     await sendEmail("a@b.c", PAYLOAD, "k");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("the scam warning (ICPSwap audit F7)", () => {
+  it("ends every email, text and HTML, including ones rendered elsewhere such as Home Pulse", async () => {
+    await sendEmail("owner@example.com", PAYLOAD, "k1");
+    await sendRawEmail("owner@example.com", { subject: "Home Pulse", text: "Your week", html: "<html><body><p>Your week</p></body></html>" }, "k2");
+    for (const [, init] of fetchMock.mock.calls) {
+      const body = JSON.parse(init.body);
+      expect(body.text).toContain(SCAM_WARNING);
+      expect(body.html).toContain(SCAM_WARNING);
+      expect(body.html.indexOf(SCAM_WARNING)).toBeLessThan(body.html.indexOf("</body>"));
+    }
   });
 });
