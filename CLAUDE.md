@@ -127,7 +127,7 @@ packages/shared/  Dependency-free TypeScript shared by frontend, mobile, dashboa
 tests/e2e/        Playwright tests (functional, visual, a11y)
 tests/upgrade/    PocketIC upgrade-persistence tests
 scripts/          Bash deploy/upgrade/test scripts; scripts/ci/ holds CI gates
-docs/             ARCHITECTURE.md, API.md, SYSTEMS.md, FEATURES.md, DEPLOYMENT.md, SECURITY.md, AI_RATE_LIMITS.md, UNIT_ECONOMICS.md, UPGRADE_RUNBOOK.md
+docs/             ARCHITECTURE.md, API.md, SYSTEMS.md, FEATURES.md, DEPLOYMENT.md, SECURITY.md, AI_RATE_LIMITS.md, UNIT_ECONOMICS.md, UPGRADE_RUNBOOK.md, VERIFY_BUILD.md
 ```
 
 ### ICP Canister Map

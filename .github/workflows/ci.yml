@@ -99,6 +99,13 @@ jobs:
               icp build "$canister" || exit 1
             done
 
+      - name: Builds are reproducible
+        # Build every canister again in a fresh worktree at another path and
+        # compare each wasm's sha256 with the build above. Anyone can then
+        # rebuild a release tag and check it against the module hash running
+        # on mainnet (docs/VERIFY_BUILD.md; F2, ICPSwap-style audit 2026-12-11).
+        run: bash scripts/ci/check-reproducible-build.sh
+
   test-upgrade:
     # PocketIC upgrade tests (tests/upgrade/): state survives upgrading each
     # canister to itself, and upgrading from the base branch's build to this one.

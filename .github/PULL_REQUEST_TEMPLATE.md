@@ -11,6 +11,7 @@
 Tests written first (TDD): <!-- name the new or changed test files, or say why none were needed -->
 
 - [ ] Each new behaviour or fix has a test that failed before the change
+- [ ] A new guard or check also covers records written before this PR (backfill in `postupgrade`, or say why none is needed)
 - [ ] Backend tests pass (`make test`)
 - [ ] Frontend builds (`cd frontend && npm run build`)
 - [ ] Tested locally with dfx

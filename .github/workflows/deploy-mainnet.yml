@@ -202,6 +202,16 @@ jobs:
           ICP_ENV: ic
           ICP_MCP_DISABLED: ${{ vars.ICP_MCP_DISABLED }}
 
+      - name: Verify running modules match the build
+        # Every backend canister must run exactly the wasm this commit built
+        # (module hash == sha256 of .icp/cache/artifacts/<name>). deploy.sh
+        # checks this too; repeating it here means no tag ever names a commit
+        # whose code isn't what's running (docs/VERIFY_BUILD.md).
+        run: bash scripts/ops/release-manifest.sh
+        env:
+          ICP_ENV: ic
+          VERIFY: '1'
+
       - name: Tag the release
         id: tag
         # Rollback means redeploying a known commit (docs/UPGRADE_RUNBOOK.md),

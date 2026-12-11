@@ -37,7 +37,12 @@ const ALL = [
 
 function repo({ missing = [] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "hg-deploycheck-"));
-  for (const f of ["scripts/smoke-deployed.sh", "scripts/ops/release-manifest.sh", "scripts/lib/cycles.sh"]) {
+  for (const f of [
+    "scripts/smoke-deployed.sh",
+    "scripts/ops/release-manifest.sh",
+    "scripts/lib/cycles.sh",
+    "scripts/lib/module-hash.sh",
+  ]) {
     mkdirSync(join(dir, f, ".."), { recursive: true });
     copyFileSync(join(ROOT, f), join(dir, f));
   }
@@ -217,11 +222,11 @@ test("release-manifest: one TSV row per canister with its module hash", () => {
     .trim()
     .split("\n")
     .map((l) => l.split("\t"));
-  assert.deepEqual(rows[0], ["canister", "canister_id", "module_hash"]);
+  assert.deepEqual(rows[0], ["canister", "canister_id", "module_hash", "built_hash"]);
   assert.equal(rows.length, ALL.length + 1);
   assert.deepEqual(
     rows.find((x) => x[0] === "job"),
-    ["job", "job-ic", "0xjob-ichash"],
+    ["job", "job-ic", "0xjob-ichash", "-"],
   );
   assert.match(log(r, "icp.log"), /canister status job-ic -n ic/);
 });
@@ -237,7 +242,7 @@ test("release-manifest: an unreachable canister is 'unknown' and a canister with
     .map((l) => l.split("\t"));
   assert.deepEqual(
     rows.find((x) => x[0] === "audit"),
-    ["audit", "audit-ic", "unknown"],
+    ["audit", "audit-ic", "unknown", "-"],
   );
   assert.equal(
     rows.find((x) => x[0] === "referrals"),
