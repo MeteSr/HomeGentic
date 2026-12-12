@@ -17,7 +17,8 @@ identified. Rolling back is in `docs/UPGRADE_RUNBOOK.md`; incidents in
 
 To find which commit a running canister came from: `icp canister status <name> -e ic`
 gives its module hash; search the `release-manifest.tsv` files of recent
-releases for it.
+releases for it. To rebuild a tag and check it yourself, see
+[VERIFY_BUILD.md](VERIFY_BUILD.md).
 
 ## Web app and canisters
 

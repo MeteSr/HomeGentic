@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-DEPLOY_SCRIPT_VERSION="1.12.0"
+DEPLOY_SCRIPT_VERSION="1.13.0"
 ENV=${1:-local}
+source scripts/lib/module-hash.sh   # verify_module_hashes (run from the repo root)
 
 echo "============================================"
 echo "  HomeGentic — Deployment ($ENV) v${DEPLOY_SCRIPT_VERSION}"
@@ -642,6 +643,18 @@ print(sum(1 for v in d.values() if isinstance(v,dict) and v.get(os.environ['ENV'
       echo "── $canister install log ──────────────────────────"
       cat "$LOG_DIR/$canister.install.log"
     done
+    rm -rf "$LOG_DIR"
+    exit 1
+  fi
+
+  # Prove each canister now runs exactly the wasm this checkout built: the
+  # module hash the IC reports must equal the sha256 of .icp/cache/artifacts/
+  # <name> (F2, ICPSwap-style audit 2026-12-11; docs/VERIFY_BUILD.md).
+  echo ""
+  echo "▶ Checking each installed module is the one just built..."
+  if ! verify_module_hashes "$ENV" "${CANISTERS[@]}"; then
+    echo ""
+    echo "❌ A canister is running a module other than the one this deploy built. Stop and investigate before re-running."
     rm -rf "$LOG_DIR"
     exit 1
   fi

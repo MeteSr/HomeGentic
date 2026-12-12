@@ -269,6 +269,7 @@ homegentic/
 │   ├── UPGRADE_RUNBOOK.md
 │   ├── INCIDENT_RUNBOOK.md       # Severity, containment, restores, breach notices
 │   ├── RELEASING.md              # Versions and release paths
+│   ├── VERIFY_BUILD.md           # Check a deployed canister runs this source
 │   ├── DATA_RETENTION.md         # Where personal data lives and for how long
 │   └── SLO.md                    # Service-level targets
 │

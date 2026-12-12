@@ -221,6 +221,16 @@ jobs:
           ICP_ENV: testnet
           ICP_MCP_DISABLED: ${{ vars.ICP_MCP_DISABLED }}
 
+      - name: Verify running modules match the build
+        # Every backend canister must run exactly the wasm this commit built
+        # (module hash == sha256 of .icp/cache/artifacts/<name>). deploy.sh
+        # checks this too; repeating it here means no tag ever names a commit
+        # whose code isn't what's running (docs/VERIFY_BUILD.md).
+        run: bash scripts/ops/release-manifest.sh
+        env:
+          ICP_ENV: testnet
+          VERIFY: '1'
+
       - name: Tag the deployed commit
         # The next deploy's upgrade gate tests upgrading from this build
         # (scripts/ci/upgrade-from-deployed.sh). Only after the smoke test, so
