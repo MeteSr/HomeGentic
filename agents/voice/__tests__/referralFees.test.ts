@@ -13,6 +13,7 @@ import {
   startCardSetup, saveCardFromSession, chargeDueFees, markInvoicePaid, REFERRAL_TERMS_VERSION,
   markPaymentIntentPaid, type FeeLedger, type DueFee,
 } from "../src/referralFees";
+import { AUTO_CHARGE_MAX_CENTS } from "../../../packages/shared/src/money";
 
 const P = "abcde-fghij";
 const CARD = { customerId: "cus_1", paymentMethodId: "pm_1", brand: "visa", last4: "4242", agreedAt: 1n, termsVersion: "v" };
@@ -206,3 +207,23 @@ describe("RF.6 no second charge (M-4)", () => {
   });
 });
 
+
+describe("RF.7 a fee too large to charge without review (ICPSwap audit F1)", () => {
+  it("is invoiced for 30 days instead of charged to the saved card", async () => {
+    const s = stripe();
+    const big = fee({ id: "RF_9", bidCents: 10_000_000, feeCents: AUTO_CHARGE_MAX_CENTS + 1 });
+    const l = ledger([big]);
+    expect(await chargeDueFees(s, l)).toEqual({ paid: 0, invoiced: 1, skipped: 0, errors: 0 });
+    expect(s.paymentIntents.create).not.toHaveBeenCalled();
+    expect(s.invoices.create.mock.calls[0][0]).toMatchObject({ customer: "cus_1", collection_method: "send_invoice", days_until_due: 30 });
+    expect(s.invoices.create.mock.calls[0][0].description).toContain("over $1,500");
+    expect(s.invoiceItems.create.mock.calls[0][0]).toMatchObject({ amount: AUTO_CHARGE_MAX_CENTS + 1 });
+    expect(l.markFailed).toHaveBeenCalledWith("RF_9", "in_1", "https://invoice.stripe.com/i/1");
+  });
+
+  it("a fee of exactly the limit is still charged", async () => {
+    const s = stripe(); const l = ledger([fee({ feeCents: AUTO_CHARGE_MAX_CENTS })]);
+    expect(await chargeDueFees(s, l)).toEqual({ paid: 1, invoiced: 0, skipped: 0, errors: 0 });
+    expect(s.paymentIntents.create.mock.calls[0][0]).toMatchObject({ amount: AUTO_CHARGE_MAX_CENTS });
+  });
+});

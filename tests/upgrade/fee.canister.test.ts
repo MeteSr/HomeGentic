@@ -135,6 +135,11 @@ describe("fee canister", () => {
       expect(errKey(await as(stranger).recordReferralAccepted("Q-1"))).toBe("NotAuthorized");
     });
 
+    it("refuses a bid above the $1,000,000 maximum (ICPSwap audit F1)", async () => {
+      expect(errKey(await as(quoteC).recordReferralBid(bid("Q-MAX+1", 100_000_001n, "P-MAX")))).toBe("InvalidInput");
+      ok(await as(quoteC).recordReferralBid(bid("Q-MAX", 100_000_000n, "P-MAX")));
+    });
+
     it("an accepted bid opens a Pending fee of 3%, never under $20", async () => {
       const small = ok<any>(await as(quoteC).recordReferralAccepted("Q-1"))[0];
       expect(small.feeCents).toBe(2000n);

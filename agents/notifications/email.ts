@@ -11,6 +11,7 @@
  */
 import type { PushPayload } from "./types";
 import { webPathFor } from "./links";
+import { withScamWarning } from "../../packages/shared/src/scamWarning";
 
 export function emailConfigured(): boolean {
   return !!process.env.RESEND_API_KEY;
@@ -69,6 +70,8 @@ export async function sendRawEmail(
 ): Promise<void> {
   const key = process.env.RESEND_API_KEY;
   if (!key) return;
+  // ICPSwap audit F7: every email says what HomeGentic never asks for.
+  msg = withScamWarning(msg);
   const res = await fetch("https://api.resend.com/emails", {
     method:  "POST",
     headers: {

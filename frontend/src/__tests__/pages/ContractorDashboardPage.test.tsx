@@ -194,6 +194,21 @@ describe("ContractorDashboardPage — submitting a quote", () => {
     fireEvent.change(screen.getByPlaceholderText("e.g. 3"), { target: { value: "5" } });
     expect(screen.getByText("Send Quote").closest("button")).not.toBeDisabled();
   });
+
+  it("refuses a price above $1,000,000, the most a bid can be (ICPSwap audit F1)", async () => {
+    mockGetOpenRequests.mockResolvedValue([makeRequest({ id: "req-1", serviceType: "HVAC" })]);
+    renderPage();
+
+    fireEvent.click(await screen.findByText("HVAC", { selector: "span" }));
+    fireEvent.click(await screen.findByText("Submit Quote"));
+    fireEvent.change(screen.getByPlaceholderText("e.g. 3"), { target: { value: "5" } });
+    fireEvent.change(screen.getByPlaceholderText("e.g. 850"), { target: { value: "1000000.01" } });
+    expect(screen.getByText("Send Quote").closest("button")).toBeDisabled();
+    expect(screen.getByText("A quote can be at most $1,000,000.")).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("e.g. 850"), { target: { value: "1000000" } });
+    expect(screen.getByText("Send Quote").closest("button")).not.toBeDisabled();
+    expect(screen.queryByText("A quote can be at most $1,000,000.")).not.toBeInTheDocument();
+  });
 });
 
 describe("ContractorDashboardPage — homeowner's shared usage", () => {

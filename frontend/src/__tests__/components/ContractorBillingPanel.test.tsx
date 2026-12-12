@@ -140,6 +140,19 @@ describe("ContractorBillingPanel — Free tier ledger", () => {
     expect(screen.queryByText(/Roofing/)).not.toBeInTheDocument();
   });
 
+  it("says a fee over $1,500 is invoiced, not charged to the card (ICPSwap audit F1)", async () => {
+    mockFees.mockResolvedValue([
+      makeFee({ id: "RF_5", quoteId: "QUOTE_5", status: "Due", bidCents: 6_000_000, feeCents: 180_000 }),
+      makeFee({ id: "RF_6", quoteId: "QUOTE_6", status: "PaymentFailed", serviceType: "Roofing", bidCents: 6_000_000, feeCents: 180_000, failedAt: NOW, payUrl: "https://invoice.stripe.com/i/6" }),
+    ]);
+    renderPanel();
+    expect(await screen.findByText(/Invoicing you, because it's over \$1,500/)).toBeInTheDocument();
+    const due = new Date(NOW + 30 * DAY).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    expect(screen.getByText(new RegExp(`Invoiced because it's over \\$1,500\\. Pay the invoice by ${due} to keep bidding`))).toBeInTheDocument();
+    expect(screen.queryByText(/Card declined/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Charging your card/)).not.toBeInTheDocument();
+  });
+
   it("applies the $20 floor and shows a MIN badge on a small bid", async () => {
     mockFees.mockResolvedValue([makeFee({ bidCents: 18_500, feeCents: 2_000 })]);
     renderPanel();

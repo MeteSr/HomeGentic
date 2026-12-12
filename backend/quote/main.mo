@@ -36,6 +36,7 @@ import ApiDoc "ApiDoc";
 import AgentKeys "../shared/AgentKeys";
 import Visits "Visits";
 import JobPayments "JobPayments";
+import Money "../shared/Money";
 import NotifyKinds "../shared/NotifyKinds";
 
 persistent actor Quote {
@@ -834,6 +835,8 @@ persistent actor Quote {
           q.contractor == caller and q.status == #Pending
         }))) return #err(#InvalidInput("You already have a pending quote on this request"));
         if (amount == 0)    return #err(#InvalidInput("Amount must be greater than 0"));
+        // ICPSwap audit F1: a bid drives the referral fee charged to a saved card.
+        if (not Money.validBid(amount)) return #err(#InvalidInput("Amount can be at most $1,000,000"));
         if (timeline == 0)  return #err(#InvalidInput("Timeline must be greater than 0"));
         if (validUntil <= Time.now()) return #err(#InvalidInput("validUntil must be in the future"));
 
@@ -2015,6 +2018,19 @@ persistent actor Quote {
     // Re-read after the await.
     switch (payable(quoteId, payer)) {
       case (#ok((q, r, a))) {
+        // ICPSwap audit F5: Stripe refuses a charge under 50¢ or one whose
+        // fee is more than the charge, so don't start one (and give back the
+        // hold, so the fee is charged the usual way).
+        // A bid accepted before the F1 maximum existed is checked here too.
+        if (not Money.validBid(q.amount) or not Money.chargeable(q.amount, referral)) {
+          if (held and not paymentInProgress(quoteId)) {
+            try { ignore await Canisters.fee(feeCanisterId).releaseReferralFeeInApp(quoteId) } catch (_) {};
+          };
+          return #err(#InvalidInput(
+            if (q.amount > Money.MAX_BID_CENTS) "This job's price is above what can be paid in the app. Please pay your contractor directly."
+            else "This job is too small to pay in the app. Please pay your contractor directly."
+          ));
+        };
         #ok({
           quoteId; requestId = r.id; contractor = q.contractor; homeowner = r.homeowner; accountId = a.accountId;
           bidCents = q.amount; cardCents = JobPayments.cardPrice(q.amount); referralFeeCents = referral;
@@ -2041,7 +2057,8 @@ persistent actor Quote {
     if (not isPaymentRelay(msg.caller)) return #err(#NotAuthorized);
     if (checkoutRef.size() == 0 or checkoutRef.size() > JobPayments.MAX_REF_CHARS) return #err(#InvalidInput("checkoutRef is invalid"));
     let (q, r, _) = switch (payable(quoteId, payer)) { case (#err(e)) return #err(e); case (#ok(x)) x };
-    if (referralFeeCents > q.amount) return #err(#InvalidInput("referralFeeCents is invalid"));
+    if (not Money.validBid(q.amount) or not Money.chargeable(JobPayments.amountFor(method, q.amount), JobPayments.platformFee(method, q.amount, referralFeeCents)) or referralFeeCents > q.amount)
+      return #err(#InvalidInput("referralFeeCents is invalid"));
     let now = Time.now();
     let p : JobPayment = {
       quoteId; requestId = r.id; contractor = q.contractor; homeowner = r.homeowner; method;

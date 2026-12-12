@@ -20,6 +20,7 @@ import ThresholdCost "../shared/ThresholdCost";
 import Cycles    "mo:core/Cycles";
 import Inspect "../shared/Inspect";
 import Errors "../shared/Errors";
+import StripeSource "StripeSource";
 
 persistent actor Payment {
 
@@ -509,7 +510,17 @@ persistent actor Payment {
   /// every upgrade and on every call that used to touch the config.
   private func clearStripeConfig() { stripeConfig := null };
 
-  system func postupgrade() { clearStripeConfig() };
+  system func postupgrade() {
+    clearStripeConfig();
+    // ICPSwap audit F4: plans Stripe sold before X-2 have no stripeSource
+    // entry, so Stripe's cancellation couldn't end them. Idempotent.
+    ignore StripeSource.backfill(consumedStripeRefs, stripeSource, func(p : Principal) : ?Int {
+      switch (subscriptions.get(p)) {
+        case (?s) { if (s.tier == #Pro or s.tier == #ContractorPro) ?s.expiresAt else null };
+        case null null;
+      }
+    });
+  };
 
   // ─── Stripe config (retired) ─────────────────────────────────────────────────
 

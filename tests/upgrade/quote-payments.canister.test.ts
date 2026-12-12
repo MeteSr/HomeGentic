@@ -26,6 +26,11 @@
  *  QP.12 S-6: after a sale the seller stops reading the home's quotes,
  *       visits, payments and agent activity, and can't pay; buying back
  *       restores it
+ *  QP.13 ICPSwap audit F1: a bid above MAX_BID_CENTS ($1,000,000) is
+ *       refused, by the contractor and by the relay recording a payment
+ *  QP.14 ICPSwap audit F5: a job whose referral fee is more than the bid
+ *       can't be paid in the app (Stripe would refuse the checkout), and the
+ *       hold it took is released; a fee equal to the bid still can
  *
  * Run: cd tests/upgrade && npx vitest run quote-payments.canister.test.ts
  * (needs .dfx/local/canisters/{quote,fee}/*.wasm)
@@ -56,6 +61,7 @@ const DAY_NS = 86_400_000_000_000n;
 const BID = 120_000n; // $1,200
 const CARD = 123_615n; // ceil((120000 + 30) / 0.971)
 const REFERRAL = 3_600n; // 3% of $1,200
+const MAX_BID = 100_000_000n; // $1,000,000 (backend/shared/Money.mo)
 
 describe("quote: paying a contractor in the app", () => {
   let pic: PocketIc;
@@ -434,5 +440,39 @@ describe("quote: paying a contractor in the app", () => {
     ok(await as("quote", admin).propertyTransferred("PROP-QP", buyer.getPrincipal(), owner.getPrincipal()));
     expect((await as("quote", owner).getVisitBookings([q])).length).toBe(1);
     expect((await as("quote", owner).getJobPayments([q])).length).toBe(1);
+  });
+
+  it("QP.13 a bid above the maximum is refused", async () => {
+    const req = ok<any>(
+      await as("quote", owner).createQuoteRequest("PROP-QP", { HVAC: null }, "Big", { Low: null }, [], [], [], [], []),
+    );
+    const until = (await nowNs()) + 30n * DAY_NS;
+    expect(errKey(await as("quote", other).submitQuote(req.id, MAX_BID + 1n, 3n, until))).toBe("InvalidInput");
+    ok(await as("quote", other).submitQuote(req.id, MAX_BID, 3n, until));
+  });
+
+  it("QP.14 a fee bigger than the bid can't be paid in the app, and its hold is released", async () => {
+    ok(await as("quote", relay).relaySetPayoutAccount(pro.getPrincipal(), account(true)));
+    // $19.99: the $20 minimum referral fee is more than the job.
+    const small = await acceptedQuote(pro, 1_999n);
+    // $20.00: the fee equals the bid, which Stripe accepts.
+    const even = await acceptedQuote(pro, 2_000n);
+    // 60 days after acceptance both fees are Due for the saved-card charge.
+    await pic.advanceTime(61 * 24 * 3600 * 1000);
+    await pic.tick();
+    ok(await as("fee", admin).takeDueReferralFees());
+
+    expect(errKey(await as("quote", relay).relayPrepareJobPayment(small, owner.getPrincipal()))).toBe("InvalidInput");
+    expect(
+      errKey(await as("quote", relay).relayRecordJobPayment(small, owner.getPrincipal(), { Bank: null }, 2_000n, "cs_small")),
+    ).toBe("InvalidInput");
+    const terms = ok<any>(await as("quote", relay).relayPrepareJobPayment(even, owner.getPrincipal()));
+    expect(terms.referralFeeCents).toBe(2_000n);
+
+    // The refused payment released its hold, so its fee is charged as usual;
+    // the one being paid in the app stays held.
+    const due = ok<any[]>(await as("fee", admin).takeDueReferralFees()).map((d) => d.fee.quoteId);
+    expect(due).toContain(small);
+    expect(due).not.toContain(even);
   });
 });

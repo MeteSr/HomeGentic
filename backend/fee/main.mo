@@ -27,6 +27,7 @@ import Admin "../shared/Admin";
 import Inspect "../shared/Inspect";
 import Errors "../shared/Errors";
 import Canisters "../shared/Canisters";
+import Money "../shared/Money";
 
 persistent actor Fee {
 
@@ -445,7 +446,7 @@ persistent actor Fee {
   /// Quote canister only: a non-ContractorPro contractor sent a bid.
   public shared(msg) func recordReferralBid(bid: ReferralBid) : async Result.Result<(), Error> {
     if (msg.caller.toText() != quoteCanisterId and not isAdmin(msg.caller)) return #err(#NotAuthorized);
-    if (bid.bidCents == 0) return #err(#InvalidInput("bidCents must be positive"));
+    if (not Money.validBid(bid.bidCents)) return #err(#InvalidInput("bidCents must be from 1 to " # Money.MAX_BID_CENTS.toText()));
     if (referralBids.get(bid.quoteId) != null) return #err(#AlreadyExists);
     Index.put(referralBids, bidIndexes, bid.quoteId, bid);
     #ok(())

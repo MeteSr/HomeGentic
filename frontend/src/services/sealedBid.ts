@@ -9,33 +9,48 @@
  *
  * IBE context "hg-bid-v1" must match IBE_CONTEXT in backend/quote/main.mo.
  */
-
+import { MAX_BID_CENTS, validBidCents } from "@homegentic/shared/money";
 
 /** A bid after the homeowner triggers reveal — amount is now visible. */
 export interface RevealedBid {
   id:           string;
   requestId:    string;
   contractor:   string;
-  amountCents:  number;
+  /** null when the bid couldn't be read (see `readable`). */
+  amountCents:  number | null;
+  /** false when the ciphertext didn't decrypt to a valid amount; such a bid never wins. */
+  readable:     boolean;
   timelineDays: number;
   submittedAt:  number;
-  isWinner:     boolean;  // true for the lowest-price bid
+  isWinner:     boolean;  // true for the lowest readable price
 }
 
-/** Encode amountCents as a 4-byte little-endian Uint8Array. */
+/**
+ * Encode amountCents as a 4-byte little-endian Uint8Array. ICPSwap audit
+ * F3: refuses anything that isn't a valid bid instead of wrapping it (the
+ * old `>>> 0` turned NaN into 0 and -1 into 4,294,967,295).
+ */
 function encodeAmountCents(amountCents: number): Uint8Array {
+  if (!validBidCents(amountCents)) {
+    throw new RangeError(`A sealed bid must be a whole number of cents from 1 to ${MAX_BID_CENTS}`);
+  }
   const buf = new Uint8Array(4);
-  let n = amountCents >>> 0;   // treat as unsigned 32-bit
-  buf[0] = n & 0xff; n >>>= 8;
-  buf[1] = n & 0xff; n >>>= 8;
-  buf[2] = n & 0xff; n >>>= 8;
-  buf[3] = n & 0xff;
+  let n = amountCents;
+  for (let i = 0; i < 4; i++) {
+    buf[i] = n % 256;
+    n = Math.floor(n / 256);
+  }
   return buf;
 }
 
-/** Decode a 4-byte little-endian Uint8Array to amountCents. */
-function decodeAmountCents(bytes: Uint8Array): number {
-  return (bytes[0] | (bytes[1] << 8) | (bytes[2] << 16) | (bytes[3] << 24)) >>> 0;
+/**
+ * Decode a 4-byte little-endian amount. null for anything else, including a
+ * short plaintext (which used to read as $0, the lowest bid) and $0 itself.
+ */
+function decodeAmountCents(bytes: Uint8Array): number | null {
+  if (bytes.length !== 4) return null;
+  const n = bytes[0] + bytes[1] * 2 ** 8 + bytes[2] * 2 ** 16 + bytes[3] * 2 ** 24;
+  return validBidCents(n) ? n : null;
 }
 
 /**
@@ -60,11 +75,11 @@ export async function ibeEncryptAmount(
   homeownerPrincipalBytes: Uint8Array,
   amountCents:             number,
 ): Promise<Uint8Array> {
+  const plaintext = encodeAmountCents(amountCents);   // throws before any crypto
   const { DerivedPublicKey, IbeIdentity, IbeCiphertext, IbeSeed } =
     await import("@icp-sdk/vetkeys");
   const dpk      = DerivedPublicKey.deserialize(pubKeyBytes);
   const identity = IbeIdentity.fromBytes(homeownerPrincipalBytes);
-  const plaintext = encodeAmountCents(amountCents);
   const ciphertext = IbeCiphertext.encrypt(dpk, identity, plaintext, IbeSeed.random());
   return ciphertext.serialize();
 }
@@ -100,22 +115,30 @@ export async function ibeDecryptBids(
   const encVetKey   = EncryptedVetKey.deserialize(encryptedKeyBytes);
   const vetKey      = encVetKey.decryptAndVerify(tsk, dpk, myPrincipalBytes);
 
+  // One bid that won't decrypt or decode must not block the others, and
+  // must never win (F3).
   const decoded = rawBids.map((b) => {
-    const ct          = IbeCiphertext.deserialize(new Uint8Array(b.ciphertext));
-    const plaintext   = ct.decrypt(vetKey);
-    const amountCents = decodeAmountCents(plaintext);
+    let amountCents: number | null = null;
+    try {
+      const ct = IbeCiphertext.deserialize(new Uint8Array(b.ciphertext));
+      amountCents = decodeAmountCents(ct.decrypt(vetKey));
+    } catch {
+      amountCents = null;
+    }
     return { bid: b, amountCents };
   });
 
-  const minAmount = decoded.length > 0 ? Math.min(...decoded.map((d) => d.amountCents)) : 0;
+  const readable = decoded.flatMap((d) => (d.amountCents === null ? [] : [d.amountCents]));
+  const minAmount = readable.length > 0 ? Math.min(...readable) : null;
 
   return decoded.map(({ bid, amountCents }) => ({
     id:           bid.id,
     requestId:    bid.requestId,
     contractor:   bid.contractor,
     amountCents,
+    readable:     amountCents !== null,
     timelineDays: bid.timelineDays,
     submittedAt:  Number(bid.submittedAt) / 1_000_000,
-    isWinner:     amountCents === minAmount,
+    isWinner:     amountCents !== null && amountCents === minAmount,
   }));
 }

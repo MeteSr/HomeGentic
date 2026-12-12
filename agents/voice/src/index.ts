@@ -1666,7 +1666,7 @@ Rules:
       if (sub.status !== "active" && sub.status !== "trialing") {
         return json({ error: "Subscription not active" }, 400, cors);
       }
-      await activateFromSubscription(sub, owner);
+      await activateFromSubscription(sub, owner, env);
       return json({ type: "subscription", tier, billing }, 200, cors);
     } catch (err) {
       return stripeFailure("verify-session", err, cors);
@@ -1722,7 +1722,7 @@ Rules:
 
       const tier    = subscription.metadata?.tier    ?? "Pro";
       const billing = subscription.metadata?.billing ?? "Monthly";
-      await activateFromSubscription(subscription, owner);
+      await activateFromSubscription(subscription, owner, env);
       return json({ type: "subscription", tier, billing }, 200, cors);
     } catch (err) {
       return stripeFailure("verify-subscription", err, cors);
@@ -1848,7 +1848,7 @@ Rules:
             // cancel_at_period_end: the user keeps what they paid for — the
             // canister expiry is already Stripe's period end, and
             // customer.subscription.deleted downgrades when it actually ends.
-            await activateFromSubscription(sub, p);
+            await activateFromSubscription(sub, p, env);
           }
           break;
         }
@@ -1878,7 +1878,7 @@ Rules:
           if (typeof subId === "string" && subId) {
             const sub = await stripe.subscriptions.retrieve(subId);
             const p   = (sub.metadata?.icp_principal ?? "") as string;
-            if (p && (sub.status === "active" || sub.status === "trialing")) await activateFromSubscription(sub, p);
+            if (p && (sub.status === "active" || sub.status === "trialing")) await activateFromSubscription(sub, p, env);
           }
           break;
         }
@@ -2140,6 +2140,14 @@ function stripeFailure(route: string, err: unknown, cors: Record<string, string>
   return json({ error: "Payment provider error" }, 502, cors);
 }
 
+/** The paid tier a configured subscription price sells, or null. */
+function tierForPrice(priceId: string, env: Env): string | null {
+  const is = (v: string | undefined) => !!v && v.trim() === priceId;
+  if (is(env.STRIPE_PRICE_PRO_MONTHLY) || is(env.STRIPE_PRICE_PRO_YEARLY)) return "Pro";
+  if (is(env.STRIPE_PRICE_CONTRACTOR_PRO_MONTHLY) || is(env.STRIPE_PRICE_CONTRACTOR_PRO_YEARLY)) return "ContractorPro";
+  return null;
+}
+
 /** Stripe's current period end (seconds), across API versions. */
 function periodEndSeconds(sub: any): number | null {
   const v = sub?.current_period_end ?? sub?.items?.data?.[0]?.current_period_end;
@@ -2151,9 +2159,15 @@ function periodEndSeconds(sub: any): number | null {
  * end. The canister records "sub:<id>:<period end>", so re-verifying the same
  * period is a no-op and can never extend access beyond what Stripe says.
  */
-async function activateFromSubscription(sub: any, principal: string): Promise<void> {
+async function activateFromSubscription(sub: any, principal: string, env: Env): Promise<void> {
   const tier = (sub?.metadata?.tier ?? "") as string;
   if (!PAID_TIERS.has(tier)) throw new HttpError(400, "Subscription has no valid tier");
+  // ICPSwap audit F6: the plan granted must be the plan paid for. Metadata
+  // names the tier; the subscription's price says what was actually sold.
+  const prices = ((sub?.items?.data ?? []) as any[]).map((i) => i?.price?.id).filter((x): x is string => typeof x === "string");
+  if (prices.length === 0 || prices.some((id) => tierForPrice(id, env) !== tier)) {
+    throw new HttpError(400, "Subscription price doesn't match its plan");
+  }
   if (sub?.metadata?.icp_principal && sub.metadata.icp_principal !== principal) {
     throw new HttpError(403, "Subscription belongs to another account");
   }
@@ -2174,6 +2188,12 @@ async function registerGift(session: any, env: Env): Promise<void> {
   const m    = session.metadata ?? {};
   const tier = (m.tier ?? "") as string;
   if (!PAID_TIERS.has(tier)) throw new HttpError(400, "Gift has no valid tier");
+  // ICPSwap audit F6: a gift is recorded only for a payment of its full price.
+  const price = GIFT_PRICE_CENTS[`${tier}${m.billing ?? ""}`];
+  if (!price || session.currency !== "usd" || typeof session.amount_total !== "number" || session.amount_total < price) {
+    await reportServiceError("stripe-webhook", "gift payment under its price; not recorded");
+    throw new HttpError(400, "Gift payment doesn't match its price");
+  }
   const str = (v: unknown) => (typeof v === "string" ? v.slice(0, 450) : "");
   await recordGift(session.id, tier, str(m.billing), {
     recipientEmail: str(m.recipient_email), recipientName: str(m.recipient_name),

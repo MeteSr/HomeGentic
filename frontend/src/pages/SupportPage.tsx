@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { RouteHead } from "@/components/RouteHead";
 import { ChevronDown, ChevronUp, Mail, FileText, Settings, CreditCard, Shield, Sparkles } from "lucide-react";
 import { SUPPORT_EMAIL } from "@/utils/support";
+import { SCAM_WARNING } from "@homegentic/shared/scamWarning";
 
 const C = {
   blue:   "#2B34FF",
@@ -43,11 +44,16 @@ const FAQS: FaqItem[] = [
   },
   {
     q: "How does Internet Identity sign-in work?",
-    a: "HomeGentic uses Internet Identity — a passkey-based, passwordless auth system built on ICP. Your identity is anchored to your device's hardware security key or biometrics. No password is ever set, stored, or transmitted. You can add multiple devices (phone + laptop + hardware key) in your Internet Identity settings at identity.ic0.app.",
+    a: "HomeGentic uses Internet Identity — a passkey-based, passwordless auth system built on ICP. Your identity is anchored to your device's hardware security key or biometrics. No password is ever set, stored, or transmitted. You can add multiple devices (phone + laptop + hardware key) in your Internet Identity settings at id.ai.",
   },
   {
     q: "I lost access to my Internet Identity. Can you help?",
-    a: "We don't control Internet Identity — it's a decentralized protocol. If you've lost access to all your registered devices, recovery depends on whether you set up a recovery phrase or backup device during Internet Identity setup. Visit identity.ic0.app and follow the recovery flow, or contact the DFINITY Foundation directly. We strongly recommend adding at least two devices to your Internet Identity before you need them.",
+    a: "We don't control Internet Identity — it's a decentralized protocol. If you've lost access to all your registered devices, recovery depends on whether you set up a recovery phrase or backup device during Internet Identity setup. Visit id.ai and follow the recovery flow, or contact the DFINITY Foundation directly. We strongly recommend adding at least two devices to your Internet Identity before you need them.",
+  },
+  {
+    // ICPSwap audit F7: fake refund and recovery messages follow incidents.
+    q: "How does HomeGentic contact me? Is this message really from you?",
+    a: SCAM_WARNING,
   },
   {
     q: "How do I upgrade or downgrade my subscription tier?",

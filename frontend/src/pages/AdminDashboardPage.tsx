@@ -464,7 +464,7 @@ function TierManager() {
 }
 
 const REFERRAL_STATUS_LABEL: Record<ReferralFeeStatus, string> = {
-  Pending: "Awaiting verification", Due: "Charging", Paid: "Paid", PaymentFailed: "Card declined", Waived: "Waived",
+  Pending: "Awaiting verification", Due: "Charging", Paid: "Paid", PaymentFailed: "Invoiced", Waived: "Waived",
 };
 const REFERRAL_REASON_LABEL: Record<string, string> = {
   verified_job: "Job verified", accepted_60_days: "60 days after acceptance", off_app_job: "Verified job without an accepted bid",

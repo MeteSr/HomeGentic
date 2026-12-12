@@ -6,7 +6,8 @@
  *   - startCardSetup: Stripe Checkout in setup mode, so a contractor saves a
  *     card (and agrees to the fee terms) before their first bid.
  *   - saveCardFromSession: the webhook stores that card on the fee canister.
- *   - chargeDueFees: the hourly cron charges each Due fee to the saved card.
+ *   - chargeDueFees: the hourly cron charges each Due fee to the saved card
+ *     (a fee over AUTO_CHARGE_MAX_CENTS, $1,500, is invoiced instead).
  *     A declined card gets a Stripe invoice instead (30 days to pay, emailed
  *     by Stripe); a fee still unpaid 30 days later pauses the contractor's
  *     bidding in the quote canister.
@@ -18,6 +19,7 @@ import { Principal } from "@icp-sdk/core/principal";
 import { idlFactory as feeIdl } from "../../../packages/shared/src/declarations/fee";
 import { idlFactory as contractorIdl } from "../../../packages/shared/src/declarations/contractor";
 import { getAgent, PRINCIPAL_RE } from "../paymentCanister";
+import { AUTO_CHARGE_MAX_CENTS } from "../../../packages/shared/src/money";
 
 /** Bump when the referral-fee section of the Terms of Service changes. */
 export const REFERRAL_TERMS_VERSION = "2026-10-26";
@@ -119,7 +121,7 @@ export async function startCardSetup(
     setup_intent_data: { metadata },
     custom_text: {
       submit: {
-        message: "HomeGentic will charge this card 3% of each bid a homeowner accepts through HomeGentic ($20 minimum) once the job is verified, or 60 days after acceptance. See the contractor referral fee section of the Terms of Service.",
+        message: "HomeGentic will charge this card 3% of each bid a homeowner accepts through HomeGentic ($20 minimum) once the job is verified, or 60 days after acceptance; a fee over $1,500 is invoiced instead. See the contractor referral fee section of the Terms of Service.",
       },
     },
   });
@@ -217,7 +219,10 @@ export async function chargeDueFees(stripe: any, ledger: FeeLedger): Promise<Cha
       out.errors += 1;   // can't tell what Stripe holds: don't risk a second charge
       continue;
     }
-    try {
+    // ICPSwap audit F1: a fee this large is invoiced, so the contractor can
+    // check it before paying, instead of charged to the saved card.
+    const tooLarge = f.feeCents > AUTO_CHARGE_MAX_CENTS;
+    if (!tooLarge) try {
       const pi = await stripe.paymentIntents.create({
         amount: f.feeCents, currency: "usd",
         customer: f.card.customerId, payment_method: f.card.paymentMethodId,
@@ -236,7 +241,9 @@ export async function chargeDueFees(stripe: any, ledger: FeeLedger): Promise<Cha
     try {
       const inv = await stripe.invoices.create({
         customer: f.card.customerId, collection_method: "send_invoice", days_until_due: 30,
-        auto_advance: false, description, metadata,
+        auto_advance: false,
+        description: tooLarge ? `${description}. Sent as an invoice because it's over $1,500` : description,
+        metadata,
       }, { idempotencyKey: `rf-inv-${f.id}` });
       // A retry after a partial run replays the create calls, so finalize and
       // send only while the invoice is still a draft.

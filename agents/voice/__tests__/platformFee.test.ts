@@ -13,6 +13,7 @@
  *      for a fee that's already paid is refunded in full
  */
 import { describe, it, expect, jest } from "@jest/globals";
+import * as serviceErrors from "../src/serviceErrors";
 import {
   startPlatformFeeCheckout,
   settlePlatformFee,
@@ -96,7 +97,12 @@ describe("PF.1 checkout", () => {
 });
 
 describe("PF.2 webhook", () => {
-  const session = (metadata: Record<string, string>, payment_status = "paid") => ({ metadata, payment_status });
+  const session = (metadata: Record<string, string>, payment_status = "paid") => ({
+    metadata,
+    payment_status,
+    amount_total: 39_900,
+    currency: "usd",
+  });
   const META = { type: "platform_fee", feeId: "FEE_1", proposalId: "PROP_1" };
 
   it("reports the settled payment for the fee and the bid it was for", async () => {
@@ -195,7 +201,7 @@ describe("PF.4 a second payment for a paid fee", () => {
 
   it("reports the payment intent with the fee", async () => {
     const l = ledger();
-    await settlePlatformFee({ metadata: META, payment_status: "paid", payment_intent: "pi_1" }, l);
+    await settlePlatformFee({ metadata: META, payment_status: "paid", payment_intent: "pi_1", amount_total: 39_900, currency: "usd" }, l);
     expect(l.markPaid).toHaveBeenCalledWith("FEE_1", "PROP_1", "pi_1");
   });
 
@@ -203,8 +209,55 @@ describe("PF.4 a second payment for a paid fee", () => {
     const s = { refunds: { create: jest.fn(async (_a: any, _o: any) => ({ id: "re_1" })) } };
     const error = jest.spyOn(console, "error").mockImplementation(() => {});
     const l = ledger(FEE, true, { err: "AlreadyExists", retry: false, duplicate: true });
-    expect(await settlePlatformFee({ metadata: META, payment_status: "paid", payment_intent: "pi_2" }, l, s)).toBe(true);
+    expect(await settlePlatformFee({ metadata: META, payment_status: "paid", payment_intent: "pi_2", amount_total: 39_900, currency: "usd" }, l, s)).toBe(true);
     error.mockRestore();
     expect(s.refunds.create).toHaveBeenCalledWith({ payment_intent: "pi_2" }, { idempotencyKey: "pf-dup-pi_2" });
+  });
+});
+
+describe("PF.5 the amount paid must cover the fee (ICPSwap audit F6)", () => {
+  const META = { type: "platform_fee", feeId: "FEE_1", proposalId: "PROP_1" };
+  const paid = (amount_total: number, currency = "usd") => ({
+    metadata: META,
+    payment_status: "paid",
+    amount_total,
+    currency,
+    payment_intent: "pi_short",
+  });
+
+  it.each([
+    ["less than the fee", paid(39_899)],
+    ["in another currency", paid(39_900, "eur")],
+    ["with no amount", { ...paid(0), amount_total: undefined }],
+  ])("doesn't settle a payment %s, and reports it", async (_label, s) => {
+    const sent: string[] = [];
+    serviceErrors._reset();
+    serviceErrors._setSender(async (e) => {
+      sent.push(`${e.errorType}: ${e.message}`);
+    });
+    const error = jest.spyOn(console, "error").mockImplementation(() => {});
+    const l = ledger({ ...FEE, amountCents: 39_900 });
+    expect(await settlePlatformFee(s, l)).toBe(true);
+    expect(l.markPaid).not.toHaveBeenCalled();
+    expect(sent.join("\n")).toMatch(/platform-fee/);
+    error.mockRestore();
+  });
+
+  it("settles a payment of at least the fee", async () => {
+    const l = ledger();
+    expect(await settlePlatformFee(paid(39_900), l)).toBe(true);
+    expect(l.markPaid).toHaveBeenCalledWith("FEE_1", "PROP_1", "pi_short");
+  });
+
+  it("reports a payment that can't be applied, so someone refunds it", async () => {
+    const sent: string[] = [];
+    serviceErrors._reset();
+    serviceErrors._setSender(async (e) => {
+      sent.push(`${e.errorType}: ${e.message}`);
+    });
+    const error = jest.spyOn(console, "error").mockImplementation(() => {});
+    await settlePlatformFee(paid(39_900), ledger(FEE, true, { err: "a different bid", retry: false }));
+    expect(sent.join("\n")).toMatch(/platform-fee: .*refund/i);
+    error.mockRestore();
   });
 });

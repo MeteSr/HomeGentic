@@ -17,6 +17,7 @@
  * The Worker's identity must be registered with fee.addReferralRelay (deploy.sh
  * does this for VOICE_WORKER_PRINCIPAL).
  */
+import { reportServiceError } from "./serviceErrors";
 import { Actor } from "@icp-sdk/core/agent";
 import type { Principal } from "@icp-sdk/core/principal";
 import type { _SERVICE as FeeService } from "../../../packages/shared/src/types/fee";
@@ -120,6 +121,16 @@ export async function settlePlatformFee(session: any, ledger: PlatformFeeLedger,
   const feeId = String(session.metadata.feeId ?? "");
   const proposalId = String(session.metadata.proposalId ?? "");
   const pi = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id;
+  // ICPSwap audit F6: only settle a fee with a payment that covers it. The
+  // fee's amount can change after a checkout was opened (a new bid chosen,
+  // the platform fee changed), so compare with what is owed now.
+  const fee = await ledger.feeFor(proposalId);
+  const paidCents = typeof session.amount_total === "number" ? session.amount_total : -1;
+  if (fee && fee.id === feeId && (session.currency !== "usd" || paidCents < fee.amountCents)) {
+    console.error(`[platform-fee] Payment ${pi} for fee ${feeId} is ${paidCents} ${session.currency}, under ${fee.amountCents} usd; not settled.`);
+    await reportServiceError("platform-fee", "payment under the fee owed; not settled, refund or collect the rest in Stripe");
+    return true;
+  }
   const r = await ledger.markPaid(feeId, proposalId, pi || undefined);
   if ("err" in r && r.duplicate && pi && stripe) {
     // S-8: the fee was already paid by another checkout; give this one back.
@@ -132,6 +143,8 @@ export async function settlePlatformFee(session: any, ledger: PlatformFeeLedger,
     console.error(
       `[platform-fee] Payment for fee ${feeId} (bid ${proposalId}) can't be applied, refund it in Stripe: ${r.err}`,
     );
+    // F6: money with no record; make sure someone sees it.
+    await reportServiceError("platform-fee", "payment can't be applied to its fee; refund it in Stripe");
   }
   return true;
 }

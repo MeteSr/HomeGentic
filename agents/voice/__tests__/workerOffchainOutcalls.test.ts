@@ -260,7 +260,7 @@ describe("OFF.5 — broker lead", () => {
 
 describe("OFF.6 — gift checkouts are registered via the payment relay", () => {
   const giftSession = {
-    id: "cs_test_gift1", payment_status: "paid", status: "complete",
+    id: "cs_test_gift1", payment_status: "paid", status: "complete", amount_total: 5_900, currency: "usd",
     metadata: { principal: "user-aaa", is_gift: "true", tier: "Pro", billing: "Yearly",
                 recipient_email: "r@x.co", recipient_name: "R", sender_name: "S", gift_message: "hi", delivery_date: "" },
   };
