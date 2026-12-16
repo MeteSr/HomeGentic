@@ -15,6 +15,7 @@ import {
   AgentResponse,
   buildAgentMessage,
   callAgent,
+  newQuestionId,
 } from "../services/agentService";
 import { getAgentSessionToken } from "../services/agentSession";
 import { runAssistantTool } from "../services/assistantTools";
@@ -71,10 +72,11 @@ export function useAssistant(
     try {
       const [token, context] = await Promise.all([getAgentSessionToken(), buildContext()]);
       let history: AgentMessage[] = [buildAgentMessage(text)];
-      let response = await callAgent(history, context, token);
+      const questionId = newQuestionId();
+      let response = await callAgent(history, context, token, questionId);
       for (let turn = 1; response.type === "tool_calls" && turn < MAX_TURNS; turn++) {
         history = [...history, response.assistantMessage, ...(await toolResults(response))];
-        response = await callAgent(history, context, token);
+        response = await callAgent(history, context, token, questionId);
       }
       if (run !== runId.current) return;
       if (response.type === "answer") {

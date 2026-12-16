@@ -322,3 +322,127 @@ describe("VA.8 — multi-step task plans run only from the review card", () => {
     expect(result.current.pendingPlan).toBeNull();
   });
 });
+
+// ── VA.9–VA.12: talk or type (ease-of-use audit 2026-12-16) ─────────────────
+
+describe("VA.9–VA.12 — typed questions, one question id, follow-ups, links", () => {
+  const answer = (text: string) => ({ status: 200, ok: true, json: async () => ({ type: "answer", text }) });
+  const toolCall = (name: string, input: Record<string, unknown>) => ({
+    status: 200, ok: true,
+    json: async () => ({
+      type: "tool_calls",
+      assistantMessage: { role: "assistant", content: [{ type: "tool_use", id: "t1", name, input }] },
+      toolCalls: [{ id: "t1", name, input }],
+    }),
+  });
+  const body = (call: number) => JSON.parse(mockFetchWithAgentSession.mock.calls[call][1].body);
+  const speakMock = () => window.speechSynthesis.speak as unknown as ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    mockFetchWithAgentSession.mockReset();
+    vi.mocked(executeTool).mockReset().mockResolvedValue({ success: true, data: {} });
+    speakMock().mockClear?.();
+  });
+
+  it("VA.9 a typed question goes to the agent, shows as the transcript and isn't read aloud", async () => {
+    mockFetchWithAgentSession.mockResolvedValueOnce(answer("Your HVAC was serviced in March."));
+    const { result } = renderHook(() => useVoiceAgent());
+    await act(async () => { await result.current.ask("when was the hvac serviced?"); });
+    expect(mockFetchWithAgentSession.mock.calls[0][0]).toMatch(/\/api\/agent$/);
+    expect(body(0).messages).toEqual([{ role: "user", content: "when was the hvac serviced?" }]);
+    expect(result.current.transcript).toBe("when was the hvac serviced?");
+    expect(result.current.response).toBe("Your HVAC was serviced in March.");
+    expect(speakMock()).not.toHaveBeenCalled();
+  });
+
+  it("VA.9 a spoken question's answer is read aloud", async () => {
+    const recs: any[] = [];
+    (window as any).SpeechRecognition = class { constructor() { recs.push(this); } start() {} stop() {} abort() {} };
+    (globalThis as any).SpeechSynthesisUtterance = class { constructor(public text: string) {} };
+    try {
+      mockFetchWithAgentSession.mockResolvedValueOnce(answer("All good."));
+      const { result } = renderHook(() => useVoiceAgent());
+      act(() => { result.current.startListening(); });
+      await act(async () => {
+        const rec = recs[0];
+        rec.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: "is my roof okay" }], { isFinal: true })] });
+        rec.onend();
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      expect(body(0).messages.at(-1)).toEqual({ role: "user", content: "is my roof okay" });
+      expect(speakMock()).toHaveBeenCalledTimes(1);
+    } finally {
+      delete (window as any).SpeechRecognition;
+      delete (globalThis as any).SpeechSynthesisUtterance;
+    }
+  });
+
+  it("VA.10 every turn of one question carries the same question id; the next question gets a new one", async () => {
+    mockFetchWithAgentSession
+      .mockResolvedValueOnce(toolCall("list_bids", {}))
+      .mockResolvedValueOnce(answer("Two bids."))
+      .mockResolvedValueOnce(answer("Sure."));
+    const { result } = renderHook(() => useVoiceAgent());
+    await act(async () => { await result.current.ask("any bids?"); });
+    await act(async () => { await result.current.ask("thanks"); });
+    const ids = [0, 1, 2].map((c) => body(c).questionId);
+    expect(ids[0]).toMatch(/^[A-Za-z0-9-]{16,64}$/);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
+  });
+
+  it("VA.11 a follow-up carries the earlier questions and answers; reset() forgets them", async () => {
+    mockFetchWithAgentSession
+      .mockResolvedValueOnce(answer("Your roof is 18 years old."))
+      .mockResolvedValueOnce(answer("About $14,000."))
+      .mockResolvedValueOnce(answer("Hello."));
+    const { result } = renderHook(() => useVoiceAgent());
+    await act(async () => { await result.current.ask("how old is my roof?"); });
+    await act(async () => { await result.current.ask("what would replacing it cost?"); });
+    expect(body(1).messages).toEqual([
+      { role: "user", content: "how old is my roof?" },
+      { role: "assistant", content: "Your roof is 18 years old." },
+      { role: "user", content: "what would replacing it cost?" },
+    ]);
+    act(() => { result.current.reset(); });
+    await act(async () => { await result.current.ask("hi"); });
+    expect(body(2).messages).toEqual([{ role: "user", content: "hi" }]);
+  });
+
+  it("VA.11 keeps only the last few exchanges", async () => {
+    for (let i = 0; i < 6; i++) mockFetchWithAgentSession.mockResolvedValueOnce(answer(`a${i}`));
+    const { result } = renderHook(() => useVoiceAgent());
+    for (let i = 0; i < 6; i++) await act(async () => { await result.current.ask(`q${i}`); });
+    const sent = body(5).messages;
+    expect(sent.length).toBe(2 * 3 + 1);
+    expect(sent[0]).toEqual({ role: "user", content: "q2" });
+    expect(sent.at(-1)).toEqual({ role: "user", content: "q5" });
+  });
+
+  it("VA.12 a tool that returns a link shows it under the answer until reset", async () => {
+    vi.mocked(executeTool).mockResolvedValueOnce({
+      success: true,
+      data: { link: { href: "/properties/2?tab=timeline", label: "Add photos to the HVAC job" }, summary: "ok" },
+    });
+    mockFetchWithAgentSession
+      .mockResolvedValueOnce(toolCall("upload_photos", { job_id: "j1" }))
+      .mockResolvedValueOnce(answer("The button below opens the job."));
+    const { result } = renderHook(() => useVoiceAgent());
+    await act(async () => { await result.current.ask("add photos to my hvac job"); });
+    expect(result.current.actionLink).toEqual({ href: "/properties/2?tab=timeline", label: "Add photos to the HVAC job" });
+    act(() => { result.current.reset(); });
+    expect(result.current.actionLink).toBeNull();
+  });
+
+  it("VA.12 a link must stay inside the app", async () => {
+    vi.mocked(executeTool).mockResolvedValueOnce({
+      success: true, data: { link: { href: "https://evil.example/x", label: "Click" } },
+    });
+    mockFetchWithAgentSession
+      .mockResolvedValueOnce(toolCall("upload_photos", { job_id: "j1" }))
+      .mockResolvedValueOnce(answer("ok"));
+    const { result } = renderHook(() => useVoiceAgent());
+    await act(async () => { await result.current.ask("photos"); });
+    expect(result.current.actionLink).toBeNull();
+  });
+});

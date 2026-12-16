@@ -6,13 +6,13 @@ HomeGentic uses Claude (claude-sonnet-5-5, `AI_MODEL` in `agents/voice/wrangler.
 
 | Category | Endpoint | Avg cost/call | Limit |
 |---|---|---|---|
-| **Agent calls** | `POST /api/agent` | ~$0.013 per request (each tool-use turn is one request) | Agent-call limit (below) |
+| **Agent calls** (one per question) | `POST /api/agent` | ~$0.013 per request; a question averages ~2 requests (each tool-use turn is one) | Agent-call limit (below), counted once per question |
 | **Chat calls** | `POST /api/chat` | ~$0.007 | Chat limit (below) |
 | Document and other AI calls | `/api/extract-document`, `/api/extract-bill`, `/api/maintenance/chat`, `/api/classify`, `/api/pulse`, … (`AUX_AI_ROUTES`) | ~$0.020 average ($0.002 to classify, $0.05+ for a buyer's truth kit) | 25/day Free and ContractorFree (3 in the first week), 200/day paid |
 
 Costs are at Sonnet 5.5 list prices ($2/$10 per million tokens) with the agent's tool list prompt-cached; see [UNIT_ECONOMICS.md](UNIT_ECONOMICS.md).
 
-Agent calls are limited most tightly because they drive the majority of AI cost. A single agentic interaction involves multiple Claude API round-trips (up to 5 tool-use turns), each resending the tool definitions and the full conversation.
+Agent calls are limited most tightly because they drive the majority of AI cost. A single question involves up to 5 Claude round trips (tool-use turns), each resending the tool definitions and the conversation. Since 2026-12-16 (Mete's decision after the ease-of-use audit) the limit counts **questions**, not round trips: see "One question = one call" below.
 
 ## Per-tier limits
 
@@ -82,8 +82,8 @@ The cost model behind these limits (what each call costs, what each user type
 costs to serve, margins and scale) is in [UNIT_ECONOMICS.md](UNIT_ECONOMICS.md),
 generated from `scripts/cost-model/assumptions.mjs`. In short, at Sonnet 5.5
 list prices with the tool list cached: a chat answer costs about $0.007, one
-`/api/agent` request about $0.013, and a document or bill extraction about
-$0.020. A typical Pro user costs about $1.60 a month against $4.92 of
+`/api/agent` request about $0.013 (about $0.026 per question at two requests), and a document or bill extraction about
+$0.020. A typical Pro user costs about $2.02 a month against $4.92 of
 revenue; a heavy one runs at a loss, which is why Pro keeps 10 agent calls a day and chat is
 capped at 200 a day. Free's weekly agent allowance and the shared
 `FREE_AI_DAILY_TOKEN_BUDGET` keep the Free tier's AI spend bounded.
@@ -105,10 +105,15 @@ capped at 200 a day. Free's weekly agent allowance and the shared
 - The user's subscription tier is read from the payment canister on each request and cached for 5 minutes per principal to avoid canister round-trips on every call.
 - The `principal` comes from the `x-principal` header, which the frontend sets after Internet Identity authentication. Unauthenticated requests are treated as Free tier.
 
-## Agentic turn limit
+## One question = one call (turn limit)
 
-Independent of the daily call limit, each individual agent call is capped at **5 internal tool-use turns** for all tiers. This caps the per-call cost ceiling at ~$0.050 (5 turns × worst-case token counts). The turn limit is enforced by the client loop (`MAX_TURNS` in `frontend/src/hooks/useVoiceAgent.ts`); each turn is still one counted `/api/agent` call on the Worker.
+A question is answered in a loop: the model asks for tools, the app runs them and sends the results back, at most **5 round trips** (`MAX_TURNS` in `frontend/src/hooks/useVoiceAgent.ts` and `mobile/src/hooks/useAssistant.ts`). Each question gets a random `questionId`, sent with every request that answers it, and the Worker counts only the first (`agents/voice/src/rateLimiter.ts`):
 
-The read tools `query_home_records` (OQL over job, bills, property, maintenance, recurring and sensor) and `get_home_checkup` get no allowance of their own: each round trip is one of these counted calls, and a `query_home_records` result is capped at 6,000 characters (`packages/shared/src/homeRecords.ts`). The mobile assistant runs the same loop with the same 5-turn cap (`mobile/src/hooks/useAssistant.ts`).
+- The first request of a question goes through `checkAgentRateLimit` as before. Only if it is allowed (or paid with an agent credit) is the question recorded, at `agentq:{principal}:{questionId}`, for 30 minutes (long enough for a plan's review card to wait on the user).
+- Later requests with the same id and caller ride on it, up to `AGENT_TURNS_PER_QUESTION` (5) in all. A sixth request with that id, an id of another caller, a malformed id, or no id (older app builds) is counted like a new call.
+- So a refused question gets no free turns, and the worst case per counted call is five requests (about $0.065).
+- Follow-ups are new questions. The web assistant sends the last three questions and answers with a follow-up (`MEMORY_EXCHANGES`), which adds tokens but not calls.
 
-Multi-step tasks (storm prep, insurance claim packet, closing handoff check, insurance renewal prep, finding a contractor) get no allowance of their own either. A task usually takes three counted calls: `prepare_home_task` (a read-only gather in the browser), one `propose_plan` with every write, and the answer after the user's review card. It fits inside the 5-turn limit, so a Free account's 10 weekly calls cover about three tasks. Only the four curated writes in `PLAN_STEP_TOOLS` (`frontend/src/services/assistantPlan.ts`) can be plan steps, and none runs until the user approves it on the card.
+The read tools `query_home_records` (OQL over job, bills, property, maintenance, recurring and sensor) and `get_home_checkup` run inside the question that asked for them, and a `query_home_records` result is capped at 6,000 characters (`packages/shared/src/homeRecords.ts`).
+
+Multi-step tasks (storm prep, insurance claim packet, closing handoff check, insurance renewal prep, finding a contractor) usually take three round trips: `prepare_home_task` (a read-only gather in the browser), one `propose_plan` with every write, and the answer after the user's review card. That is one question, so a Free account's 10 weekly questions cover ten tasks. Only the four curated writes in `PLAN_STEP_TOOLS` (`frontend/src/services/assistantPlan.ts`) can be plan steps, and none runs until the user approves it on the card.

@@ -71,15 +71,27 @@ export interface AgentContext {
 /** Header the voice Worker reads to identify the caller (see auth.issueAgentSession). */
 export { SESSION_HEADER };
 
+/**
+ * One id per question. Every round trip that answers the question sends it,
+ * so the Worker counts the question once, not each tool round trip.
+ */
+export function newQuestionId(): string {
+  const bytes = new Uint8Array(16);
+  // react-native-get-random-values (loaded in index.ts) provides this on device.
+  globalThis.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 export async function callAgent(
   messages: AgentMessage[],
   context: AgentContext,
   sessionToken?: string | null,
+  questionId?: string,
 ): Promise<AgentResponse> {
   const res = await aiFetch(`${VOICE_AGENT_URL}/api/agent`, {
     method:  "POST",
     headers: { "Content-Type": "application/json" },
-    body:    JSON.stringify({ messages, context }),
+    body:    JSON.stringify(questionId ? { messages, context, questionId } : { messages, context }),
   }, sessionToken ?? null);
 
   const refusal = await aiRefusalMessage(res);

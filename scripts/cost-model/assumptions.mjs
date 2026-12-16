@@ -91,9 +91,18 @@ export const PRICES = {
   fly: { machine: 3.32, volumeGB: 0.15 }, // shared-cpu-1x 512 MB, iad
 };
 
+/** Round trips the Worker lets one counted question use (AGENT_TURNS_PER_QUESTION in rateLimiter.ts). */
+export const AGENT_TURNS_PER_QUESTION = 5;
+
 // What each kind of user does in a month. Caps from the code bound "heavy":
-// Free 10 agent calls/week, 3 chats/day; Pro / ContractorPro 10 agent calls/day,
+// Free 10 agent questions/week, 3 chats/day; Pro / ContractorPro 10 agent questions/day,
 // 200 chats/day, 200 aux AI calls/day (agentLimiter.ts, rateLimiter.ts).
+//
+// agentCalls counts questions: since 2026-12-16 the Worker counts a question
+// once, however many tool round trips answer it (up to AGENT_TURNS_PER_QUESTION).
+// agentTurns is the average round trips per question, each billed as one
+// request: a plain answer is 1, a lookup 2, a multi-step task 3. Estimated at 2;
+// the abuse ceiling uses all 5.
 //
 // storedGB is what the user has accumulated after about two years.
 // emails = weekly Home Pulse (4.3/mo, on by default) + notifications.
@@ -102,6 +111,7 @@ export const PRICES = {
 // Rentcast prefill, amortised per month.
 const p = (o) => ({
   agentCalls: 0,
+  agentTurns: 2,
   chatCalls: 0,
   auxAiCalls: 0,
   photos: 0,
@@ -238,6 +248,7 @@ export const PROFILES = {
     // Every daily cap maxed every day (abuse ceiling, not a usage forecast).
     ceiling: p({
       agentCalls: 304,
+      agentTurns: AGENT_TURNS_PER_QUESTION,
       chatCalls: 6_080,
       auxAiCalls: 6_080,
       photos: 200,

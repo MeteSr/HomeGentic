@@ -156,6 +156,44 @@ export async function checkAgentRateLimit(
   return { allowed: r.allowed, count: r.count, limit, resetsAt };
 }
 
+// ── One question = one agent call ───────────────────────────────────────────
+// The browser and the mobile app answer a question in a loop: the model asks
+// for tools, the app runs them and sends the results back, up to five round
+// trips. Each request carries the question's random `questionId`; only the
+// first request of a question is counted against the tier's limit, the rest
+// ride on it (ease-of-use audit 2026-12-16). A question that was refused is
+// never marked, so it gets no free turns, and the id is scoped to the caller.
+
+/** Round trips one counted question may use (the clients' MAX_TURNS). */
+export const AGENT_TURNS_PER_QUESTION = 5;
+/** Long enough for a plan's review card to wait on the user. */
+const QUESTION_TTL_SECONDS = 30 * 60;
+const QUESTION_ID_RE = /^[A-Za-z0-9-]{16,64}$/;
+
+/** The request's question id, or null when absent or malformed. */
+export function agentQuestionId(raw: unknown): string | null {
+  return typeof raw === "string" && QUESTION_ID_RE.test(raw) ? raw : null;
+}
+
+const questionKey = (principal: string, questionId: string) => `agentq:${principal}:${questionId}`;
+
+/**
+ * True when this request is a later turn of a question already counted for
+ * `principal` (and records the turn). False for a new question, an unknown
+ * id, or a question past AGENT_TURNS_PER_QUESTION: those are counted.
+ */
+export async function continueAgentQuestion(env: KVEnv, principal: string, questionId: string): Promise<boolean> {
+  const key = questionKey(principal, questionId);
+  const turns = await peekCounter(env, key);
+  if (turns === 0 || turns >= AGENT_TURNS_PER_QUESTION) return false;
+  return (await hitCounter(env, key, AGENT_TURNS_PER_QUESTION, QUESTION_TTL_SECONDS)).allowed;
+}
+
+/** Mark a question as counted (its first turn was allowed). */
+export async function startAgentQuestion(env: KVEnv, principal: string, questionId: string): Promise<void> {
+  await hitCounter(env, questionKey(principal, questionId), AGENT_TURNS_PER_QUESTION, QUESTION_TTL_SECONDS);
+}
+
 // ── Agent usage (read-only) ─────────────────────────────────────────────────
 
 export interface AgentUsage {

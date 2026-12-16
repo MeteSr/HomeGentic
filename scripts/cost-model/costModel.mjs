@@ -116,7 +116,7 @@ export function userMonthly(type, usage, prices = PRICES, profiles = PROFILES) {
   const { revenue, fees } = revenueFor(type, usage, prices);
   const onChainGiB = (p.onChainKB * prices.icp.heapOverhead) / 1024 / 1024;
   const cost = {
-    ai: p.agentCalls * u.agent + p.chatCalls * u.chat + p.auxAiCalls * u.aux,
+    ai: p.agentCalls * p.agentTurns * u.agent + p.chatCalls * u.chat + p.auxAiCalls * u.aux,
     storage: p.storedGB * u.r2GBMonth + onChainGiB * u.icpGiBMonth,
     icpCompute: p.updateCalls * u.updateCall + p.threshold * u.thresholdCall,
     messaging: p.emails * u.email + p.sms * u.sms + p.phoneVerifies * u.phoneVerify,
@@ -235,7 +235,7 @@ export function freeUsersBeforeBudgetBinds(usage, prices = PRICES) {
   const p = PROFILES.free[usage],
     u = unitCosts(prices);
   const daily =
-    (p.agentCalls * u.agentWeighted + p.chatCalls * u.chatWeighted + p.auxAiCalls * u.auxWeighted) / DAYS_PER_MONTH;
+    (p.agentCalls * p.agentTurns * u.agentWeighted + p.chatCalls * u.chatWeighted + p.auxAiCalls * u.auxWeighted) / DAYS_PER_MONTH;
   return prices.ai.freeDailyWeightedBudget / daily;
 }
 

@@ -35,6 +35,7 @@ import { serviceTypeKey } from "@homegentic/shared/serviceTypes";
 import { quoteUntrusted } from "@homegentic/shared/untrustedText";
 import { getVisitBookings } from "./visitBooking";
 import { formatCents } from "@/utils/format";
+import { computeBreakdown, getScoreGrade, scoreSuggestions } from "./scoreService";
 
 export type ToolName =
   | "classify_home_issue"
@@ -68,7 +69,9 @@ export type ToolName =
   | "create_insurance_claim"
   | "ask_contractor_agent_availability"
   | "ask_contractor_agent_estimate"
-  | "request_visit_through_agent";
+  | "request_visit_through_agent"
+  | "get_score"
+  | "upload_photos";
 
 export interface ToolCallResult {
   success: boolean;
@@ -725,6 +728,49 @@ export async function executeTool(
       }
 
       // ── Get price benchmark ───────────────────────────────────────────────
+      // ── HomeGentic score for one home (same formula as the context); read-only ──
+      case "get_score": {
+        const [homes, jobs] = await Promise.all([propertyService.getMyProperties(), jobService.getAll()]);
+        const wanted = input.property_id === undefined || input.property_id === "" ? null : String(input.property_id);
+        const home = wanted === null ? homes[0] : homes.find((h) => String(h.id) === wanted);
+        if (!home) return { success: false, error: "That home isn't on your account." };
+        const homeJobs = jobs.filter((j) => String(j.propertyId) === String(home.id));
+        const b = computeBreakdown(homeJobs, [home]);
+        const grade = getScoreGrade(b.total);
+        return {
+          success: true,
+          data: {
+            propertyId: String(home.id),
+            address: home.address,
+            score: b.total,
+            grade,
+            factors: [
+              { name: "Maintenance", points: b.maintenancePts, outOf: 40 },
+              { name: "Upgrades", points: b.modernizationPts, outOf: 35 },
+              { name: "Verification", points: b.verificationPts, outOf: 25 },
+            ],
+            nextSteps: scoreSuggestions(homeJobs, home).slice(0, 3).map((sg) => `${sg.action} (+${sg.pts})`),
+            summary: homeJobs.length === 0
+              ? `${home.address} has no score yet: log a job to start one.`
+              : `${home.address} scores ${b.total} (${grade}).`,
+          },
+        };
+      }
+
+      // ── Where to add photos to a job; the answer shows the link as a button ──
+      case "upload_photos": {
+        const jobId = String(input.job_id ?? "");
+        const found = (await jobService.getAll()).find((j) => String(j.id) === jobId);
+        if (!found) return { success: false, error: "I couldn't find that job on your account." };
+        return {
+          success: true,
+          data: {
+            link: { href: `/properties/${found.propertyId}?tab=timeline`, label: `Add photos to the ${found.serviceType} job` },
+            summary: "A button under the answer opens the job's home page, where the user adds photos.",
+          },
+        };
+      }
+
       // ── Generic read over OQL (job, bills, property) ───────────────────────
       // Read-only; the canisters decide which homes and rows the user sees.
       case "query_home_records":
@@ -1004,6 +1050,8 @@ export function toolActionLabel(name: ToolName): string {
     ask_contractor_agent_availability: "asking the contractor's agent for open times",
     ask_contractor_agent_estimate:     "asking the contractor's agent for an estimate",
     request_visit_through_agent:       "asking the contractor's agent to offer visit times",
+    get_score:                 "checking your score",
+    upload_photos:             "finding where to add photos",
   };
   return labels[name] ?? name;
 }

@@ -47,7 +47,7 @@ import {
 import type { BuyerTruthKitRequest } from "../buyersTruthKit";
 import type { ChatRequest } from "../types";
 import { logger } from "../../../packages/shared/src/logger";
-import { checkGlobalRateLimit, checkAgentRateLimit, checkChatRateLimit, checkAuxAiRateLimit, getAgentUsage, beginOnce, finishOnce, abortOnce, hitCounter, claimOnce, releaseClaim } from "./rateLimiter";
+import { checkGlobalRateLimit, checkAgentRateLimit, checkChatRateLimit, checkAuxAiRateLimit, getAgentUsage, agentQuestionId, continueAgentQuestion, startAgentQuestion, beginOnce, finishOnce, abortOnce, hitCounter, claimOnce, releaseClaim } from "./rateLimiter";
 import { resolveSessionPrincipal, SESSION_HEADER } from "./session";
 import { resolveTier } from "./tier";
 import { lookupRentcast } from "./rentcast";
@@ -709,7 +709,13 @@ async function route(
     const agentGate = await aiGate(principal, tier, env, ctx, provider, cors);
     if ("deny" in agentGate) return agentGate.deny;
 
-    const limit = await checkAgentRateLimit(principal, tier, env);
+    // One user question = one counted call: later tool round trips of the
+    // same question (same questionId, same caller) aren't counted again.
+    const questionId = agentQuestionId(body?.questionId);
+    const laterTurn = questionId !== null && (await continueAgentQuestion(env, principal, questionId));
+    const limit = laterTurn
+      ? await getAgentUsage(principal, tier, env).then((u) => ({ allowed: true, count: u.used, limit: u.limit, resetsAt: u.resetsAt }))
+      : await checkAgentRateLimit(principal, tier, env);
 
     if (!limit.allowed) {
       let creditFallback = false;
@@ -735,9 +741,11 @@ async function route(
       }
     }
 
+    if (questionId !== null && !laterTurn) await startAgentQuestion(env, principal, questionId);
+
     console.log(JSON.stringify({
       ts: new Date().toISOString(), event: "agent_call",
-      principal, tier, count: limit.count, limit: limit.limit, allowed: limit.allowed,
+      principal, tier, count: limit.count, limit: limit.limit, allowed: limit.allowed, laterTurn,
     }));
 
     const result = await provider.completeWithTools({

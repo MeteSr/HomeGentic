@@ -6,7 +6,7 @@
  * real action rather than silently doing nothing when clicked.
  */
 
-import { render, screen, fireEvent, within, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, within, waitFor, cleanup } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { DashboardV3 } from "@/components/dashboardV3/DashboardV3";
@@ -101,7 +101,7 @@ function voiceReturn(overrides: Partial<ReturnType<typeof mockUseVoiceAgent>> = 
     history: [], pendingImage: null, pendingProposal: null,
     creditBalance: 10, quotaExhausted: false, fallbackNotice: false,
     reset: vi.fn(), startListening: vi.fn(), stopListening: vi.fn(),
-    confirmProposal: vi.fn(), dismissProposal: vi.fn(),
+    confirmProposal: vi.fn(), dismissProposal: vi.fn(), ask: vi.fn(), actionLink: null,
     ...overrides,
   };
 }
@@ -274,12 +274,54 @@ describe("DashboardV3 — property picker", () => {
 });
 
 describe("DashboardV3 — ask bar", () => {
-  it("routes a typed question to the matching panel on Enter", () => {
+  // Ease-of-use audit 2026-12-16 (E1): typing reaches the assistant, as the mic does.
+  it("sends a typed question to the assistant on Enter and clears the bar", () => {
+    const ask = vi.fn();
+    mockUseVoiceAgent.mockReturnValue(voiceReturn({ ask }));
     renderDashboard();
-    const input = screen.getByPlaceholderText("Ask about your home");
-    fireEvent.change(input, { target: { value: "who else has access" } });
+    const input = screen.getByPlaceholderText("Ask about your home") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "log the plumber visit yesterday, $300" } });
     fireEvent.keyDown(input, { key: "Enter" });
+    expect(ask).toHaveBeenCalledWith("log the plumber visit yesterday, $300");
+    expect(input.value).toBe("");
+  });
+
+  it("offers the matching panel under the answer, and opens it", () => {
+    mockUseVoiceAgent.mockReturnValue(voiceReturn({ transcript: "who else has access", response: "You and Sam." }));
+    renderDashboard();
+    fireEvent.click(screen.getByRole("button", { name: /open the people panel/i }));
     expect(screen.getAllByText("PEOPLE").length).toBeGreaterThan(0);
+  });
+
+  it("offers no panel when the question names none", () => {
+    mockUseVoiceAgent.mockReturnValue(voiceReturn({ transcript: "tell me a joke", response: "No." }));
+    renderDashboard();
+    expect(screen.queryByRole("button", { name: /open the .* panel/i })).toBeNull();
+  });
+
+  it("shows a tool's link as a button that opens the page", () => {
+    mockUseVoiceAgent.mockReturnValue(voiceReturn({
+      transcript: "add photos to my hvac job", response: "The button below opens the job.",
+      actionLink: { href: "/properties/prop-1?tab=timeline", label: "Add photos to the HVAC job" },
+    }));
+    renderDashboard();
+    fireEvent.click(screen.getByRole("button", { name: "Add photos to the HVAC job" }));
+    expect(mockNavigate).toHaveBeenCalledWith("/properties/prop-1?tab=timeline");
+  });
+
+  it("announces the answer to screen readers", () => {
+    mockUseVoiceAgent.mockReturnValue(voiceReturn({ transcript: "is my roof okay", response: "It's 12 years old." }));
+    renderDashboard();
+    expect(screen.getByText("It's 12 years old.").closest("[aria-live]")).toHaveAttribute("aria-live", "polite");
+  });
+
+  it("tells the user they can type or talk, to ask or to get something done", () => {
+    renderDashboard();
+    expect(screen.getByText(/^Type to ask a question or get something done/)).toBeInTheDocument();
+    cleanup();
+    mockUseVoiceAgent.mockReturnValue(voiceReturn({ isSupported: true }));
+    renderDashboard();
+    expect(screen.getByText(/^Type or press the mic to ask a question or get something done/)).toBeInTheDocument();
   });
 
   // docs/AI_CONNECTORS.md: offer the user's own assistant before they spend in-app questions.
@@ -417,11 +459,13 @@ describe("DashboardV3 — answer cards", () => {
     expect(screen.getByTestId("home-brief")).toBeInTheDocument();
   });
 
-  it("still routes questions that aren't about a system to a panel", () => {
+  it("sends questions that aren't about a system to the assistant", () => {
+    const askAgent = vi.fn();
+    mockUseVoiceAgent.mockReturnValue(voiceReturn({ ask: askAgent }));
     renderDashboard();
     ask("how much have I spent");
     expect(screen.queryByTestId("answer-card")).not.toBeInTheDocument();
-    expect(screen.getByText("Back to quiet")).toBeInTheDocument();
+    expect(askAgent).toHaveBeenCalledWith("how much have I spent");
   });
 });
 

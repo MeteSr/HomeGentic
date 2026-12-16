@@ -44,7 +44,8 @@ function oqlEntities(): Record<string, string[]> {
 describe("CAP.1 — the assistant's permission sets come from the catalogue", () => {
   it("runs without asking exactly the tools that only read", () => {
     expect([...READ_ONLY_TOOLS].sort()).toEqual(toolsWithScope("read").sort());
-    // The same set as before the catalogue existed: moving it changed nothing.
+    // The set before the catalogue existed, plus get_score and upload_photos
+    // (ease-of-use 2026-12-16: one reads the score, the other returns a link).
     expect([...READ_ONLY_TOOLS].sort()).toEqual(
       [
         "classify_home_issue",
@@ -58,6 +59,8 @@ describe("CAP.1 — the assistant's permission sets come from the catalogue", ()
         "query_home_records",
         "get_home_checkup",
         "prepare_home_task",
+        "get_score",
+        "upload_photos",
       ].sort(),
     );
   });

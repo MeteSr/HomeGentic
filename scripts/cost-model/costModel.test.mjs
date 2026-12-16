@@ -23,7 +23,7 @@ import {
   connectorQuestionCost,
   connectorAbuseCeilingPerDay,
 } from "./costModel.mjs";
-import { PRICES, PROFILES, MIX, USER_TYPES, CONNECTOR } from "./assumptions.mjs";
+import { PRICES, PROFILES, MIX, USER_TYPES, CONNECTOR, AGENT_TURNS_PER_QUESTION } from "./assumptions.mjs";
 
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 
@@ -113,7 +113,9 @@ test("the scale mix covers every user type and sums to 100%", () => {
 test("the shared free AI budget serves budget / per-user daily demand", () => {
   const u = unitCosts();
   const p = PROFILES.free.typical;
-  const daily = (p.agentCalls * u.agentWeighted + p.chatCalls * u.chatWeighted + p.auxAiCalls * u.auxWeighted) / 30.4;
+  const daily =
+    (p.agentCalls * p.agentTurns * u.agentWeighted + p.chatCalls * u.chatWeighted + p.auxAiCalls * u.auxWeighted) /
+    30.4;
   near(freeUsersBeforeBudgetBinds("typical"), PRICES.ai.freeDailyWeightedBudget / daily, 1e-6);
 });
 
@@ -194,4 +196,28 @@ test("the generated tables include the connector scenarios at every scale point"
   assert.match(md, /### ChatGPT and Claude connector \(ICP MCP\)/);
   for (const s of CONNECTOR.shares.filter((x) => x > 0))
     assert.match(md, new RegExp(`\\| ${Math.round(s * 100)}% \\|`));
+});
+
+// Ease-of-use 2026-12-16 (Mete): the Worker counts one question, not each tool round trip.
+test("agentCalls count questions; each costs its round trips at the per-request price", () => {
+  const u = unitCosts();
+  const p = PROFILES.pro.typical;
+  const noAgent = userMonthly("pro", "typical", PRICES, {
+    ...PROFILES,
+    pro: { ...PROFILES.pro, typical: { ...p, agentCalls: 0 } },
+  });
+  near(userMonthly("pro", "typical").cost.ai - noAgent.cost.ai, p.agentCalls * p.agentTurns * u.agent);
+});
+
+test("a question averages more than one round trip, and the abuse ceiling uses every turn", () => {
+  for (const t of USER_TYPES) for (const [usage, p] of Object.entries(PROFILES[t])) {
+    if (p.agentCalls === 0) continue;
+    assert.ok(p.agentTurns >= 1 && p.agentTurns <= AGENT_TURNS_PER_QUESTION, `${t}.${usage}`);
+  }
+  assert.equal(PROFILES.pro.ceiling.agentTurns, AGENT_TURNS_PER_QUESTION);
+});
+
+test("the per-question turn cap matches the Worker's", () => {
+  const src = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../../agents/voice/src/rateLimiter.ts"), "utf8");
+  assert.equal(Number(src.match(/AGENT_TURNS_PER_QUESTION = (\d+)/)[1]), AGENT_TURNS_PER_QUESTION);
 });

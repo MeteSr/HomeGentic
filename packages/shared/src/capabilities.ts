@@ -42,6 +42,9 @@ export const ASSISTANT_TOOL_SCOPES: Readonly<Record<string, AssistantScope>> = {
   get_earnings_summary: "read",
   get_maintenance_forecast: "read",
   get_price_benchmark: "read",
+  get_score: "read",
+  // Returns a link the user taps; it uploads nothing itself.
+  upload_photos: "read",
   // Writes that may be steps of a reviewed plan
   schedule_maintenance_task: "plan",
   create_quote_request: "plan",
@@ -53,13 +56,11 @@ export const ASSISTANT_TOOL_SCOPES: Readonly<Record<string, AssistantScope>> = {
   ask_contractor_agent_availability: "ask",
   ask_contractor_agent_estimate: "ask",
   request_visit_through_agent: "ask",
-  get_score: "ask",
   create_maintenance_job: "ask",
   propose_job: "ask",
   confirm_job_proposal: "ask",
   sign_job_verification: "ask",
   update_job_status: "ask",
-  upload_photos: "ask",
   accept_bid: "ask",
   decline_quote: "ask",
   submit_bid: "ask",
