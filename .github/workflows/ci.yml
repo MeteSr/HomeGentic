@@ -44,13 +44,13 @@ jobs:
           mops install --locked
 
       - name: Initialize mops toolchain (downloads moc)
-        run: mops toolchain use moc 1.16.1
+        run: mops toolchain use moc 2.3.1
 
       - name: Pre-warm moc binary
         run: |
           MOC_BIN=$(mops toolchain bin moc 2>/dev/null) || MOC_BIN=""
           if [ -z "$MOC_BIN" ]; then
-            rm -rf .mops/_tmp && mops toolchain use moc 1.16.1
+            rm -rf .mops/_tmp && mops toolchain use moc 2.3.1
             MOC_BIN=$(mops toolchain bin moc)
           fi
           echo "moc: $MOC_BIN"
@@ -141,7 +141,7 @@ jobs:
         run: |
           npm install -g ic-mops@3.8.2
           mops install --locked
-          mops toolchain use moc 1.16.1
+          mops toolchain use moc 2.3.1
           "$(mops toolchain bin moc)" --version
 
       - name: Build canister Wasm (this branch and base)
@@ -218,14 +218,14 @@ jobs:
       - name: Install Motoko dependencies
         run: mops install --locked
 
-      - name: Initialize mops toolchain (downloads moc 1.16.1)
+      - name: Initialize mops toolchain (downloads moc 2.3.1)
         # Export DFX_MOC_PATH so dfx uses the mops-managed moc instead of its
-        # bundled one, so every build uses moc 1.16.1.
+        # bundled one, so every build uses moc 2.3.1.
         run: |
-          mops toolchain use moc 1.16.1
+          mops toolchain use moc 2.3.1
           MOC_BIN=$(mops toolchain bin moc 2>/dev/null) || MOC_BIN=""
           if [ -z "$MOC_BIN" ]; then
-            rm -rf .mops/_tmp && mops toolchain use moc 1.16.1
+            rm -rf .mops/_tmp && mops toolchain use moc 2.3.1
             MOC_BIN=$(mops toolchain bin moc)
           fi
           "$MOC_BIN" --version
@@ -274,7 +274,7 @@ jobs:
         run: |
           npm install -g ic-mops@3.8.2
           mops install --locked
-          mops toolchain use moc 1.16.1
+          mops toolchain use moc 2.3.1
           MOC_BIN=$(mops toolchain bin moc)
           echo "DFX_MOC_PATH=$MOC_BIN" >> "$GITHUB_ENV"
 

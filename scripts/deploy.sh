@@ -62,9 +62,9 @@ fi
 
 # ── Ensure mops toolchain (moc) is initialized ───────────────────────────────
 # icp-cli's motoko recipe resolves the compiler via `mops toolchain bin moc`.
-# mops toolchain use moc 1.16.1 is idempotent — safe to run every time.
+# mops toolchain use moc 2.3.1 is idempotent — safe to run every time.
 echo "▶ Initializing mops toolchain..."
-mops toolchain use moc 1.16.1 2>/dev/null || true
+mops toolchain use moc 2.3.1 2>/dev/null || true
 echo "  ✓ mops toolchain initialized"
 
 # Pre-warm moc binary BEFORE parallel builds.
@@ -76,7 +76,7 @@ MOC_BIN=$(mops toolchain bin moc 2>/dev/null) || MOC_BIN=""
 if [ -z "$MOC_BIN" ]; then
   echo "  First call failed — clearing tmp cache and retrying..."
   rm -rf .mops/_tmp
-  mops toolchain use moc 1.16.1 2>/dev/null || true
+  mops toolchain use moc 2.3.1 2>/dev/null || true
   MOC_BIN=$(mops toolchain bin moc) || { echo "  ERROR: cannot resolve moc binary"; exit 1; }
 fi
 echo "  ✓ moc ready: $MOC_BIN"

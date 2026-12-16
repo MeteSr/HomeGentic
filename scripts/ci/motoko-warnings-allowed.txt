@@ -5,6 +5,12 @@
 # instead of a migration chain (CLAUDE.md, "Known divergence").
 * M0270 *
 
+# M0217 (redundant `persistent` keyword, moc 2): actors are persistent by
+# default on moc 2, so the keyword changes nothing (the stable signature is the
+# same). Kept for now so the moc 2 bump stays a toolchain-only change; dropping
+# it is a mechanical follow-up (`mops check --fix`).
+* M0217 *
+
 # Stable variables nothing reads or writes any more. Removing one is a stable
 # break (M0169: it can only be dropped by an explicit migration function), so
 # they stay until the project adopts migrations.
