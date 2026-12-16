@@ -1,6 +1,6 @@
 // F2 (ICPSwap-style audit 2026-12-11): the deploy must prove the code it
 // installed is the code it built. scripts/lib/module-hash.sh compares the
-// sha256 of each built wasm (.icp/cache/artifacts/<name>) with the module hash
+// sha256 of each built wasm with the module hash
 // the IC reports, and release-manifest.sh publishes both. Run in a scratch
 // directory with a stand-in icp. Run: npm test --prefix scripts/ops
 import { test } from "node:test";
@@ -13,7 +13,18 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "../../..");
-const sha = (s) => "0x" + createHash("sha256").update(s).digest("hex");
+const hex = (s) => createHash("sha256").update(s).digest("hex");
+const sha = (s) => "0x" + hex(s);
+
+// icp-cli >= 1.9 keeps each built module once, at
+// .icp/cache/artifacts/.modules/<sha256>.wasm, with .refs/<name> naming it.
+function writeArtifact(dir, name, wasm) {
+  const art = join(dir, ".icp/cache/artifacts");
+  mkdirSync(join(art, ".modules"), { recursive: true });
+  mkdirSync(join(art, ".refs"), { recursive: true });
+  writeFileSync(join(art, ".modules", `${hex(wasm)}.wasm`), wasm);
+  writeFileSync(join(art, ".refs", name), hex(wasm));
+}
 
 // Every canister gets a built wasm "<name>-wasm" and, unless overridden in
 // running/<target>, reports its hash as the running module.
@@ -23,10 +34,9 @@ function scratch({ built = ["auth", "fee", "quote"], running = {} } = {}) {
     mkdirSync(join(dir, f, ".."), { recursive: true });
     copyFileSync(join(ROOT, f), join(dir, f));
   }
-  mkdirSync(join(dir, ".icp/cache/artifacts"), { recursive: true });
   mkdirSync(join(dir, "running"));
   for (const c of built) {
-    writeFileSync(join(dir, ".icp/cache/artifacts", c), `${c}-wasm`);
+    writeArtifact(dir, c, `${c}-wasm`);
     writeFileSync(join(dir, "running", c), sha(`${c}-wasm`));
     writeFileSync(join(dir, "running", `${c}-ic`), sha(`${c}-wasm`));
   }
@@ -66,6 +76,19 @@ const verify = (r, names) =>
 test("built_hash is 0x + the sha256 of the built wasm, and empty when there is none", () => {
   const r = scratch();
   assert.equal(bash(r, "source scripts/lib/module-hash.sh; built_hash fee").out.trim(), sha("fee-wasm"));
+  assert.equal(bash(r, "source scripts/lib/module-hash.sh; built_hash job").out.trim(), "");
+});
+
+test("built_hash hashes the module file itself, not the name its ref gives", () => {
+  // A damaged module (its bytes no longer match its name) must not pass.
+  const r = scratch();
+  bash(r, `printf tampered > .icp/cache/artifacts/.modules/${hex("fee-wasm")}.wasm`);
+  assert.equal(bash(r, "source scripts/lib/module-hash.sh; built_hash fee").out.trim(), sha("tampered"));
+});
+
+test("built_hash ignores the pre-1.9 layout (.icp/cache/artifacts/<name>), which icp-cli no longer reads", () => {
+  const r = scratch({ built: [] });
+  bash(r, "mkdir -p .icp/cache/artifacts && printf old > .icp/cache/artifacts/job");
   assert.equal(bash(r, "source scripts/lib/module-hash.sh; built_hash job").out.trim(), "");
 });
 

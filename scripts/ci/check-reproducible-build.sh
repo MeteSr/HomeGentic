@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds every backend canister a second time, in a fresh git worktree at a
 # different path, and fails if any wasm differs from the first build in this
-# checkout (.icp/cache/artifacts/<name>). If two builds of one commit agree,
+# checkout (the module icp-cli's .icp/cache/artifacts/.refs/<name> names; see
+# scripts/lib/module-hash.sh). If two builds of one commit agree,
 # anyone can rebuild a release tag and compare it with the module hash running
 # on mainnet (docs/VERIFY_BUILD.md). F2, ICPSwap-style audit 2026-12-11.
 #
@@ -26,13 +27,13 @@ trap 'git -C "$ROOT" worktree remove --force "$REBUILD_DIR" >/dev/null 2>&1 || t
 echo "▶ Rebuilding ${#CANISTERS[@]} canisters in $REBUILD_DIR..."
 (cd "$REBUILD_DIR" && mops install) || { echo "❌ mops install failed in the rebuild"; exit 1; }
 
-hash() { [ -f "$1" ] && printf '0x%s' "$(sha256sum "$1" | awk '{print $1}')"; }
+source "$ROOT/scripts/lib/module-hash.sh"
 
 failed=0
 for name in "${CANISTERS[@]}"; do
-  first=$(hash "$ROOT/.icp/cache/artifacts/$name")
+  first=$(ICP_ARTIFACT_DIR="$ROOT/.icp/cache/artifacts" built_hash "$name")
   if [ -z "$first" ]; then
-    echo "  ✗ $name: no first build at .icp/cache/artifacts/$name"
+    echo "  ✗ $name: no first build at .icp/cache/artifacts/.refs/$name"
     failed=1
     continue
   fi
@@ -42,7 +43,7 @@ for name in "${CANISTERS[@]}"; do
     failed=1
     continue
   fi
-  second=$(hash "$REBUILD_DIR/.icp/cache/artifacts/$name")
+  second=$(ICP_ARTIFACT_DIR="$REBUILD_DIR/.icp/cache/artifacts" built_hash "$name")
   if [ "$first" = "$second" ]; then
     echo "  ✓ $name $first"
   else

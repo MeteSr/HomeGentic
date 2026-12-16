@@ -59,7 +59,7 @@ jobs:
           key: mops-${{ runner.os }}-${{ hashFiles('mops.toml', 'mops.lock') }}
       - name: Install mops and moc
         run: |
-          npm install -g ic-mops@3.5.1
+          npm install -g ic-mops@3.8.2
           mops install --locked
           mops toolchain use moc 1.16.1
       - name: Upgrade tests from the deployed build
@@ -106,7 +106,7 @@ jobs:
         # Pinned to the same version as deploy-mainnet.yml — this job later
         # holds DFX_IDENTITY_PEM, so an unpinned global install would let a
         # compromised release run with the deploy identity in scope.
-        run: npm install -g @icp-sdk/icp-cli@1.7.0
+        run: npm install -g @icp-sdk/icp-cli@1.11.0
 
       - name: Cache mops packages
         uses: actions/cache@v6
@@ -115,7 +115,7 @@ jobs:
           key: mops-${{ runner.os }}-${{ hashFiles('mops.toml', 'mops.lock') }}
 
       - name: Install mops
-        run: npm install -g ic-mops@3.5.1
+        run: npm install -g ic-mops@3.8.2
 
       - name: Install dfx
         run: |
@@ -223,7 +223,7 @@ jobs:
 
       - name: Verify running modules match the build
         # Every backend canister must run exactly the wasm this commit built
-        # (module hash == sha256 of .icp/cache/artifacts/<name>). deploy.sh
+        # (module hash == sha256 of the module .icp/cache/artifacts/.refs/<name> names). deploy.sh
         # checks this too; repeating it here means no tag ever names a commit
         # whose code isn't what's running (docs/VERIFY_BUILD.md).
         run: bash scripts/ops/release-manifest.sh

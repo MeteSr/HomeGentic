@@ -65,7 +65,7 @@ fi
 # mops toolchain use moc 1.16.1 is idempotent — safe to run every time.
 echo "▶ Initializing mops toolchain..."
 mops toolchain use moc 1.16.1 2>/dev/null || true
-echo "  ✓ mops toolchain use moc 1.16.1ialized"
+echo "  ✓ mops toolchain initialized"
 
 # Pre-warm moc binary BEFORE parallel builds.
 # mops toolchain bin moc downloads + extracts the tarball on first call.
@@ -81,7 +81,7 @@ if [ -z "$MOC_BIN" ]; then
 fi
 echo "  ✓ moc ready: $MOC_BIN"
 
-# Ensure ic-wasm is available — required by @dfinity/motoko@v4.0.0 recipe step 2.
+# Ensure ic-wasm is available — the @dfinity/motoko recipe writes metadata with it.
 echo "▶ Checking ic-wasm..."
 if ! command -v ic-wasm >/dev/null 2>&1; then
   # dfx bundles ic-wasm; check common install paths before downloading
@@ -93,10 +93,10 @@ if ! command -v ic-wasm >/dev/null 2>&1; then
   done
 fi
 if ! command -v ic-wasm >/dev/null 2>&1; then
-  echo "  ic-wasm not found — downloading 0.9.11..."
+  echo "  ic-wasm not found — downloading 1.0.0..."
   _IC_WASM_TMP=$(mktemp -d)
   curl -sSfL \
-    "https://github.com/dfinity/ic-wasm/releases/download/0.9.11/ic-wasm-x86_64-unknown-linux-musl.tar.xz" \
+    "https://github.com/dfinity/ic-wasm/releases/download/1.0.0/ic-wasm-x86_64-unknown-linux-musl.tar.xz" \
     -o "$_IC_WASM_TMP/ic-wasm.tar.xz"
   tar -xJf "$_IC_WASM_TMP/ic-wasm.tar.xz" -C "$_IC_WASM_TMP"
   mkdir -p "$HOME/.local/bin"
@@ -599,6 +599,11 @@ print(sum(1 for v in d.values() if isinstance(v,dict) and v.get(os.environ['ENV'
     # why and that its testnet data is disposable. Empty the list again once
     # testnet has deployed cleanly.
     TESTNET_REINSTALL_OK=" "
+    # icp-cli >= 1.10: --mode auto installs nothing when the canister already
+    # runs this exact wasm (it exits 0 and says so), so an unchanged canister
+    # isn't upgraded and post_upgrade doesn't re-run. That's safe here: sibling
+    # IDs are wired by the setter calls below, not on upgrade. --args (auth)
+    # still forces an upgrade, and still installs into an empty canister.
     if icp canister install "$canister" ${INSTALL_ARGS[@]+"${INSTALL_ARGS[@]}"} \
         --mode auto \
         --yes \
@@ -648,8 +653,9 @@ print(sum(1 for v in d.values() if isinstance(v,dict) and v.get(os.environ['ENV'
   fi
 
   # Prove each canister now runs exactly the wasm this checkout built: the
-  # module hash the IC reports must equal the sha256 of .icp/cache/artifacts/
-  # <name> (F2, ICPSwap-style audit 2026-12-11; docs/VERIFY_BUILD.md).
+  # module hash the IC reports must equal the sha256 of the module icp build
+  # wrote (.icp/cache/artifacts/.refs/<name> names it; scripts/lib/
+  # module-hash.sh). F2, ICPSwap-style audit 2026-12-11; docs/VERIFY_BUILD.md.
   echo ""
   echo "▶ Checking each installed module is the one just built..."
   if ! verify_module_hashes "$ENV" "${CANISTERS[@]}"; then

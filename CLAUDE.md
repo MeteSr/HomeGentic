@@ -15,7 +15,7 @@ make frontend     # cd frontend && npm run dev (Vite dev server at :3000)
 make check-motoko # Compile-check every canister with `icp build` (no network needed)
 ```
 
-The canister CLI is **icp-cli** (`npm install -g @icp-sdk/icp-cli`; `icp.yaml` is the project config). `dfx.json` is still present for the PocketIC upgrade tests (which build with `dfx build`), and the bash canister test suites (`backend/*/test.sh`, which call `dfx canister call`).
+The canister CLI is **icp-cli** (`npm install -g @icp-sdk/icp-cli@1.11.0`; `icp.yaml` is the project config). CI, the deploy scripts and `docs/VERIFY_BUILD.md` pin icp-cli, ic-wasm, mops and moc, and `scripts/ops/test/toolchain-pins.test.mjs` fails when any pin drifts from the others (`scripts/ops/package.json` holds the icp-cli version, `mops.toml` the moc version). Since icp-cli 1.9 a build's wasm is at `.icp/cache/artifacts/.modules/<sha256>.wasm`, named by `.refs/<canister>` (`scripts/lib/module-hash.sh` reads it), and since 1.10 `--mode auto` skips a canister already running the same wasm. `dfx.json` is still present for the PocketIC upgrade tests (which build with `dfx build`), and the bash canister test suites (`backend/*/test.sh`, which call `dfx canister call`).
 
 The voice agent runs separately (Cloudflare Workers via wrangler):
 ```bash

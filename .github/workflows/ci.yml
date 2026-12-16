@@ -28,7 +28,7 @@ jobs:
           node-version: '22'
 
       - name: Install icp-cli
-        run: npm install -g @icp-sdk/icp-cli@1.7.0
+        run: npm install -g @icp-sdk/icp-cli@1.11.0
 
       - name: Cache mops packages
         uses: actions/cache@v6
@@ -37,7 +37,7 @@ jobs:
           key: mops-${{ runner.os }}-${{ hashFiles('mops.toml', 'mops.lock') }}
 
       - name: Install mops
-        run: npm install -g ic-mops@3.5.1
+        run: npm install -g ic-mops@3.8.2
 
       - name: Install Motoko dependencies
         run: |
@@ -74,7 +74,7 @@ jobs:
         run: |
           TMP=$(mktemp -d)
           curl -sSfL --retry 3 --retry-delay 5 \
-            https://github.com/dfinity/ic-wasm/releases/download/0.9.11/ic-wasm-x86_64-unknown-linux-musl.tar.xz \
+            https://github.com/dfinity/ic-wasm/releases/download/1.0.0/ic-wasm-x86_64-unknown-linux-musl.tar.xz \
             -o "$TMP/ic-wasm.tar.xz"
           tar -xJf "$TMP/ic-wasm.tar.xz" -C "$TMP"
           BIN=$(find "$TMP" -name "ic-wasm" -type f | head -1)
@@ -139,7 +139,7 @@ jobs:
 
       - name: Install mops and moc
         run: |
-          npm install -g ic-mops@3.5.1
+          npm install -g ic-mops@3.8.2
           mops install --locked
           mops toolchain use moc 1.16.1
           "$(mops toolchain bin moc)" --version
@@ -213,7 +213,7 @@ jobs:
           key: mops-${{ runner.os }}-${{ hashFiles('mops.toml', 'mops.lock') }}
 
       - name: Install mops
-        run: npm install -g ic-mops@3.5.1
+        run: npm install -g ic-mops@3.8.2
 
       - name: Install Motoko dependencies
         run: mops install --locked
@@ -272,7 +272,7 @@ jobs:
 
       - name: Install mops and Motoko dependencies
         run: |
-          npm install -g ic-mops@3.5.1
+          npm install -g ic-mops@3.8.2
           mops install --locked
           mops toolchain use moc 1.16.1
           MOC_BIN=$(mops toolchain bin moc)
