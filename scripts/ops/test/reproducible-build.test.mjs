@@ -16,10 +16,10 @@ const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "../../..");
 function scratch() {
   const dir = mkdtempSync(join(tmpdir(), "hg-repro-"));
   mkdirSync(join(dir, "scripts/ci"), { recursive: true });
-  copyFileSync(
-    join(ROOT, "scripts/ci/check-reproducible-build.sh"),
-    join(dir, "scripts/ci/check-reproducible-build.sh"),
-  );
+  mkdirSync(join(dir, "scripts/lib"), { recursive: true });
+  for (const f of ["scripts/ci/check-reproducible-build.sh", "scripts/lib/module-hash.sh"]) {
+    copyFileSync(join(ROOT, f), join(dir, f));
+  }
   writeFileSync(
     join(dir, "icp.yaml"),
     ["canisters:", "  - name: auth", "  - name: fee", "  - name: frontend", "networks:", "  - name: local", ""].join(
@@ -33,16 +33,22 @@ function scratch() {
 
   const bin = join(dir, "bin");
   mkdirSync(bin);
-  // icp build <name>: writes .icp/cache/artifacts/<name>. With FAKE_PATH_IN_WASM
-  // set, the wasm embeds the checkout path (a non-reproducible build).
+  // icp build <name>, as icp-cli >= 1.9 lays it out: the module at
+  // .icp/cache/artifacts/.modules/<sha256>.wasm and .refs/<name> naming it.
+  // With FAKE_PATH_IN_WASM set, the wasm embeds the checkout path (a
+  // non-reproducible build).
   writeFileSync(
     join(bin, "icp"),
     `#!/usr/bin/env bash
 echo "$PWD $*" >> "${dir}/icp.log"
 [ "$1" = build ] || exit 1
-mkdir -p .icp/cache/artifacts
-if [ -n "\${FAKE_PATH_IN_WASM:-}" ] && [ "$2" = "$FAKE_PATH_IN_WASM" ]; then printf '%s %s' "$2" "$PWD" > ".icp/cache/artifacts/$2"
-else printf '%s-wasm' "$2" > ".icp/cache/artifacts/$2"; fi
+A=.icp/cache/artifacts
+mkdir -p "$A/.modules" "$A/.refs"
+if [ -n "\${FAKE_PATH_IN_WASM:-}" ] && [ "$2" = "$FAKE_PATH_IN_WASM" ]; then printf '%s %s' "$2" "$PWD" > "$A/tmp"
+else printf '%s-wasm' "$2" > "$A/tmp"; fi
+h=$(sha256sum "$A/tmp" | awk '{print $1}')
+mv "$A/tmp" "$A/.modules/$h.wasm"
+printf '%s' "$h" > "$A/.refs/$2"
 `,
   );
   writeFileSync(join(bin, "mops"), `#!/usr/bin/env bash\necho "$PWD mops $*" >> "${dir}/icp.log"\n`);

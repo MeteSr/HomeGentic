@@ -52,10 +52,10 @@ for _dfx_bin in "$HOME/.local/share/dfx/bin" "$HOME/.dfinity/bin"; do
   [ -x "$_dfx_bin/ic-wasm" ] && export PATH="$_dfx_bin:$PATH" && break
 done
 if ! command -v ic-wasm >/dev/null 2>&1; then
-  echo "  ic-wasm not found — downloading 0.9.11..."
+  echo "  ic-wasm not found — downloading 1.0.0..."
   _TMP=$(mktemp -d)
   curl -sSfL \
-    "https://github.com/dfinity/ic-wasm/releases/download/0.9.11/ic-wasm-x86_64-unknown-linux-musl.tar.xz" \
+    "https://github.com/dfinity/ic-wasm/releases/download/1.0.0/ic-wasm-x86_64-unknown-linux-musl.tar.xz" \
     -o "$_TMP/ic-wasm.tar.xz"
   tar -xJf "$_TMP/ic-wasm.tar.xz" -C "$_TMP"
   mkdir -p "$HOME/.local/bin"

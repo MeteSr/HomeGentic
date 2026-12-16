@@ -77,7 +77,7 @@ jobs:
 
       - name: Install mops and Motoko dependencies
         run: |
-          npm install -g ic-mops@3.5.1
+          npm install -g ic-mops@3.8.2
           # The base leg runs the base branch's mops.toml, which the lock may not match.
           mops install ${{ matrix.leg == 'head' && '--locked' || '' }}
           mops toolchain use moc 1.16.1

@@ -56,7 +56,7 @@ jobs:
       - name: Install icp-cli
         # Pinned — this job loads a controller identity; an unpinned
         # `npm install -g` would let a compromised release run with it in scope.
-        run: npm install -g @icp-sdk/icp-cli@1.7.0
+        run: npm install -g @icp-sdk/icp-cli@1.11.0
 
       # dfx is only used to move cycles from the cycles wallet into the
       # identity's cycles ledger account (top-up-canisters.sh), as deploy.sh does.

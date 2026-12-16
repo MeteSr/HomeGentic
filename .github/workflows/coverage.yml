@@ -50,7 +50,7 @@ jobs:
         run: npm ci
 
       - name: Install icp-cli
-        run: npm install -g @icp-sdk/icp-cli@1.7.0
+        run: npm install -g @icp-sdk/icp-cli@1.11.0
 
       - name: Cache mops packages
         uses: actions/cache@v6
@@ -59,7 +59,7 @@ jobs:
           key: mops-${{ runner.os }}-${{ hashFiles('mops.toml', 'mops.lock') }}
 
       - name: Install mops
-        run: npm install -g ic-mops@3.5.1
+        run: npm install -g ic-mops@3.8.2
 
       - name: Start local network
         run: icp network start -d
