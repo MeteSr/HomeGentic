@@ -599,11 +599,9 @@ print(sum(1 for v in d.values() if isinstance(v,dict) and v.get(os.environ['ENV'
     # why and that its testnet data is disposable. Empty the list again once
     # testnet has deployed cleanly.
     #
-    # 2026-12-16: every canister moved to a mops migration chain that starts
-    # from an empty canister (mainnet held no data). A canister running a
-    # pre-chain build can't upgrade to it, so testnet reinstalls all 20 once;
-    # its data is test data. Empty this list after that deploy succeeds.
-    TESTNET_REINSTALL_OK=" agent ai_proxy audit auth bills contractor fee job listing maintenance market monitoring payment photo property quote recurring referrals report sensor "
+    # scripts/ops/test/testnet-reinstall-list.test.mjs fails while the list
+    # is non-empty, so a one-off reinstall needs that test changed too.
+    TESTNET_REINSTALL_OK=""
     # icp-cli >= 1.10: --mode auto installs nothing when the canister already
     # runs this exact wasm (it exits 0 and says so), so an unchanged canister
     # isn't upgraded and post_upgrade doesn't re-run. That's safe here: sibling
