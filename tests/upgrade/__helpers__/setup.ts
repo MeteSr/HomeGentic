@@ -22,6 +22,7 @@ import type { Principal } from "@icp-sdk/core/principal";
 import { copyFileSync, existsSync, rmSync } from "fs";
 import { tmpdir }     from "os";
 import { resolve }    from "path";
+import { baseFor }    from "./chainJump";
 
 // Project root relative to this file (tests/upgrade/__helpers__/)
 const ROOT = resolve(__dirname, "../../..");
@@ -49,8 +50,9 @@ export function wasmPath(canisterName: string): string {
  */
 export function baseWasmPath(canisterName: string): string | null {
   const dir = process.env.UPGRADE_BASE_DIR || ".dfx/base";
-  const p = resolve(ROOT, `${dir}/canisters/${canisterName}/${canisterName}.wasm`);
-  return existsSync(p) ? p : null;
+  // A pre-chain base under a migration-chain head is a reinstall, not an
+  // upgrade: see baseFor.
+  return baseFor(canisterName, resolve(ROOT, ".dfx/local"), resolve(ROOT, dir));
 }
 
 // ── PocketIC factory ──────────────────────────────────────────────────────────

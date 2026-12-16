@@ -187,7 +187,7 @@ User speaks
 homegentic/
 ├── icp.yaml                      # icp-cli project config (20 backend canisters + frontend)
 ├── dfx.json                      # Legacy config, still used by the PocketIC upgrade tests and the bash canister suites
-├── mops.toml                     # Motoko package manager config (moc 1.16.1, core 2.6.1)
+├── mops.toml                     # Motoko package manager config (moc 2.3.1, core 2.6.1)
 ├── package.json                  # Root scripts (test, deploy, upgrade, etc.)
 ├── Makefile                      # make dev / deploy / test / upgrade / clean
 ├── .env.example                  # Environment variable template

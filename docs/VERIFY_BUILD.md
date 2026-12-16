@@ -33,7 +33,7 @@ these checks. Its files are certified by the canister itself.
 ## Rebuild a release yourself
 
 You need Linux x86-64, Node 22, `icp-cli` 1.11.0, `mops` and `ic-wasm` 1.0.0.
-The compiler version is pinned in `mops.toml` (moc 1.16.1) and the packages in
+The compiler version is pinned in `mops.toml` (moc 2.3.1) and the packages in
 `mops.lock`, so `mops install` fetches the same sources CI used. The `ic-wasm`
 version matters: the build step writes metadata with it, so another version
 can give different bytes.

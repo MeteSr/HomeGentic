@@ -3,7 +3,7 @@ name = "homegentic"
 version = "0.1.0"
 
 [toolchain]
-moc = "1.16.1"
+moc = "2.3.1"
 
 [dependencies]
 core = "2.6.1"
@@ -17,59 +17,119 @@ args = ["--actor-idl", "did/", "-W=M0223,M0236,M0237"]
 [canisters.ai_proxy]
 main = "backend/ai_proxy/main.mo"
 
+[canisters.ai_proxy.migrations]
+chain = "backend/ai_proxy/migrations"
+
 [canisters.auth]
 main = "backend/auth/main.mo"
+
+[canisters.auth.migrations]
+chain = "backend/auth/migrations"
 
 [canisters.property]
 main = "backend/property/main.mo"
 
+[canisters.property.migrations]
+chain = "backend/property/migrations"
+
 [canisters.job]
 main = "backend/job/main.mo"
+
+[canisters.job.migrations]
+chain = "backend/job/migrations"
 
 [canisters.contractor]
 main = "backend/contractor/main.mo"
 
+[canisters.contractor.migrations]
+chain = "backend/contractor/migrations"
+
 [canisters.quote]
 main = "backend/quote/main.mo"
+
+[canisters.quote.migrations]
+chain = "backend/quote/migrations"
 
 [canisters.payment]
 main = "backend/payment/main.mo"
 
+[canisters.payment.migrations]
+chain = "backend/payment/migrations"
+
 [canisters.photo]
 main = "backend/photo/main.mo"
+
+[canisters.photo.migrations]
+chain = "backend/photo/migrations"
 
 [canisters.monitoring]
 main = "backend/monitoring/main.mo"
 
+[canisters.monitoring.migrations]
+chain = "backend/monitoring/migrations"
+
 [canisters.market]
 main = "backend/market/main.mo"
+
+[canisters.market.migrations]
+chain = "backend/market/migrations"
 
 [canisters.report]
 main = "backend/report/main.mo"
 
+[canisters.report.migrations]
+chain = "backend/report/migrations"
+
 [canisters.maintenance]
 main = "backend/maintenance/main.mo"
+
+[canisters.maintenance.migrations]
+chain = "backend/maintenance/migrations"
 
 [canisters.sensor]
 main = "backend/sensor/main.mo"
 
+[canisters.sensor.migrations]
+chain = "backend/sensor/migrations"
+
 [canisters.listing]
 main = "backend/listing/main.mo"
+
+[canisters.listing.migrations]
+chain = "backend/listing/migrations"
 
 [canisters.agent]
 main = "backend/agent/main.mo"
 
+[canisters.agent.migrations]
+chain = "backend/agent/migrations"
+
 [canisters.fee]
 main = "backend/fee/main.mo"
+
+[canisters.fee.migrations]
+chain = "backend/fee/migrations"
 
 [canisters.bills]
 main = "backend/bills/main.mo"
 
+[canisters.bills.migrations]
+chain = "backend/bills/migrations"
+
 [canisters.recurring]
 main = "backend/recurring/main.mo"
+
+[canisters.recurring.migrations]
+chain = "backend/recurring/migrations"
 
 [canisters.audit]
 main = "backend/audit/main.mo"
 
+[canisters.audit.migrations]
+chain = "backend/audit/migrations"
+
 [canisters.referrals]
 main = "backend/referrals/main.mo"
+
+[canisters.referrals.migrations]
+chain = "backend/referrals/migrations"

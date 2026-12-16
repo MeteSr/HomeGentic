@@ -81,8 +81,9 @@ describe("14.4.3: upgrade runbook documentation", () => {
     expect(runbook).toMatch(/[Nn]ever remove|[Nn]ever rename/i);
   });
 
-  it("runbook says new data goes in a new stable var, not a new record field", () => {
-    expect(runbook).toMatch(/not even to add an optional `\?T` field/);
+  it("runbook says a record field change needs a migration file or a new stable var", () => {
+    expect(runbook).toMatch(/even adding an optional `\?T` field, is rejected by EOP unless a migration converts the data/);
+    expect(runbook).toMatch(/next migration file/);
     expect(runbook).toMatch(/new stable var/);
   });
 });

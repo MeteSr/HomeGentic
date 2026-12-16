@@ -216,36 +216,33 @@ persistent actor Report {
 
   // ─── Stable State ─────────────────────────────────────────────────────────────
 
-  private var isPaused              : Bool        = false;
-  private var pauseExpiryNs         : ?Int        = null;
-  private var adminListEntries         : [Principal] = [];
-  private var adminInitialized         : Bool        = false;
+  private var isPaused : Bool;
+  private var pauseExpiryNs : ?Int;
+  private var adminListEntries : [Principal];
+  private var adminInitialized : Bool;
   /// H-20: Bootstrap nonce — must be set via setBootstrapNonce() before the
   /// first addAdmin() call. Consumed on first successful use.
-  private var bootstrapNonce           : ?Text       = null;
-  private var trustedCanisterEntries   : [Principal] = [];
-  private var auditCanisterId          : ?Principal  = null;
+  private var bootstrapNonce : ?Text;
+  private var trustedCanisterEntries : [Principal];
+  private var auditCanisterId : ?Principal;
   /// 14.4.3 — bump when the snapshot schema changes.
   /// 3 = property facts and the job list are read on-chain from the property
   ///     and job canisters (J-2/H-3); rooms and recurring services are still
   ///     owner-supplied (self-reported).
   private transient let SNAPSHOT_SCHEMA_VERSION : Nat = 3;
-  private var propCanisterId        : Text        = "";
+  private var propCanisterId : Text;
 
   // Cert state — new; starts empty so no migration needed.
-  /// Legacy sequential counter ("CERT-N"). New cert IDs are random UUIDs;
-  /// kept so the stable signature is unchanged.
-  private var certCounter  : Nat                 = 0;
 
   /// M-4/M-5: per-property daily windows (count, windowStart) for
   /// generateRiskProfile and issueCert.
-  private let riskWindowByProperty : Map.Map<Text, (Nat, Int)> = Map.empty();
-  private let certWindowByProperty : Map.Map<Text, (Nat, Int)> = Map.empty();
+  private let riskWindowByProperty : Map.Map<Text, (Nat, Int)>;
+  private let certWindowByProperty : Map.Map<Text, (Nat, Int)>;
 
   // ─── Stable State ────────────────────────────────────────────────────────────
 
-  private let snapshots = Map.empty<Text, ReportSnapshot>();
-  private let links     = Map.empty<Text, ShareLink>();
+  private let snapshots : Map.Map<Text, ReportSnapshot>;
+  private let links : Map.Map<Text, ShareLink>;
 
   // Secondary indexes over `links` (transient, rebuilt on every upgrade).
   // Writes go through Index.put / Index.delete so they stay in step.
@@ -259,12 +256,12 @@ persistent actor Report {
     (linksBySnapshot, func(r : ShareLink) : ?Text { ?r.snapshotId }),
   ]);
   private transient let snapshotsByCreator = Index.build(snapshots, func(r : ReportSnapshot) : ?Text { ?r.generatedBy.toText() });
-  private let certs     = Map.empty<Text, CertRecord>();
+  private let certs : Map.Map<Text, CertRecord>;
   /// Keyed by snapshotId. Kept out of ReportSnapshot, which lives in a Map
   /// (invariant), so adding a field there would need an explicit migration.
-  private let billsSummaries = Map.empty<Text, BillsSummary>();
+  private let billsSummaries : Map.Map<Text, BillsSummary>;
   /// #716: snapshotId → close-out summary (same reason as billsSummaries).
-  private let closeoutSummaries = Map.empty<Text, CloseoutSummary>();
+  private let closeoutSummaries : Map.Map<Text, CloseoutSummary>;
   /// #716: contractor jobs above this amount are counted for lien waivers.
   /// Florida generally requires a Notice of Commencement on direct contracts
   /// over $2,500; HomeGentic uses the same line for "larger jobs".
@@ -273,7 +270,7 @@ persistent actor Report {
   /// Owners who turned off "Public HomeGentic Report" in Settings → Privacy.
   /// While they're in here every #Public link they created behaves as
   /// #BuyerOnly (viewers must sign in); turning it back on restores them.
-  private let publicReportsOff = Map.empty<Principal, ()>();
+  private let publicReportsOff : Map.Map<Principal, ()>;
 
   // ─── Signed attestations ─────────────────────────────────────────────────────
   /// Each report (as its share link shows it) and each score certificate is
@@ -291,21 +288,21 @@ persistent actor Report {
     signedAt  : Int;    // ns
   };
   /// "test_key_1" until deploy.sh sets "key_1" on mainnet (like quote/market's vetKD key).
-  private var attestKeyName : Text = "test_key_1";
+  private var attestKeyName : Text;
   /// "report:<snapshotId>" / "cert:<certId>" → attestation.
-  private let attestations = Map.empty<Text, Attestation>();
+  private let attestations : Map.Map<Text, Attestation>;
   /// keyName → this canister's derived public key (cached; it never changes).
-  private let attestPublicKeys = Map.empty<Text, Blob>();
+  private let attestPublicKeys : Map.Map<Text, Blob>;
   /// snapshotId → the on-chain score (market.computePropertyScore) when the report was made.
-  private let reportScores = Map.empty<Text, Nat>();
+  private let reportScores : Map.Map<Text, Nat>;
 
   // ─── Private Helpers ──────────────────────────────────────────────────────────
 
   // ─── Rate Limit (cycle-drain protection) ────────────────────────────────────
 
-  private let updateCallLimits : Map.Map<Text, (Nat, Int)> = Map.empty();
+  private let updateCallLimits : Map.Map<Text, (Nat, Int)>;
   /// Admin-adjustable rate limit — default 30/min.
-  private var maxUpdatesPerMin : Nat = 30;
+  private var maxUpdatesPerMin : Nat;
   // ── Ingress inspection ────────────────────────────────────────────────────
   /// Refuse anonymous, empty and oversized ingress before it is charged
   /// (shared/Inspect.mo, cycle-drain CD-5). Only `generateReport` may send up to
@@ -1537,14 +1534,14 @@ persistent actor Report {
 
   // ─── Risk Profile Stable State ───────────────────────────────────────────────
 
-  private var sensorCanisterId : Text = "";
-  private var riskJobCanisterId : Text = "";
+  private var sensorCanisterId : Text;
+  private var riskJobCanisterId : Text;
   /// R2: market canister — issueCert reads the on-chain score from
   /// market.computePropertyScore (report must be wired there with
   /// market.setReportCanisterId).
-  private var marketCanisterId : Text = "";
+  private var marketCanisterId : Text;
 
-  private let riskProfiles = Map.empty<Text, RiskProfile>();
+  private let riskProfiles : Map.Map<Text, RiskProfile>;
 
   // ─── Risk Profile Helpers ────────────────────────────────────────────────────
 

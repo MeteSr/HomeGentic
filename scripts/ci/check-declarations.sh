@@ -12,6 +12,7 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 MOC="${MOC:-$(mops toolchain bin moc 2>/dev/null || true)}"
 [ -x "$MOC" ] || { echo "❌ moc not found (set MOC or run: mops toolchain use moc <version>)"; exit 2; }
+source scripts/lib/moc-migration.sh   # migration_args
 PKGS="${MOC_PACKAGES:-$(mops sources | tr '\n' ' ')}"
 
 if [ -z "${CANDID_FROM:-}" ]; then
@@ -27,7 +28,8 @@ trap 'rm -rf "$DID"' EXIT
 for f in packages/shared/src/declarations/*.ts; do
   c=$(basename "$f" .ts)
   [ -f "backend/$c/main.mo" ] || continue
-  "$MOC" --idl --hide-warnings --actor-idl did/ $PKGS "backend/$c/main.mo" -o "$DID/$c.did"
+  # shellcheck disable=SC2046
+  "$MOC" --idl --hide-warnings --actor-idl did/ $PKGS $(migration_args "backend/$c/main.mo") "backend/$c/main.mo" -o "$DID/$c.did"
 done
 
 node --experimental-strip-types --no-warnings scripts/ci/check-declarations.mjs "$DID"

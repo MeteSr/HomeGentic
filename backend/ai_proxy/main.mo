@@ -63,20 +63,20 @@ persistent actor AiProxy {
 
   // ── Stable state ───────────────────────────────────────────────────────────
 
-  private var adminListEntries       : [Principal] = [];
-  private var adminInitialized       : Bool        = false;
+  private var adminListEntries : [Principal];
+  private var adminInitialized : Bool;
   /// H-20: Bootstrap nonce — must be set via setBootstrapNonce() before the
   /// first addAdmin() call. Consumed on first successful use.
-  private var bootstrapNonce         : ?Text       = null;
-  private var trustedCanisterEntries : [Principal] = [];
-  private var isPaused               : Bool        = false;
-  private var pauseExpiryNs          : ?Int        = null;
+  private var bootstrapNonce : ?Text;
+  private var trustedCanisterEntries : [Principal];
+  private var isPaused : Bool;
+  private var pauseExpiryNs : ?Int;
 
   // M-6: retired. Third-party API keys now live only in the voice Worker
   // (wrangler secrets). Kept (always "") so the stable signature is unchanged.
-  private var resendApiKey           : Text = "";
-  private var openPermitApiKey       : Text = "";
-  private var attomApiKey            : Text = "";
+  private var resendApiKey : Text;
+  private var openPermitApiKey : Text;
+  private var attomApiKey : Text;
 
   private transient let MOVED_MSG : Text =
     "moved off-chain: call the voice Worker";
@@ -92,29 +92,23 @@ persistent actor AiProxy {
   };
 
   system func postupgrade() { clearApiKeys() };
-  private var resendFromAddress      : Text = "HomeGentic <noreply@homegentic.app>";
+  private var resendFromAddress : Text;
 
   // Email usage counters
-  private let errsByMethod : Map.Map<Text, Nat> = Map.empty();
+  private let errsByMethod : Map.Map<Text, Nat>;
 
 
-  private var emailSentDaily         : Nat = 0;
-  private var emailSentMonthly       : Nat = 0;
-  private var emailSentTotal         : Nat = 0;
-  private var emailDayWindowStart    : Int = 0;
-  private var emailMonthWindowStart  : Int = 0;
-  private var permitsFetched         : Nat = 0;
-  private var attomLookupCount       : Nat = 0;
+  private var emailSentDaily : Nat;
+  private var emailSentMonthly : Nat;
+  private var emailSentTotal : Nat;
+  private var permitsFetched : Nat;
   /// M11: global per-day budgets for user-triggered outcalls (admin-adjustable).
-  private var attomDailyBudget       : Nat = 300;
-  private var permitDailyBudget      : Nat = 1_000;
-  private var outcallDayWindowStart  : Int = 0;
-  private var attomCallsToday        : Nat = 0;
-  private var permitCallsToday       : Nat = 0;
+  private var attomDailyBudget : Nat;
+  private var permitDailyBudget : Nat;
 
   // Rate limiting
-  private let updateCallLimits : Map.Map<Text, (Nat, Int)> = Map.empty();
-  private var maxUpdatesPerMin : Nat = 30;
+  private let updateCallLimits : Map.Map<Text, (Nat, Int)>;
+  private var maxUpdatesPerMin : Nat;
 
 
   // ── Ingress inspection ────────────────────────────────────────────────────

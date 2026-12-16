@@ -153,45 +153,41 @@ persistent actor Job {
 
   // ─── Stable State ────────────────────────────────────────────────────────────
 
-  /// Legacy sequential counter. New job IDs are random RFC 4122 v4 UUIDs
-  /// (see newJobId); kept so the stable signature is unchanged. Existing
-  /// "JOB_<n>" IDs stay valid.
-  private var jobCounter: Nat = 0;
-  private var isPaused:           Bool        = false;
-  private var pauseExpiryNs:      ?Int        = null;
-  private var adminListEntries:        [Principal] = [];
-  private var adminInitialized:        Bool        = false;
-  private var authorizedSensors:       [Principal] = [];
-  private var trustedCanisterEntries:  [Principal] = [];
+  private var isPaused : Bool;
+  private var pauseExpiryNs : ?Int;
+  private var adminListEntries : [Principal];
+  private var adminInitialized : Bool;
+  private var authorizedSensors : [Principal];
+  private var trustedCanisterEntries : [Principal];
   /// H-20: Bootstrap nonce — must be set via setBootstrapNonce() before the
   /// first addAdmin() call. Consumed on first successful use. Prevents any
   /// anonymous caller from claiming admin during initial deployment.
-  private var bootstrapNonce:          ?Text       = null;
+  private var bootstrapNonce : ?Text;
   /// Contractor canister ID — set post-deploy via setContractorCanisterId().
   /// When set, verifyJob() notifies the contractor canister on full verification.
-  private var contrCanisterId:    Text        = "";
+  private var contrCanisterId : Text;
   /// Property canister ID — set post-deploy via setPropertyCanisterId().
   /// When set, createSensorJob() cross-calls getPropertyOwner() to verify
   /// that the sensor device's stored homeowner actually owns the property.
-  private var propCanisterId:     Text        = "";
+  private var propCanisterId : Text;
   /// Payment canister ID — set post-deploy via setPaymentCanisterId().
   /// Currently unused: the product has no per-tier job cap (see CLAUDE.md
   /// tier table); storage is bounded by MAX_JOBS_PER_PROPERTY instead.
-  private var payCanisterId:      Text        = "";
+  private var payCanisterId : Text;
   /// Fee canister ID — set post-deploy via setFeeCanisterId(). When set, a
   /// job verified by both parties is reported for the Contractor Free
   /// referral fee.
-  private var feeCanisterId:      Text        = "";
+  private var feeCanisterId : Text;
   /// Photo canister ID (setPhotoCanisterId / PUBLIC_CANISTER_ID:photo). M-2
   /// (security audit 2026-11-10): addJobPaper asks it whether a close-out
   /// paper is a real vault document of the right kind on the job's home.
   /// Empty = filing papers is unavailable (fails closed).
-  private var photoCanisterId:    Text        = "";
+  private var photoCanisterId : Text;
 
   // ─── Stable State ────────────────────────────────────────────────────────────
 
-  private let jobs        = Map.empty<Text, Job>();
-  private let inviteTokens = Map.empty<Text, InviteToken>();
+  private let jobs : Map.Map<Text, Job>;
+  private let inviteTokens : Map.Map<Text, InviteToken>;
   /// R2: jobId → was the contractor who signed a VERIFIED contractor profile
   /// (contractor.isVerified) at signing time? Kept beside `jobs` because a new
   /// field on Job (stored in a Map) is not stable-compatible, even as ?T.
@@ -204,28 +200,28 @@ persistent actor Job {
   ///             or report verified-job counts (see countsAsVerified).
   /// The contractor canister flips entries to true when an admin verifies
   /// the contractor (refreshContractorAttestation).
-  private let contractorAttest = Map.empty<Text, Bool>();
-  private let errsByMethod : Map.Map<Text, Nat> = Map.empty();
+  private let contractorAttest : Map.Map<Text, Bool>;
+  private let errsByMethod : Map.Map<Text, Nat>;
   /// #713: jobId → the owner's improvement/repair mark (setJobCostCategory).
   /// A side map, since a new field on Job (stored in a Map) is not
   /// stable-compatible. Absent = not marked yet; clients show a suggestion.
   /// Entries go when their job is deleted (rejectJobProposal, deleteMyData).
-  private let costCategories = Map.empty<Text, CostCategory>();
+  private let costCategories : Map.Map<Text, CostCategory>;
   /// #716: jobId → permit status (setPermitStatus), and jobId → close-out
   /// papers (addJobPaper). Side maps for the same reason as costCategories;
   /// entries go with their job (rejectJobProposal, deleteMyData).
-  private let permitStatuses = Map.empty<Text, PermitStatus>();
-  private let jobPapers = Map.empty<Text, [JobPaper]>();
+  private let permitStatuses : Map.Map<Text, PermitStatus>;
+  private let jobPapers : Map.Map<Text, [JobPaper]>;
 
   // Secondary indexes over `jobs`, kept in stable memory so an upgrade
   // doesn't rebuild them (that rebuild was most of the job canister's upgrade
   // cost). Writes go through putJob / Index.delete so they stay in step.
   // `jobIndexesFilled` is false only on the first upgrade from a build that
   // kept them transient; that upgrade files every job once.
-  private let jobsByProperty   = Index.empty();
-  private let jobsByHomeowner  = Index.empty();
-  private let jobsByContractor = Index.empty();
-  private var jobIndexesFilled = false;
+  private let jobsByProperty : Index.Index;
+  private let jobsByHomeowner : Index.Index;
+  private let jobsByContractor : Index.Index;
+  private var jobIndexesFilled : Bool;
   private transient let jobIndexes : [Index.Keyed<Job>] = do {
     let ixs : [Index.Keyed<Job>] = [
       (jobsByProperty,   func(j : Job) : ?Text { ?j.propertyId }),
@@ -240,9 +236,9 @@ persistent actor Job {
 
   /// Push-notification outbox read by the notification relay (see
   /// shared/Notify.mo). notifierEntries are the principals allowed to read it.
-  private let notifyLog       = Map.empty<Nat, Notify.Event>();
-  private var notifyLatestSeq : Nat         = 0;
-  private var notifierEntries : [Principal] = [];
+  private let notifyLog : Map.Map<Nat, Notify.Event>;
+  private var notifyLatestSeq : Nat;
+  private var notifierEntries : [Principal];
 
   private func countError(method : Text) {
     let prev = errsByMethod.get(method).get(0);
@@ -269,18 +265,18 @@ persistent actor Job {
 
   // ─── Rate Limit (cycle-drain protection, §enterprise/#46) ────────────────────
 
-  private let updateCallLimits : Map.Map<Text, (Nat, Int)> = Map.empty();
+  private let updateCallLimits : Map.Map<Text, (Nat, Int)>;
 
   /// Admin-adjustable rate limit — default 30/min.
-  private var maxUpdatesPerMin : Nat = 30;
+  private var maxUpdatesPerMin : Nat;
 
   /// Per-caller limit on the access-checked reads that are update calls (each
   /// one calls `property`), counted apart from writes. These reads are
   /// reachable through the ChatGPT/Claude connector (docs/AI_CONNECTORS.md).
   /// Admin-adjustable; 0 disables it. Changing this default only affects a
   /// fresh install.
-  private let readCallLimits : RateLimit.Limits = Map.empty();
-  private var maxReadsPerMin : Nat = 120;
+  private let readCallLimits : RateLimit.Limits;
+  private var maxReadsPerMin : Nat;
 
   private func tryConsumeReadSlot(caller: Principal) : Bool {
     if (isAdmin(caller) or isTrustedCanister(caller)) return true;
@@ -404,7 +400,7 @@ persistent actor Job {
   /// X-8 (security review 2026-11-11): who sold each home, so the seller
   /// stops reading the jobs they recorded there. Written by the property
   /// canister on a sale (propertyTransferred); buying a home back clears it.
-  private let formerOwners = Map.empty<Text, [Principal]>();
+  private let formerOwners : Map.Map<Text, [Principal]>;
 
   private func soldHome(propertyId : Text, p : Principal) : Bool {
     switch (formerOwners.get(propertyId)) {
@@ -2233,11 +2229,11 @@ persistent actor Job {
     description   : Text;
   };
 
-  private let inboxTokens      = Map.empty<Text, Principal>();   // token → owner
-  private let inboxByOwner     = Map.empty<Text, Text>();        // owner → token
-  private let emailDrafts      = Map.empty<Text, EmailDraft>();  // id → draft
-  private let inboxDayCounts   = Map.empty<Text, (Int, Nat)>();  // owner → (day, drafts that day)
-  private var inboxRelayEntries : [Principal] = [];
+  private let inboxTokens : Map.Map<Text, Principal>;   // token → owner
+  private let inboxByOwner : Map.Map<Text, Text>;        // owner → token
+  private let emailDrafts : Map.Map<Text, EmailDraft>;  // id → draft
+  private let inboxDayCounts : Map.Map<Text, (Int, Nat)>;  // owner → (day, drafts that day)
+  private var inboxRelayEntries : [Principal];
   private transient let draftsByOwner = Index.empty();
   private transient let draftIndexes : [Index.Keyed<EmailDraft>] = Index.indexed(emailDrafts, [
     (draftsByOwner, func(d : EmailDraft) : ?Text { ?d.owner.toText() }),
@@ -2442,8 +2438,8 @@ persistent actor Job {
     updatedAt : Int;
   };
 
-  private let calendarFeedTokens = Map.empty<Text, Principal>();      // token → owner
-  private let calendarFeeds      = Map.empty<Text, CalendarFeed>();   // owner → feed
+  private let calendarFeedTokens : Map.Map<Text, Principal>;      // token → owner
+  private let calendarFeeds : Map.Map<Text, CalendarFeed>;   // owner → feed
 
   private transient let MAX_CALENDAR_EVENTS : Nat = 100;
 
@@ -2588,7 +2584,7 @@ persistent actor Job {
   /// propertyId → sharing record. A side map (new stable var), so Job is
   /// unchanged. Entries go when sharing is turned off, when the home changes
   /// hands (propertyTransferred) and on the owner's deleteMyData.
-  private let costShares = Map.empty<Text, CostShare>();
+  private let costShares : Map.Map<Text, CostShare>;
   private transient let sharesByOwner = Index.empty();
   private transient let sharesByZip   = Index.empty();
   private transient let sharesByZip3  = Index.empty();

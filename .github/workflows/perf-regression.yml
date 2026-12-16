@@ -80,10 +80,10 @@ jobs:
           npm install -g ic-mops@3.8.2
           # The base leg runs the base branch's mops.toml, which the lock may not match.
           mops install ${{ matrix.leg == 'head' && '--locked' || '' }}
-          mops toolchain use moc 1.16.1
+          mops toolchain use moc 2.3.1
           MOC_BIN=$(mops toolchain bin moc 2>/dev/null) || MOC_BIN=""
           if [ -z "$MOC_BIN" ]; then
-            rm -rf .mops/_tmp && mops toolchain use moc 1.16.1
+            rm -rf .mops/_tmp && mops toolchain use moc 2.3.1
             MOC_BIN=$(mops toolchain bin moc)
           fi
           "$MOC_BIN" --version

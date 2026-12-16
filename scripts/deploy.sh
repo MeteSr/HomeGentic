@@ -62,9 +62,9 @@ fi
 
 # ── Ensure mops toolchain (moc) is initialized ───────────────────────────────
 # icp-cli's motoko recipe resolves the compiler via `mops toolchain bin moc`.
-# mops toolchain use moc 1.16.1 is idempotent — safe to run every time.
+# mops toolchain use moc 2.3.1 is idempotent — safe to run every time.
 echo "▶ Initializing mops toolchain..."
-mops toolchain use moc 1.16.1 2>/dev/null || true
+mops toolchain use moc 2.3.1 2>/dev/null || true
 echo "  ✓ mops toolchain initialized"
 
 # Pre-warm moc binary BEFORE parallel builds.
@@ -76,7 +76,7 @@ MOC_BIN=$(mops toolchain bin moc 2>/dev/null) || MOC_BIN=""
 if [ -z "$MOC_BIN" ]; then
   echo "  First call failed — clearing tmp cache and retrying..."
   rm -rf .mops/_tmp
-  mops toolchain use moc 1.16.1 2>/dev/null || true
+  mops toolchain use moc 2.3.1 2>/dev/null || true
   MOC_BIN=$(mops toolchain bin moc) || { echo "  ERROR: cannot resolve moc binary"; exit 1; }
 fi
 echo "  ✓ moc ready: $MOC_BIN"
@@ -598,7 +598,12 @@ print(sum(1 for v in d.values() if isinstance(v,dict) and v.get(os.environ['ENV'
     # separated, with a leading and trailing space — plus a comment saying
     # why and that its testnet data is disposable. Empty the list again once
     # testnet has deployed cleanly.
-    TESTNET_REINSTALL_OK=" "
+    #
+    # 2026-12-16: every canister moved to a mops migration chain that starts
+    # from an empty canister (mainnet held no data). A canister running a
+    # pre-chain build can't upgrade to it, so testnet reinstalls all 20 once;
+    # its data is test data. Empty this list after that deploy succeeds.
+    TESTNET_REINSTALL_OK=" agent ai_proxy audit auth bills contractor fee job listing maintenance market monitoring payment photo property quote recurring referrals report sensor "
     # icp-cli >= 1.10: --mode auto installs nothing when the canister already
     # runs this exact wasm (it exits 0 and says so), so an unchanged canister
     # isn't upgraded and post_upgrade doesn't re-run. That's safe here: sibling

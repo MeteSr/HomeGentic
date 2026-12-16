@@ -1,26 +1,24 @@
 # Motoko warnings that check-motoko-warnings.sh lets through.
 # Format: <canister> <code> <identifier>   (identifier "*" = every instance of that code)
 #
-# M0270 (postupgrade is deprecated): expected. The canisters keep postupgrade
-# instead of a migration chain (CLAUDE.md, "Known divergence").
+# M0270 (postupgrade is deprecated): the postupgrade hooks written before the
+# migration chains (2026-12-16) stay; new one-time data moves go in a
+# migration file instead (CLAUDE.md, "Migration chain").
 * M0270 *
 
-# Stable variables nothing reads or writes any more. Removing one is a stable
-# break (M0169: it can only be dropped by an explicit migration function), so
-# they stay until the project adopts migrations.
-ai_proxy M0194 emailDayWindowStart
-ai_proxy M0194 emailMonthWindowStart
-ai_proxy M0194 attomLookupCount
-ai_proxy M0194 outcallDayWindowStart
-ai_proxy M0194 attomCallsToday
-ai_proxy M0194 permitCallsToday
+# M0217 (redundant `persistent` keyword, moc 2): actors are persistent by
+# default on moc 2, so the keyword changes nothing (the stable signature is the
+# same). Kept for now so the moc 2 bump stays a toolchain-only change; dropping
+# it is a mechanical follow-up (`mops check --fix`).
+* M0217 *
+
+# Stable variables only ever read or written by a retired code path. The dead
+# ones were dropped when the migration chains started (2026-12-16); removing
+# one of these now takes a migration file.
 ai_proxy M0244 emailSentDaily
 ai_proxy M0244 emailSentMonthly
 ai_proxy M0244 emailSentTotal
 ai_proxy M0244 permitsFetched
-job M0194 jobCounter
-report M0194 certCounter
-payment M0194 referralsCanisterId
 
 # fee never calls requireActive, so pause() and the update rate limit don't
 # apply to it yet. Wiring it in changes behaviour for the listing canister and

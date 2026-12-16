@@ -8,11 +8,14 @@
 # that wipes the canister's data. This catches that at PR time instead.
 #
 # For every canister in mops.toml it compiles BASE and HEAD with
-# `moc --stable-types` and runs `moc --stable-compatible base.most head.most`.
+# `moc --stable-types`, each with the moc its own mops.toml pins (across a
+# compiler change the base must be the build that is running), and runs HEAD's
+# `moc --stable-compatible base.most head.most`.
 # New canisters (no main.mo at BASE) are skipped.
 #
 # Usage: scripts/ci/check-stable-compat.sh <base-ref>
-#   MOC=/path/to/moc        moc binary (default: `mops toolchain bin moc`)
+#   MOC=/path/to/moc        one moc for both trees (default: each tree's
+#                           `mops toolchain bin moc`)
 #   ALLOW_STABLE_BREAK=1    report incompatibilities without failing
 set -uo pipefail
 
@@ -20,8 +23,15 @@ BASE_REF="${1:?usage: $0 <base-ref>}"
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 cd "$REPO_ROOT"
 
-MOC="${MOC:-$(mops toolchain bin moc 2>/dev/null || true)}"
-[ -x "$MOC" ] || { echo "❌ moc not found (set MOC or run: mops toolchain use moc <version>)"; exit 2; }
+MOC_OVERRIDE="${MOC:-}"
+source "$REPO_ROOT/scripts/lib/moc-migration.sh"   # migration_args
+tree_moc() {        # $1 tree — the moc that tree's mops.toml pins (or $MOC)
+  local moc="$MOC_OVERRIDE"
+  [ -n "$moc" ] || moc=$(cd "$1" && mops toolchain bin moc 2>/dev/null || true)
+  [ -x "$moc" ] || { echo "❌ moc not found for $1 (set MOC or run: mops toolchain use moc <version>)" >&2; return 2; }
+  printf '%s\n' "$moc"
+}
+MOC=$(tree_moc "$REPO_ROOT") || exit 2
 
 BASE_SHA=$(git rev-parse --verify "$BASE_REF^{commit}") || { echo "❌ unknown base ref: $BASE_REF"; exit 2; }
 WORK=$(mktemp -d)
@@ -35,10 +45,12 @@ package_flags() {
 }
 HEAD_PKGS=$(package_flags "$REPO_ROOT")
 BASE_PKGS=$(package_flags "$BASE_TREE")
+BASE_MOC=$(tree_moc "$BASE_TREE") || exit 2
 
 # Writes <out>.most; echoes moc's output on failure.
-stable_types() {   # $1 tree, $2 main.mo (relative), $3 package flags, $4 out prefix
-  (cd "$1" && "$MOC" --stable-types --actor-idl did/ $3 "$2" -o "$4.wasm" 2>&1 >/dev/null) \
+stable_types() {   # $1 tree, $2 main.mo (relative), $3 package flags, $4 out prefix, $5 moc
+  # shellcheck disable=SC2046  # migration_args is one flag or nothing
+  (cd "$1" && "$5" --stable-types --actor-idl did/ $3 $(migration_args "$2") "$2" -o "$4.wasm" 2>&1 >/dev/null) \
     || return 1
   [ -f "$4.most" ]
 }
@@ -55,11 +67,11 @@ while read -r name main; do
     printf '  %-12s new canister — skipped\n' "$name"
     SUMMARY+="| $name | new — skipped |\n"; continue
   fi
-  if ! err=$(stable_types "$BASE_TREE" "$main" "$BASE_PKGS" "$WORK/$name.base"); then
+  if ! err=$(stable_types "$BASE_TREE" "$main" "$BASE_PKGS" "$WORK/$name.base" "$BASE_MOC"); then
     printf '  %-12s ⚠ base does not compile — skipped\n' "$name"
     SUMMARY+="| $name | base doesn't compile — skipped |\n"; continue
   fi
-  if ! err=$(stable_types "$REPO_ROOT" "$main" "$HEAD_PKGS" "$WORK/$name.head"); then
+  if ! err=$(stable_types "$REPO_ROOT" "$main" "$HEAD_PKGS" "$WORK/$name.head" "$MOC"); then
     printf '  %-12s ❌ head does not compile\n%s\n' "$name" "$err"
     ERRORED+=("$name"); SUMMARY+="| $name | ❌ head doesn't compile |\n"; continue
   fi
@@ -89,9 +101,9 @@ if [ ${#BROKEN[@]} -gt 0 ]; then
    - store new data in a new stable Map/var rather than adding a field to a
      record, or a tag to a variant, that is already stored (even an optional
      field breaks records held in a Map), or
-   - convert the existing data with a migration function:
-     (with migration = ...) persistent actor { ... }
-     https://internetcomputer.org/docs/motoko/fundamentals/actors/compatibility
+   - convert the existing data with a new file in the canister's migration
+     chain, backend/<name>/migrations/<YYYYMMDD_HHMMSS>.mo (the
+     migrating-motoko-actors skill).
 
    If a reinstall is genuinely intended, add the 'allow-stable-break' label to
    the PR and say in the description which data will be lost.

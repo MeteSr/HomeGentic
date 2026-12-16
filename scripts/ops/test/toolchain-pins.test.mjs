@@ -65,6 +65,11 @@ test("every workflow installs the same mops CLI", () => {
   assertAll(found, found[0]?.[1], "ic-mops");
 });
 
+test("moc is 2.3.1 or later (2.2.x had GC and upgrade bugs; the ICP skills assume moc 2)", () => {
+  const [maj, min, patch] = MOC.split(".").map(Number);
+  assert.ok(maj > 2 || (maj === 2 && (min > 3 || (min === 3 && patch >= 1))), `mops.toml pins moc ${MOC}`);
+});
+
 test("every `mops toolchain use moc` and VERIFY_BUILD.md use mops.toml's moc", () => {
   assertAll(
     [...pins(/mops toolchain use moc ([0-9][^\s'"]*)/g), ...pins(/\(moc ([0-9][^\s)]*)\)/g, ["docs/VERIFY_BUILD.md"])],

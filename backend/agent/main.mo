@@ -92,18 +92,18 @@ persistent actor Agent {
 
   // ─── Stable State ────────────────────────────────────────────────────────────
 
-  private var reviewCounter:    Nat = 0;
-  private var isPaused:         Bool = false;
-  private var pauseExpiryNs:    ?Int = null;
-  private var adminEntries:     [Principal] = [];
-  private var adminInitialized: Bool = false;
+  private var reviewCounter : Nat;
+  private var isPaused : Bool;
+  private var pauseExpiryNs : ?Int;
+  private var adminEntries : [Principal];
+  private var adminInitialized : Bool;
   /// H-20: Bootstrap nonce — must be set via setBootstrapNonce() before the
   /// first initAdmins() call. Consumed on first successful use.
-  private var bootstrapNonce:   ?Text = null;
-  private var listingCanisterId: Text = "";
+  private var bootstrapNonce : ?Text;
+  private var listingCanisterId : Text;
 
-  private let profiles = Map.empty<Principal, AgentProfile>();
-  private let reviews   = Map.empty<Text, AgentReview>();
+  private let profiles : Map.Map<Principal, AgentProfile>;
+  private let reviews : Map.Map<Text, AgentReview>;
 
   // Secondary indexes over `reviews` (transient, rebuilt on every upgrade).
   // Writes go through Index.put / Index.delete so they stay in step.
@@ -115,12 +115,12 @@ persistent actor Agent {
     (reviewsByReviewer, func(r : AgentReview) : ?Text { ?r.reviewerPrincipal.toText() }),
   ]);
   /// Composite dedup key "reviewerPrincipal|transactionId" → true, one review per won bid.
-  private let reviewDedup = Map.empty<Text, Bool>();
+  private let reviewDedup : Map.Map<Text, Bool>;
   /// M4: transactionId (awarded proposalId) → reviewId. One review per transaction.
-  private let reviewByTransaction = Map.empty<Text, Text>();
+  private let reviewByTransaction : Map.Map<Text, Text>;
   /// M5: principals (besides admins, the listing canister and the profile's
   /// owner) allowed to read agent email/phone — e.g. the Bid to List mailer.
-  private var contactReaders : [Principal] = [];
+  private var contactReaders : [Principal];
 
   private transient let MAX_BIO_LEN     : Nat = 2000;
   private transient let MAX_COMMENT_LEN : Nat = 1000;
@@ -128,10 +128,10 @@ persistent actor Agent {
   private transient let ONE_DAY_NS : Int = 86_400_000_000_000;
 
   /// Reviewer → (count, windowStart) sliding 24h window.
-  private let reviewRateLimits = Map.empty<Text, (Nat, Int)>();
+  private let reviewRateLimits : Map.Map<Text, (Nat, Int)>;
   /// Caller → (count, windowStart) sliding 1min window for update calls.
-  private let updateCallLimits = Map.empty<Text, (Nat, Int)>();
-  private var maxUpdatesPerMin : Nat = 30;
+  private let updateCallLimits : Map.Map<Text, (Nat, Int)>;
+  private var maxUpdatesPerMin : Nat;
 
   // ─── Private Helpers ─────────────────────────────────────────────────────────
 

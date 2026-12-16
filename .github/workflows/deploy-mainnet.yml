@@ -59,7 +59,7 @@ jobs:
         run: |
           npm install -g ic-mops@3.8.2
           mops install --locked
-          mops toolchain use moc 1.16.1
+          mops toolchain use moc 2.3.1
       - name: Upgrade tests from the deployed build
         run: bash scripts/ci/upgrade-from-deployed.sh mainnet
         env:
