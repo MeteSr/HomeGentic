@@ -11,7 +11,7 @@
 
 import { HOMEGENTIC_TOOLS } from "../tools";
 import { SERVICE_SUBTYPES } from "../../../packages/shared/src/serviceTypes";
-import { ASSISTANT_TOOL_SCOPES } from "../../../packages/shared/src/capabilities";
+import { ASSISTANT_TOOL_SCOPES, appOnlyActions } from "../../../packages/shared/src/capabilities";
 import type { ToolDefinition } from "../provider";
 
 function getTool(name: string): ToolDefinition {
@@ -298,6 +298,31 @@ describe("multi-step task tools", () => {
   it("create_insurance_claim starts the household's own record and files nothing", () => {
     expect(getRequired("create_insurance_claim")).toEqual(["property_id", "title", "date_of_loss"]);
     expect(getTool("create_insurance_claim").description).toMatch(/not filed|doesn't file|never files|nothing is sent/i);
+  });
+});
+
+// ── open_app_page: a link to where the user does what only they can do ───────
+// (ease-of-use audit 2026-12-16)
+
+describe("open_app_page", () => {
+  it("offers exactly the app-only actions from the catalogue", () => {
+    expect(getProperties("open_app_page").action.enum).toEqual(appOnlyActions());
+    expect(getRequired("open_app_page")).toEqual(["action"]);
+  });
+
+  it("takes the home and quote as optional ids", () => {
+    expect(getProperties("open_app_page").property_id.type).toBe("string");
+    expect(getProperties("open_app_page").quote_id.type).toBe("string");
+  });
+
+  it("says it only links and does nothing itself", () => {
+    const d = getTool("open_app_page").description;
+    expect(d).toMatch(/button/i);
+    expect(d).toMatch(/doesn't do|does not do|nothing/i);
+  });
+
+  it("is a read: it changes nothing", () => {
+    expect(ASSISTANT_TOOL_SCOPES.open_app_page).toBe("read");
   });
 });
 

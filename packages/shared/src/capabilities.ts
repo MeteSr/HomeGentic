@@ -43,6 +43,8 @@ export const ASSISTANT_TOOL_SCOPES: Readonly<Record<string, AssistantScope>> = {
   get_maintenance_forecast: "read",
   get_price_benchmark: "read",
   get_score: "read",
+  // Returns a button to the page where the user does an app-only action.
+  open_app_page: "read",
   // Returns a link the user taps; it uploads nothing itself.
   upload_photos: "read",
   // Writes that may be steps of a reviewed plan
@@ -71,6 +73,35 @@ export const ASSISTANT_TOOL_SCOPES: Readonly<Record<string, AssistantScope>> = {
   add_recurring_service: "ask",
 };
 
+/**
+ * Changes the user may approve by saying or typing "yes" while the approval
+ * card is up (ease-of-use 2026-12-16). Everything else that asks first needs
+ * a tap on Approve: money, bids, signatures, sharing with people or other
+ * businesses, and anything that removes or closes something. A tool added
+ * later is tap-only until it is listed here.
+ */
+export const VOICE_APPROVABLE_TOOLS: ReadonlySet<string> = new Set([
+  "create_maintenance_job",
+  "update_job_status",
+  "schedule_maintenance_task",
+  "create_quote_request",
+  "create_insurance_claim",
+  "add_property",
+  "add_room",
+  "add_recurring_service",
+]);
+
+/**
+ * Something only the user can do, and the page where they do it. `path` may
+ * name `{home}` (a property id) or `{quote}` (a quote request id); when that
+ * id isn't known, `fallback` is used, or there's no link.
+ */
+export interface AppOnlyAction {
+  action: string;
+  path: string;
+  fallback?: string;
+}
+
 export interface Capability {
   id: string;
   label: string;
@@ -85,7 +116,7 @@ export interface Capability {
   /** The in-app assistant's tools that touch it. */
   tools: string[];
   /** What the in-app assistant has no tool for: the user does it in the app. Written for people. */
-  appOnly: string[];
+  appOnly: AppOnlyAction[];
 }
 
 export const CAPABILITIES: readonly Capability[] = [
@@ -98,10 +129,10 @@ export const CAPABILITIES: readonly Capability[] = [
     oql: ["homes", "rooms", "fixtures", "move_in_tasks"],
     tools: ["query_home_records", "add_property", "add_room", "get_home_checkup"],
     appOnly: [
-      "Transfer a home to a buyer",
-      "Verify ownership of a home",
-      "Invite or remove co-owners and managers",
-      "Read or edit the house guide",
+      { action: "Transfer a home to a buyer", path: "/properties/{home}?tab=settings" },
+      { action: "Verify ownership of a home", path: "/properties/{home}/verify" },
+      { action: "Invite or remove co-owners and managers", path: "/people" },
+      { action: "Read or edit the house guide", path: "/properties/{home}?tab=guide" },
     ],
   },
   {
@@ -112,7 +143,10 @@ export const CAPABILITIES: readonly Capability[] = [
     manifestTerms: ["insurance policies", "claims", "inventory"],
     oql: ["insurance_policies", "insurance_claims", "inventory_items"],
     tools: ["query_home_records", "get_home_checkup", "prepare_home_task", "create_insurance_claim"],
-    appOnly: ["Save or change the insurance policy on file", "File a claim with the insurer"],
+    appOnly: [
+      { action: "Save or change the insurance policy on file", path: "/properties/{home}?tab=insurance" },
+      { action: "File a claim with the insurer", path: "/properties/{home}?tab=insurance" },
+    ],
   },
   {
     id: "home-finance",
@@ -131,7 +165,12 @@ export const CAPABILITIES: readonly Capability[] = [
       "flood_zones",
     ],
     tools: ["query_home_records"],
-    appOnly: ["Change warranty, mortgage, tax, HOA or flood records"],
+    appOnly: [
+      { action: "Change home warranty records", path: "/properties/{home}?tab=homeWarranty" },
+      { action: "Change mortgage or property tax records", path: "/properties/{home}?tab=bills" },
+      { action: "Change HOA records", path: "/properties/{home}?tab=hoa" },
+      { action: "Check the flood zone", path: "/properties/{home}?tab=insurance" },
+    ],
   },
   {
     id: "jobs",
@@ -152,7 +191,7 @@ export const CAPABILITIES: readonly Capability[] = [
       "update_job_status",
       "upload_photos",
     ],
-    appOnly: ["Record permit close-outs and lien waivers"],
+    appOnly: [{ action: "Record permit close-outs and lien waivers", path: "/properties/{home}/closeout" }],
   },
   {
     id: "maintenance",
@@ -183,7 +222,7 @@ export const CAPABILITIES: readonly Capability[] = [
     manifestTerms: ["utility bills", "recurring home expenses"],
     oql: ["bills", "recurring_expenses"],
     tools: ["query_home_records"],
-    appOnly: ["Add or upload utility bills"],
+    appOnly: [{ action: "Add or upload utility bills", path: "/properties/{home}?tab=bills" }],
   },
   {
     id: "sensors",
@@ -193,7 +232,7 @@ export const CAPABILITIES: readonly Capability[] = [
     manifestTerms: ["devices", "alerts"],
     oql: ["devices", "events"],
     tools: ["query_home_records"],
-    appOnly: ["Link or remove smart-home devices"],
+    appOnly: [{ action: "Link or remove smart-home devices", path: "/sensors" }],
   },
   {
     id: "quotes",
@@ -211,7 +250,10 @@ export const CAPABILITIES: readonly Capability[] = [
       "get_price_benchmark",
       "prepare_home_task",
     ],
-    appOnly: ["Pay a contractor", "Book a visit time"],
+    appOnly: [
+      { action: "Pay a contractor", path: "/quotes/{quote}", fallback: "/jobs" },
+      { action: "Book a visit time", path: "/quotes/{quote}", fallback: "/jobs" },
+    ],
   },
   {
     id: "contractors",
@@ -259,7 +301,7 @@ export const CAPABILITIES: readonly Capability[] = [
     manifestTerms: [],
     oql: [],
     tools: ["get_home_checkup", "upload_photos"],
-    appOnly: ["Open or read a saved document"],
+    appOnly: [{ action: "Open or read a saved document", path: "/properties/{home}?tab=documents" }],
   },
   {
     id: "account",
@@ -269,7 +311,10 @@ export const CAPABILITIES: readonly Capability[] = [
     manifestTerms: [],
     oql: [],
     tools: [],
-    appOnly: ["Change or cancel the subscription", "Delete the account"],
+    appOnly: [
+      { action: "Change or cancel the subscription", path: "/settings?tab=subscription" },
+      { action: "Delete the account", path: "/settings?tab=privacy" },
+    ],
   },
   {
     id: "selling",
@@ -279,7 +324,7 @@ export const CAPABILITIES: readonly Capability[] = [
     manifestTerms: [],
     oql: [],
     tools: [],
-    appOnly: ["List the home for sale or run Bid to List"],
+    appOnly: [{ action: "List the home for sale or run Bid to List", path: "/my-listing/{home}" }],
   },
 ];
 
@@ -292,5 +337,26 @@ export function toolsWithScope(scope: AssistantScope): string[] {
 
 /** Every action only the user can do in the app, in catalogue order, each once. */
 export function appOnlyActions(): string[] {
-  return [...new Set(CAPABILITIES.flatMap((c) => c.appOnly))];
+  return [...new Set(CAPABILITIES.flatMap((c) => c.appOnly.map((a) => a.action)))];
+}
+
+/**
+ * The in-app path where the user does `action`, with the home and quote ids
+ * filled in (URL-encoded). Null for an unknown action, or when the page needs
+ * an id that isn't known and there's no fallback.
+ */
+export function appOnlyPath(action: string, ids: { home?: string; quote?: string }): string | null {
+  const entry = CAPABILITIES.flatMap((c) => c.appOnly).find((a) => a.action === action);
+  if (!entry) return null;
+  let missing = false;
+  const path = entry.path.replace(/\{(home|quote)\}/g, (_m, key: "home" | "quote") => {
+    const id = ids[key];
+    if (!id) {
+      missing = true;
+      return "";
+    }
+    return encodeURIComponent(id);
+  });
+  if (!missing) return path;
+  return entry.fallback ?? null;
 }

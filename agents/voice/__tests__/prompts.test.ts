@@ -362,6 +362,9 @@ describe("PROMPT.17 — app-only actions", () => {
     for (const a of appOnlyActions()) expect(prompt).toContain(a);
     expect(prompt).toMatch(/only the user can do[^\n]*in the app/i);
   });
+  it("has the assistant hand the user a link to that page with open_app_page", () => {
+    expect(prompt).toMatch(/only the user can do[^\n]*open_app_page/i);
+  });
   it("leaves the homeowner list out of the contractor persona", () => {
     expect(buildSystemPrompt({ ...base, role: "Contractor" } as any)).not.toContain(appOnlyActions()[0]);
   });

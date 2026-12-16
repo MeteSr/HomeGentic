@@ -17,6 +17,7 @@ import { contractorService } from "../services/contractor";
 import { fetchWithAgentSession, aiRefusalMessage } from "../services/agentSession";
 import { toolsWithScope } from "@homegentic/shared/capabilities";
 import { validatePlan, runPlan, taskRequest, TASK_LABELS, type AssistantPlan, type TaskKind } from "../services/assistantPlan";
+import { describeApproval, approvalReply, type ApprovalDetails, type ApprovalHome } from "../services/approvalDetails";
 
 // ── Minimal message types (mirrors Anthropic SDK without importing it) ─────────
 
@@ -69,6 +70,12 @@ export interface UseVoiceAgentReturn {
   pendingProposal:    PendingProposal | null;
   /** A multi-step task's plan waiting for the user's review; nothing in it has run. */
   pendingPlan:        AssistantPlan | null;
+  /** A change the assistant wants to make, waiting for the user's OK; nothing has run. */
+  pendingApproval:    PendingApproval | null;
+  /** Run the change on the approval card. */
+  approveAction:      () => void;
+  /** Don't run it; the assistant is told the user declined. */
+  declineAction:      () => void;
   creditBalance:      number | null;
   quotaExhausted:     boolean;
   fallbackNotice:     boolean;
@@ -93,6 +100,10 @@ export interface UseVoiceAgentReturn {
   /** Start a multi-step task (storm prep, claim packet, closing check) for one home. */
   runTask:            (kind: TaskKind, home: { id: string; address: string }, said?: string) => Promise<void>;
   buyCredits:         (packSize: 25 | 100) => Promise<void>;
+}
+
+export interface PendingApproval extends ApprovalDetails {
+  tool: string;
 }
 
 interface AgentLink {
@@ -173,25 +184,25 @@ export type ToolConfirmationHandler = (
   label: string,
 ) => Promise<boolean> | boolean;
 
-function describeInput(input: Record<string, unknown>): string {
-  const text = Object.entries(input ?? {})
-    .map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`)
-    .join("\n");
-  return text.length > 400 ? `${text.slice(0, 400)}…` : text;
+// By default the hook asks with its own approval card (pendingApproval); the
+// browser pop-up it replaced showed raw tool input and couldn't be answered by
+// voice (ease-of-use audit 2026-12-16, E3).
+let confirmOverride: ToolConfirmationHandler | null = null;
+
+/** Replace how side-effecting tool calls are confirmed (tests). Pass null to go back to the approval card. */
+export function setToolConfirmationHandler(handler: ToolConfirmationHandler | null): void {
+  confirmOverride = handler;
 }
 
-const defaultConfirm: ToolConfirmationHandler = (name, input, label) => {
-  if (typeof window === "undefined" || typeof window.confirm !== "function") return false;
-  return window.confirm(
-    `The assistant wants to ${label || name}.\n\n${describeInput(input)}\n\nAllow this action?`,
-  );
-};
+function lowerFirst(s: string): string {
+  return s.charAt(0).toLowerCase() + s.slice(1);
+}
 
-let confirmHandler: ToolConfirmationHandler = defaultConfirm;
-
-/** Replace how side-effecting tool calls are confirmed (UI card, tests). Pass null to restore the default. */
-export function setToolConfirmationHandler(handler: ToolConfirmationHandler | null): void {
-  confirmHandler = handler ?? defaultConfirm;
+/** What the assistant says aloud when a spoken question needs the user's OK. */
+function spokenApprovalPrompt(a: ApprovalDetails): string {
+  return a.tapOnly
+    ? `To ${lowerFirst(a.title)}, tap Approve on the card, or say no.`
+    : `Should I ${lowerFirst(a.title)}? Say yes or no.`;
 }
 
 export function toolNeedsConfirmation(name: string): boolean {
@@ -210,6 +221,13 @@ export function useVoiceAgent(): UseVoiceAgentReturn {
   const [pendingProposal, setPendingProposal] = useState<PendingProposal | null>(null);
   const [pendingPlan,     setPendingPlan]    = useState<AssistantPlan | null>(null);
   const [actionLink,      setActionLink]     = useState<AgentLink | null>(null);
+  const [pendingApproval, setPendingApproval] = useState<PendingApproval | null>(null);
+  // The card's details and how to settle it; null when no card is up.
+  const approvalRef = useRef<{ details: ApprovalDetails; settle: (ok: boolean) => void } | null>(null);
+  // The user's homes from the last context, so the card can show an address.
+  const homesRef = useRef<ApprovalHome[]>([]);
+  // Starts the mic again to hear the answer to a spoken card.
+  const listenForReplyRef = useRef<() => void>(() => {});
   // The last few questions and answers, sent with the next question; cleared by reset().
   const memoryRef = useRef<MessageParam[]>([]);
   // True when the current question was spoken: only spoken questions are answered aloud.
@@ -466,7 +484,7 @@ export function useVoiceAgent(): UseVoiceAgentReturn {
 
   // ── TTS ───────────────────────────────────────────────────────────────────────
 
-  const speak = useCallback((text: string) => {
+  const speak = useCallback((text: string, after?: () => void) => {
     if (!spokenRef.current) return;
     setState("speaking");
     window.speechSynthesis.cancel();
@@ -486,7 +504,7 @@ export function useVoiceAgent(): UseVoiceAgentReturn {
     );
     if (preferred) utterance.voice = preferred;
 
-    utterance.onend   = () => setState("idle");
+    utterance.onend   = () => { setState("idle"); after?.(); };
     utterance.onerror = () => setState("idle");
 
     window.speechSynthesis.speak(utterance);
@@ -595,6 +613,44 @@ export function useVoiceAgent(): UseVoiceAgentReturn {
     planDecisionRef.current?.(null);
   }, []);
 
+  // ── Approval card (single changes) ──────────────────────────────────────────
+
+  const settleApproval = useCallback((ok: boolean) => {
+    const waiting = approvalRef.current;
+    if (!waiting) return;
+    approvalRef.current = null;
+    setPendingApproval(null);
+    waiting.settle(ok);
+  }, []);
+
+  const requestApproval = (tool: string, input: Record<string, unknown>) =>
+    new Promise<boolean>((resolve) => {
+      const details = describeApproval(tool, input, homesRef.current);
+      approvalRef.current = { details, settle: resolve };
+      setPendingApproval({ tool, ...details });
+      setResponse(details.tapOnly
+        ? "This needs your OK. Check the details, then tap Approve."
+        : "This needs your OK. Check the details, then approve it or say yes.");
+      speak(spokenApprovalPrompt(details), () => listenForReplyRef.current());
+    });
+
+  /** A typed or spoken answer while the card is up. */
+  const answerApproval = (text: string) => {
+    const waiting = approvalRef.current;
+    if (!waiting) return;
+    const reply = approvalReply(text);
+    if (reply === "no") { settleApproval(false); return; }
+    if (reply === "yes" && !waiting.details.tapOnly) { settleApproval(true); return; }
+    const msg = reply === "yes"
+      ? "For this change, tap Approve on the card, or say no."
+      : "Say yes or no, or use the buttons on the card.";
+    setResponse(msg);
+    speak(msg, () => listenForReplyRef.current());
+  };
+
+  const approveAction = useCallback(() => settleApproval(true), [settleApproval]);
+  const declineAction = useCallback(() => settleApproval(false), [settleApproval]);
+
   // ── Agentic loop ─────────────────────────────────────────────────────────────
 
   const runAgentLoop = useCallback(async (userMessage: string, image?: { base64: string; mimeType: string }) => {
@@ -606,6 +662,7 @@ export function useVoiceAgent(): UseVoiceAgentReturn {
 
     try {
       const context = await buildContext();
+      homesRef.current = context.properties.map((p) => ({ id: p.id, address: p.address }));
 
       // Fetch tier once per loop for the rate-limit header.
       // getMySubscription() uses a cached ICP actor, so this is cheap.
@@ -683,8 +740,13 @@ export function useVoiceAgent(): UseVoiceAgentReturn {
                 }
                 if (toolNeedsConfirmation(tc.name)) {
                   let approved = false;
-                  try { approved = await confirmHandler(tc.name, tc.input ?? {}, toolActionLabel(tc.name)); }
-                  catch { approved = false; }
+                  try {
+                    approved = confirmOverride
+                      ? await confirmOverride(tc.name, tc.input ?? {}, toolActionLabel(tc.name))
+                      : await requestApproval(tc.name, tc.input ?? {});
+                  } catch { approved = false; }
+                  // The user closed the answer while the card was up: stop here.
+                  if (loopRunRef.current !== run) approved = false;
                   if (!approved) {
                     addAction({ toolName: tc.name, label: toolActionLabel(tc.name), summary: "Declined by user", success: false });
                     return {
@@ -752,6 +814,11 @@ export function useVoiceAgent(): UseVoiceAgentReturn {
   const ask = useCallback(async (text: string) => {
     const q = text.trim();
     if (!q) return;
+    if (approvalRef.current) {
+      spokenRef.current = false;
+      answerApproval(q);
+      return;
+    }
     spokenRef.current = false;
     setTranscript(q);
     setError(null);
@@ -774,8 +841,12 @@ export function useVoiceAgent(): UseVoiceAgentReturn {
       return;
     }
 
-    setTranscript("");
-    setResponse("");
+    // While an approval card is up the mic hears the answer, so the question stays on screen.
+    const replying = !!approvalRef.current;
+    if (!replying) {
+      setTranscript("");
+      setResponse("");
+    }
     setError(null);
     finalTranscriptRef.current = "";
 
@@ -792,13 +863,16 @@ export function useVoiceAgent(): UseVoiceAgentReturn {
         if (r.isFinal) finalTranscriptRef.current += r[0].transcript;
         else interim += r[0].transcript;
       }
-      setTranscript(finalTranscriptRef.current + interim);
+      if (!replying) setTranscript(finalTranscriptRef.current + interim);
     };
 
     recognition.onend = () => {
       const text = finalTranscriptRef.current.trim();
       spokenRef.current = true;
-      if (text) runAgentLoop(text);
+      if (approvalRef.current) {
+        setState("idle");
+        if (text) answerApproval(text);
+      } else if (text) runAgentLoop(text);
       else setState("idle");
     };
 
@@ -812,6 +886,10 @@ export function useVoiceAgent(): UseVoiceAgentReturn {
     setState("listening");
   }, [isSupported, runAgentLoop]);
 
+  listenForReplyRef.current = () => {
+    if (approvalRef.current && isSupported) startListening();
+  };
+
   const stopListening = useCallback(() => {
     recognitionRef.current?.stop();
   }, []);
@@ -823,6 +901,7 @@ export function useVoiceAgent(): UseVoiceAgentReturn {
     setActionLink(null);
     planDecisionRef.current?.(null);
     setPendingPlan(null);
+    settleApproval(false);
     recognitionRef.current?.abort();
     window.speechSynthesis.cancel();
     setTranscript("");
@@ -833,7 +912,7 @@ export function useVoiceAgent(): UseVoiceAgentReturn {
     setFallbackNotice(false);
     finalTranscriptRef.current = "";
     setState("idle");
-  }, []);
+  }, [settleApproval]);
 
   // ── Image attachment helpers (16.6.1) ─────────────────────────────────────
 
@@ -878,7 +957,7 @@ export function useVoiceAgent(): UseVoiceAgentReturn {
   return {
     state, transcript, response, error, isSupported,
     alerts, history, clearHistory, pendingImage,
-    pendingProposal, pendingPlan, creditBalance, quotaExhausted, fallbackNotice,
+    pendingProposal, pendingPlan, pendingApproval, approveAction, declineAction, creditBalance, quotaExhausted, fallbackNotice,
     startListening, stopListening, reset, sendChat, ask, actionLink,
     attachImage, clearImage, sendImageToAgent,
     confirmProposal, dismissProposal, approvePlan, dismissPlan, runTask, buyCredits,

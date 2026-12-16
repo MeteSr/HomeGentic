@@ -1,4 +1,5 @@
 import type { ToolDefinition } from "./provider";
+import { appOnlyActions } from "../../packages/shared/src/capabilities";
 
 /** Service types the job/quote/contractor canisters accept — display labels from
  *  frontend/src/services/serviceTypes.ts, which converts them to Candid tags. */
@@ -831,6 +832,35 @@ Use this when the user wants to attach a photo, receipt image, or documentation 
         },
       },
       required: ["job_id"],
+    },
+  },
+
+  // ── Pages for what only the user can do (ease-of-use audit 2026-12-16) ──────
+  {
+    name: "open_app_page",
+    description: `Return a link to the page in the app where the user does something only they can do (transfer a home, verify ownership, pay a contractor, change the subscription and the rest of the list below); the app shows it as a button under your answer.
+
+It doesn't do the thing itself and changes nothing. After it returns, say in one sentence what they'll do on that page and that the button below opens it.
+
+Pass property_id when the action is about one home (use the home the user named, or their only home), and quote_id when it is about one quote request.`,
+    parameters: {
+      type: "object" as const,
+      properties: {
+        action: {
+          type: "string",
+          enum: appOnlyActions(),
+          description: "What the user wants to do, exactly as listed",
+        },
+        property_id: {
+          type: "string",
+          description: "The home it is about, when there is one",
+        },
+        quote_id: {
+          type: "string",
+          description: "The quote request it is about, for paying a contractor or booking a visit",
+        },
+      },
+      required: ["action"],
     },
   },
 

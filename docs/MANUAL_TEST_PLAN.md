@@ -97,9 +97,10 @@ Run in this order; later cases reuse data from earlier ones.
 | 15 | EMER-01 | Emergency card opens and prints |
 | 16 | PRIV-01 | Public report switch takes effect at once |
 | 17 | AI-01 | Ask bar answers a question about the home |
-| 18 | CON-01 | Contractor dashboard shows a matching lead |
-| 19 | MOB-01 | Mobile home, property and jobs tabs load |
-| 20 | X-01 | No console errors and no horizontal scroll at phone width |
+| 18 | AI-09 | Assistant changes wait on an in-page approval card; app-only actions get a link |
+| 19 | CON-01 | Contractor dashboard shows a matching lead |
+| 20 | MOB-01 | Mobile home, property and jobs tabs load |
+| 21 | X-01 | No console errors and no horizontal scroll at phone width |
 
 ---
 
@@ -713,7 +714,7 @@ saved.
 | 3 | Ask "how much have I spent?" | An answer, plus an "OPEN SPEND" button that opens the Spend panel |
 | 4 | Ask "what's my score?" | The score and grade, without asking you to allow anything |
 | 5 | Ask "add photos to my last job" | A button that opens that home's Timeline, where the job's photos are added |
-| 6 | Ask it to log a job | It asks you to confirm before writing anything |
+| 6 | Ask it to log a job | An approval card under the answer shows the home, the work, the amount and the date in plain words; nothing is saved until you approve (AI-09) |
 | 7 | Ask something off-topic | Answers within scope; doesn't invent home data |
 | 8 | On a Free account, note "AI CALLS LEFT", ask a question that looks something up, then reload | The count went down by one, not by the number of lookups |
 
@@ -778,6 +779,20 @@ Run MT-06 with a real microphone.
 | 4 | Click the support address | Opens a mail to the support address `/support` shows |
 | 5 | On `/support`, click the AI assistants quick link | Opens `/ai-assistants` |
 | 6 | Compare with the consent page from AI-07 step 1 | Same list of what it can't do and the same 30-day limit |
+
+### AI-09 — Approval card and links to the right page · Smoke · Web
+**Preconditions:** voice Worker running; H-Pro has one home and an open quote request with a bid.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | On `/dashboard`, type "add a room called Office" and press Enter | A "NEEDS YOUR OK" card titled "Add a room": Home (the address, not an id), Room "Office", what will happen, **Approve** and **Cancel**. No browser pop-up |
+| 2 | Type "yes" and press Enter | The room is saved and the assistant says so; the card goes away |
+| 3 | Ask again, then press **Cancel** | Nothing is saved; the assistant says it won't |
+| 4 | Ask "accept the bid on my quote" | The card says "This change needs a tap on Approve"; typing "yes" doesn't accept it and the answer says to tap Approve |
+| 5 | Close the answer (×) while a card is up | The card goes away and nothing is saved |
+| 6 | With the mic, say "log a job: I cleaned the gutters today" | The assistant reads "Should I log a job on your home's record? Say yes or no." and the mic turns on; say "yes" and the job is saved |
+| 7 | Ask "how do I transfer my home to the buyer?" | A "Transfer a home to a buyer" button that opens the home's Settings tab |
+| 8 | Ask "I want to cancel my subscription" | A button that opens Settings on the Subscription tab; nothing is cancelled |
 
 ---
 

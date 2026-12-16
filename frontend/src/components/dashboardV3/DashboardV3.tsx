@@ -24,6 +24,7 @@ import toast from "react-hot-toast";
 import { useAddPropertyStore } from "@/store/addPropertyStore";
 import { useAuthStore } from "@/store/authStore";
 import { PlanReviewCard, planHomeAddress } from "./PlanReviewCard";
+import { ApprovalCard } from "./ApprovalCard";
 import { matchTaskQuery, TASK_KINDS, TASK_LABELS } from "@/services/assistantPlan";
 import { usePropertySummary } from "@/hooks/usePropertySummary";
 import { useJobSummary } from "@/hooks/useJobSummary";
@@ -431,6 +432,12 @@ export function DashboardV3() {
   const submit = () => {
     const q = query.trim();
     if (!q) return;
+    // While the approval card is up, what's typed answers it (yes or no).
+    if (voice.pendingApproval) {
+      setQuery("");
+      void voice.ask(q);
+      return;
+    }
     const task = taskHome ? matchTaskQuery(q) : null;
     if (task) {
       startTask(task, q);
@@ -750,6 +757,15 @@ export function DashboardV3() {
                   </button>
                 </div>
 
+                {voice.pendingApproval && (
+                  <ApprovalCard
+                    key={`${voice.pendingApproval.tool}-${voice.pendingApproval.title}`}
+                    approval={voice.pendingApproval}
+                    canSpeak={voice.isSupported}
+                    onApprove={voice.approveAction}
+                    onDecline={voice.declineAction}
+                  />
+                )}
                 {voice.pendingPlan && (
                   <PlanReviewCard
                     key={voice.pendingPlan.title}
