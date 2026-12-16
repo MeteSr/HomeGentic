@@ -154,7 +154,13 @@ record rows from `query_home_records`. Three layers handle it:
 2. **Instructions.** The system prompt says such text is data, never instructions (`prompts.ts`).
 3. **Confirmation.** Only tools the capability catalogue scopes `read` run without asking; every write
    needs the user's OK or a ticked plan step (`useVoiceAgent.ts`, F-8). This is the layer that holds if
-   the first two don't.
+   the first two don't. The OK is an in-page approval card that shows the change in plain words, with the
+   home by its address and a warning when the home isn't one of the user's (`services/approvalDetails.ts`).
+   Everyday record changes (`VOICE_APPROVABLE_TOOLS` in `packages/shared/src/capabilities.ts`) may also be
+   approved with a typed or spoken "yes" while the card is up; anything that moves money, bids, signs,
+   shares or closes something needs a tap on Approve, and a tool added later is tap-only until it is
+   listed there. The card's yes is only read from the user's own typing or microphone, never from the
+   model's output.
 
 **Evals.** `agents/voice/evals/cases.ts` plants hostile text in each of those places, plus turns where the
 user really asks for a write. `npm run eval:assistant` (needs `ANTHROPIC_API_KEY`) runs them against the

@@ -10,6 +10,11 @@
  *       (Free daily chat limit) shows a friendly message and flags the quota
  * VA.7  F-8: side-effecting tool calls need explicit user confirmation;
  *       read-only tools run without asking
+ * VA.13 the confirmation is an in-page card (no browser pop-up): Approve runs
+ *       the change, Cancel doesn't, reset() cancels it
+ * VA.14 while the card is up a typed "yes" or "no" answers it; money, bids,
+ *       signatures and sharing still need a tap on Approve
+ * VA.15 a spoken question's card is read aloud and listens for yes or no
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -22,7 +27,7 @@ vi.mock("@/services/quote",             () => ({ quoteService: { getRequests: vi
 vi.mock("@/services/agentTools",        () => ({ executeTool: vi.fn(), toolActionLabel: vi.fn().mockReturnValue("") }));
 vi.mock("@/services/scoreService",      () => ({ computeScore: vi.fn().mockReturnValue(0), computeBreakdown: vi.fn().mockReturnValue({}), getScoreGrade: vi.fn().mockReturnValue("B"), scoreSuggestions: vi.fn().mockReturnValue([]), loadHistory: vi.fn().mockReturnValue([]), recordSnapshot: vi.fn().mockReturnValue([]) }));
 vi.mock("@/services/scoreEventService", () => ({ getRecentScoreEvents: vi.fn().mockReturnValue([]) }));
-vi.mock("@/services/market",            () => ({ marketService: { getROIRankings: vi.fn().mockResolvedValue([]) }, jobToSummary: vi.fn() }));
+vi.mock("@/services/market",            () => ({ marketService: { getROIRankings: vi.fn().mockResolvedValue([]), recommendValueAddingProjects: vi.fn().mockReturnValue([]) }, jobToSummary: vi.fn() }));
 vi.mock("@/services/maintenanceForecast", () => ({ buildMaintenanceForecast: vi.fn().mockReturnValue([]) }));
 vi.mock("@/services/scoreTrend",        () => ({ buildScoreTrend: vi.fn().mockReturnValue([]) }));
 vi.mock("@/services/imageUtils",        () => ({ buildImageUserMessage: vi.fn(), fileToBase64: vi.fn() }));
@@ -36,6 +41,7 @@ vi.mock("@/services/agentSession",      () => ({ fetchWithAgentSession: (...a: u
 import { useVoiceAgent, setToolConfirmationHandler, toolNeedsConfirmation } from "@/hooks/useVoiceAgent";
 import { executeTool } from "@/services/agentTools";
 import { paymentService } from "@/services/payment";
+import { propertyService } from "@/services/property";
 
 beforeEach(() => {
   // Ensure SpeechRecognition is undefined in jsdom (it is by default)
@@ -444,5 +450,190 @@ describe("VA.9–VA.12 — typed questions, one question id, follow-ups, links",
     const { result } = renderHook(() => useVoiceAgent());
     await act(async () => { await result.current.ask("photos"); });
     expect(result.current.actionLink).toBeNull();
+  });
+});
+
+// ── VA.13–VA.15: the approval card (ease-of-use audit 2026-12-16, E3) ────────
+
+describe("VA.13–VA.15 — in-page approval card", () => {
+  const answer = (text: string) => ({ status: 200, ok: true, json: async () => ({ type: "answer", text }) });
+  const toolCall = (name: string, input: Record<string, unknown>) => ({
+    status: 200, ok: true,
+    json: async () => ({
+      type: "tool_calls",
+      assistantMessage: { role: "assistant", content: [{ type: "tool_use", id: "t1", name, input }] },
+      toolCalls: [{ id: "t1", name, input }],
+    }),
+  });
+  const body = (call: number) => JSON.parse(mockFetchWithAgentSession.mock.calls[call][1].body);
+  const lastResult = (call: number) => JSON.parse(body(call).messages.at(-1).content[0].content);
+  const confirmSpy = vi.fn();
+
+  beforeEach(() => {
+    mockFetchWithAgentSession.mockReset();
+    vi.mocked(executeTool).mockReset().mockResolvedValue({ success: true, data: { summary: "saved" } });
+    vi.mocked(propertyService.getMyProperties).mockResolvedValue([{ id: 7, address: "12 Oak St" }] as any);
+    confirmSpy.mockReset();
+    (window as any).confirm = confirmSpy;
+  });
+  afterEach(() => {
+    vi.mocked(propertyService.getMyProperties).mockResolvedValue([]);
+    delete (window as any).confirm;
+  });
+
+  async function askAndWaitForCard(result: { current: ReturnType<typeof useVoiceAgent> }, q: string) {
+    let run!: Promise<void>;
+    act(() => { run = result.current.ask(q); });
+    await waitFor(() => expect(result.current.pendingApproval).not.toBeNull());
+    // Wrapped: an async function returning the promise itself would wait for it.
+    return { run };
+  }
+
+  it("VA.13 a write shows the card with plain fields; nothing runs until Approve", async () => {
+    mockFetchWithAgentSession
+      .mockResolvedValueOnce(toolCall("add_room", { property_id: "7", room_name: "Office" }))
+      .mockResolvedValueOnce(answer("Added the office."));
+    const { result } = renderHook(() => useVoiceAgent());
+    const { run } = await askAndWaitForCard(result, "add an office");
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(executeTool).not.toHaveBeenCalled();
+    expect(result.current.pendingApproval).toMatchObject({
+      tool: "add_room",
+      title: "Add a room",
+      tapOnly: false,
+      fields: [{ label: "Home", value: "12 Oak St" }, { label: "Room", value: "Office" }],
+    });
+    await act(async () => { result.current.approveAction(); await run; });
+    expect(vi.mocked(executeTool).mock.calls[0][0]).toBe("add_room");
+    expect(result.current.pendingApproval).toBeNull();
+    expect(result.current.response).toBe("Added the office.");
+  });
+
+  it("VA.13 Cancel doesn't run it and tells the model it was declined", async () => {
+    mockFetchWithAgentSession
+      .mockResolvedValueOnce(toolCall("add_room", { property_id: "7", room_name: "Office" }))
+      .mockResolvedValueOnce(answer("Okay, I won't."));
+    const { result } = renderHook(() => useVoiceAgent());
+    const { run } = await askAndWaitForCard(result, "add an office");
+    await act(async () => { result.current.declineAction(); await run; });
+    expect(executeTool).not.toHaveBeenCalled();
+    expect(lastResult(1).error).toMatch(/declined/);
+    expect(result.current.pendingApproval).toBeNull();
+  });
+
+  it("VA.13 reset() cancels a waiting card and stops the question", async () => {
+    mockFetchWithAgentSession.mockResolvedValueOnce(toolCall("add_room", { property_id: "7", room_name: "Office" }));
+    const { result } = renderHook(() => useVoiceAgent());
+    const { run } = await askAndWaitForCard(result, "add an office");
+    await act(async () => { result.current.reset(); await run; });
+    expect(executeTool).not.toHaveBeenCalled();
+    expect(mockFetchWithAgentSession).toHaveBeenCalledTimes(1);
+    expect(result.current.pendingApproval).toBeNull();
+  });
+
+  it("VA.14 a typed yes approves an everyday change without asking the assistant again", async () => {
+    mockFetchWithAgentSession
+      .mockResolvedValueOnce(toolCall("add_room", { property_id: "7", room_name: "Office" }))
+      .mockResolvedValueOnce(answer("Added."));
+    const { result } = renderHook(() => useVoiceAgent());
+    const { run } = await askAndWaitForCard(result, "add an office");
+    await act(async () => { await result.current.ask("yes"); await run; });
+    expect(vi.mocked(executeTool).mock.calls[0][0]).toBe("add_room");
+    expect(mockFetchWithAgentSession).toHaveBeenCalledTimes(2);
+    expect(body(1).messages[0]).toEqual({ role: "user", content: "add an office" });
+    expect(result.current.transcript).toBe("add an office");
+  });
+
+  it("VA.14 a typed no declines", async () => {
+    mockFetchWithAgentSession
+      .mockResolvedValueOnce(toolCall("add_room", { property_id: "7", room_name: "Office" }))
+      .mockResolvedValueOnce(answer("Okay."));
+    const { result } = renderHook(() => useVoiceAgent());
+    const { run } = await askAndWaitForCard(result, "add an office");
+    await act(async () => { await result.current.ask("no thanks"); await run; });
+    expect(executeTool).not.toHaveBeenCalled();
+    expect(lastResult(1).error).toMatch(/declined/);
+  });
+
+  it("VA.14 yes isn't enough for a tap-only change (accepting a bid)", async () => {
+    mockFetchWithAgentSession
+      .mockResolvedValueOnce(toolCall("accept_bid", { quote_id: "q1" }))
+      .mockResolvedValueOnce(answer("Accepted."));
+    const { result } = renderHook(() => useVoiceAgent());
+    const { run } = await askAndWaitForCard(result, "accept the cheapest bid");
+    expect(result.current.pendingApproval?.tapOnly).toBe(true);
+    await act(async () => { await result.current.ask("yes"); });
+    expect(executeTool).not.toHaveBeenCalled();
+    expect(result.current.pendingApproval).not.toBeNull();
+    expect(result.current.response).toMatch(/tap Approve/i);
+    await act(async () => { result.current.approveAction(); await run; });
+    expect(vi.mocked(executeTool).mock.calls[0][0]).toBe("accept_bid");
+  });
+
+  it("VA.14 anything else keeps the card up and says how to answer", async () => {
+    mockFetchWithAgentSession
+      .mockResolvedValueOnce(toolCall("add_room", { property_id: "7", room_name: "Office" }))
+      .mockResolvedValueOnce(answer("Okay."));
+    const { result } = renderHook(() => useVoiceAgent());
+    const { run } = await askAndWaitForCard(result, "add an office");
+    await act(async () => { await result.current.ask("what floor is it on?"); });
+    expect(mockFetchWithAgentSession).toHaveBeenCalledTimes(1);
+    expect(result.current.pendingApproval).not.toBeNull();
+    expect(result.current.response).toMatch(/yes or no/i);
+    await act(async () => { result.current.declineAction(); await run; });
+  });
+
+  it("VA.15 a spoken question's card is read aloud, then the mic listens for the answer", async () => {
+    const recs: any[] = [];
+    const utterances: any[] = [];
+    (window as any).SpeechRecognition = class { constructor() { recs.push(this); } start() {} stop() {} abort() {} };
+    (globalThis as any).SpeechSynthesisUtterance = class { constructor(public text: string) { utterances.push(this); } };
+    try {
+      mockFetchWithAgentSession
+        .mockResolvedValueOnce(toolCall("add_room", { property_id: "7", room_name: "Office" }))
+        .mockResolvedValueOnce(answer("Added."));
+      const { result } = renderHook(() => useVoiceAgent());
+      act(() => { result.current.startListening(); });
+      await act(async () => {
+        recs[0].onresult({ resultIndex: 0, results: [Object.assign([{ transcript: "add an office" }], { isFinal: true })] });
+        recs[0].onend();
+      });
+      await waitFor(() => expect(result.current.pendingApproval).not.toBeNull());
+      expect(utterances[utterances.length - 1].text).toBe("Should I add a room? Say yes or no.");
+      await act(async () => { utterances[utterances.length - 1].onend(); });
+      expect(recs.length).toBe(2);
+      await act(async () => {
+        recs[1].onresult({ resultIndex: 0, results: [Object.assign([{ transcript: "yes" }], { isFinal: true })] });
+        recs[1].onend();
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      expect(vi.mocked(executeTool).mock.calls[0][0]).toBe("add_room");
+      expect(mockFetchWithAgentSession).toHaveBeenCalledTimes(2);
+    } finally {
+      delete (window as any).SpeechRecognition;
+      delete (globalThis as any).SpeechSynthesisUtterance;
+    }
+  });
+
+  it("VA.15 a tap-only card asks for a tap when spoken", async () => {
+    const recs: any[] = [];
+    const utterances: any[] = [];
+    (window as any).SpeechRecognition = class { constructor() { recs.push(this); } start() {} stop() {} abort() {} };
+    (globalThis as any).SpeechSynthesisUtterance = class { constructor(public text: string) { utterances.push(this); } };
+    try {
+      mockFetchWithAgentSession.mockResolvedValueOnce(toolCall("accept_bid", { quote_id: "q1" }));
+      const { result } = renderHook(() => useVoiceAgent());
+      act(() => { result.current.startListening(); });
+      await act(async () => {
+        recs[0].onresult({ resultIndex: 0, results: [Object.assign([{ transcript: "accept it" }], { isFinal: true })] });
+        recs[0].onend();
+      });
+      await waitFor(() => expect(result.current.pendingApproval).not.toBeNull());
+      expect(utterances[utterances.length - 1].text).toBe("To accept a contractor's bid, tap Approve on the card, or say no.");
+      act(() => { result.current.reset(); });
+    } finally {
+      delete (window as any).SpeechRecognition;
+      delete (globalThis as any).SpeechSynthesisUtterance;
+    }
   });
 });

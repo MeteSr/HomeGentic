@@ -517,6 +517,44 @@ describe("DashboardV3 — multi-step assistant tasks", () => {
   });
 });
 
+describe("DashboardV3 — approval card", () => {
+  // Ease-of-use audit 2026-12-16 (E3): an in-page card instead of the browser pop-up.
+  const pendingApproval = {
+    tool: "add_room", title: "Add a room", note: "Adds the room to your home's record.",
+    fields: [{ label: "Room", value: "Office" }], tapOnly: false,
+  };
+
+  it("shows the card and passes Approve and Cancel to the assistant", () => {
+    const approveAction = vi.fn();
+    const declineAction = vi.fn();
+    mockUseVoiceAgent.mockReturnValue(voiceReturn({
+      state: "processing", transcript: "add an office", response: "This needs your OK.",
+      pendingApproval, approveAction, declineAction,
+    }));
+    renderDashboard();
+    expect(screen.getByRole("region", { name: "Add a room" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(approveAction).toHaveBeenCalledTimes(1);
+    expect(declineAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends a typed answer to the card, even one that looks like a task or a system", () => {
+    const ask = vi.fn();
+    const reset = vi.fn();
+    mockUseVoiceAgent.mockReturnValue(voiceReturn({
+      state: "processing", transcript: "add an office", response: "This needs your OK.",
+      pendingApproval, approveAction: vi.fn(), declineAction: vi.fn(), ask, reset,
+    }));
+    renderDashboard();
+    const input = screen.getByPlaceholderText("Ask about your home") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "how old is my hvac" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(ask).toHaveBeenCalledWith("how old is my hvac");
+    expect(reset).not.toHaveBeenCalled();
+  });
+});
+
 describe("DashboardV3 — a brand-new record", () => {
   it("leads with setting up the record and claims nothing is overdue", () => {
     renderDashboard();

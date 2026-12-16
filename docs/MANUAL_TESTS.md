@@ -243,7 +243,7 @@ The TTS output quality also requires a human ear.
 |---|--------------------------|-------------------------|
 | 1 | "What systems in my home need replacing soon?" | Lists Critical/Soon systems with urgency context |
 | 2 | "How much should I budget for maintenance this year?" | Cites cost estimates from predictive maintenance |
-| 3 | "Log a job — I replaced my water heater last week for twelve hundred dollars" | Calls `create_job` tool; confirms job created |
+| 3 | "Log a job — I replaced my water heater last week for twelve hundred dollars", then "yes" when asked | An approval card appears and the assistant asks "Should I log a job on your home's record? Say yes or no."; the mic turns on; after "yes" the job is saved |
 | 4 | "What's my HomeGentic score?" | Returns score value and grade |
 | 5 | "Find me a plumber" | Calls `get_contractors` tool; returns contractor names |
 | 6 | "Request a quote for roofing" | Calls `create_quote_request` tool; confirms request |

@@ -9,11 +9,15 @@
  *  CAP.3 the ICP MCP manifest names every capability its canisters hold, and
  *        says which consent mode reads and changes need
  *  CAP.4 the "only in the app" list is written for people
+ *  CAP.5 each "only in the app" action names a real page (ease-of-use 2026-12-16)
+ *  CAP.6 money, bids, signatures, sharing and deletions are approved by tap, never by a spoken "yes"
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "fs";
 import { resolve } from "path";
-import { CAPABILITIES, ASSISTANT_TOOL_SCOPES, toolsWithScope, appOnlyActions } from "@homegentic/shared/capabilities";
+import {
+  CAPABILITIES, ASSISTANT_TOOL_SCOPES, toolsWithScope, appOnlyActions, appOnlyPath, VOICE_APPROVABLE_TOOLS,
+} from "@homegentic/shared/capabilities";
 import { HOME_RECORD_SOURCES } from "@homegentic/shared/homeRecords";
 import { READ_ONLY_TOOLS } from "@/hooks/useVoiceAgent";
 import { PLAN_STEP_TOOLS } from "@/services/assistantPlan";
@@ -45,7 +49,7 @@ describe("CAP.1 — the assistant's permission sets come from the catalogue", ()
   it("runs without asking exactly the tools that only read", () => {
     expect([...READ_ONLY_TOOLS].sort()).toEqual(toolsWithScope("read").sort());
     // The set before the catalogue existed, plus get_score and upload_photos
-    // (ease-of-use 2026-12-16: one reads the score, the other returns a link).
+    // and open_app_page (ease-of-use 2026-12-16: they read the score or return a link).
     expect([...READ_ONLY_TOOLS].sort()).toEqual(
       [
         "classify_home_issue",
@@ -61,6 +65,7 @@ describe("CAP.1 — the assistant's permission sets come from the catalogue", ()
         "prepare_home_task",
         "get_score",
         "upload_photos",
+        "open_app_page",
       ].sort(),
     );
   });
@@ -167,5 +172,75 @@ describe("CAP.4 — what only the user can do", () => {
     expect(all).toMatch(/pay/i);
     expect(all).toMatch(/insurer/i);
     expect(all).toMatch(/delete/i);
+  });
+});
+
+describe("CAP.5 — each app-only action opens a real page", () => {
+  const app = readFileSync(resolve(__dirname, "../../App.tsx"), "utf8");
+  const routes = [...app.matchAll(/path="(\/[^"]*)"/g)].map((m) => m[1]);
+  const detail = readFileSync(resolve(__dirname, "../../pages/PropertyDetailPage.tsx"), "utf8");
+  const homeTabs = [...detail.matchAll(/\{ key: "([a-zA-Z]+)",\s+label:/g)].map((m) => m[1]);
+  const settings = readFileSync(resolve(__dirname, "../../pages/SettingsPage.tsx"), "utf8");
+  const settingsTabs = [...settings.matchAll(/\{ key: "([a-z]+)",\s+label:/g)].map((m) => m[1]);
+  const matches = (path: string) =>
+    routes.some((r) => new RegExp(`^${r.replace(/:[a-zA-Z]+/g, "[^/]+")}$`).test(path));
+
+  it("gives every action a path inside the app that a route serves", () => {
+    for (const a of appOnlyActions()) {
+      const path = appOnlyPath(a, { home: "7", quote: "q-1" });
+      expect(path, a).toMatch(/^\/[^/]/);
+      expect(matches(path!.split("?")[0]), `${a}: ${path}`).toBe(true);
+    }
+  });
+
+  it("names only tabs the page has", () => {
+    expect(homeTabs).toContain("insurance");
+    expect(settingsTabs).toContain("subscription");
+    for (const a of appOnlyActions()) {
+      const path = appOnlyPath(a, { home: "7", quote: "q-1" })!;
+      const tab = new URL(path, "https://x").searchParams.get("tab");
+      if (!tab) continue;
+      expect(path.startsWith("/settings") ? settingsTabs : homeTabs, `${a}: ${tab}`).toContain(tab);
+    }
+  });
+
+  it("falls back to a page without the home or quote when none is known", () => {
+    expect(appOnlyPath("Pay a contractor", {})).toBe("/jobs");
+    expect(appOnlyPath("Pay a contractor", { quote: "q-9" })).toBe("/quotes/q-9");
+    expect(appOnlyPath("Read or edit the house guide", {})).toBeNull();
+    expect(appOnlyPath("Delete the account", {})).toBe("/settings?tab=privacy");
+    expect(appOnlyPath("Not an action", { home: "1" })).toBeNull();
+  });
+
+  it("encodes ids so they can't change the path", () => {
+    expect(appOnlyPath("Read or edit the house guide", { home: "../admin?x" })).toBe(
+      "/properties/..%2Fadmin%3Fx?tab=guide",
+    );
+  });
+
+  it("has an assistant tool that opens them", () => {
+    expect(ASSISTANT_TOOL_SCOPES.open_app_page).toBe("read");
+  });
+});
+
+describe("CAP.6 — what a spoken yes may approve", () => {
+  it("lets voice approve only changes that ask first, never reads", () => {
+    for (const t of VOICE_APPROVABLE_TOOLS) expect(["ask", "plan"], t).toContain(ASSISTANT_TOOL_SCOPES[t]);
+  });
+
+  it("keeps money, bids, signatures, sharing with others, and removals to a tap", () => {
+    for (const t of [
+      "accept_bid", "submit_bid", "decline_quote", "sign_job_verification", "confirm_job_proposal", "propose_job",
+      "share_report", "revoke_report_link", "submit_contractor_review", "ask_contractor_agent_availability",
+      "ask_contractor_agent_estimate", "request_visit_through_agent", "propose_plan",
+    ]) {
+      expect(VOICE_APPROVABLE_TOOLS.has(t), t).toBe(false);
+    }
+  });
+
+  it("lets voice approve the everyday record changes", () => {
+    for (const t of ["create_maintenance_job", "add_room", "add_recurring_service", "schedule_maintenance_task"]) {
+      expect(VOICE_APPROVABLE_TOOLS.has(t), t).toBe(true);
+    }
   });
 });

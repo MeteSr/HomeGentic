@@ -33,6 +33,7 @@ import { insuranceClaimService, validateClaim, EMPTY_CLAIM, type ClaimInput } fr
 import { askContractorAgent, getContractorAgents, type AgentAnswer } from "./contractorAgents";
 import { serviceTypeKey } from "@homegentic/shared/serviceTypes";
 import { quoteUntrusted } from "@homegentic/shared/untrustedText";
+import { appOnlyActions, appOnlyPath } from "@homegentic/shared/capabilities";
 import { getVisitBookings } from "./visitBooking";
 import { formatCents } from "@/utils/format";
 import { computeBreakdown, getScoreGrade, scoreSuggestions } from "./scoreService";
@@ -71,7 +72,8 @@ export type ToolName =
   | "ask_contractor_agent_estimate"
   | "request_visit_through_agent"
   | "get_score"
-  | "upload_photos";
+  | "upload_photos"
+  | "open_app_page";
 
 export interface ToolCallResult {
   success: boolean;
@@ -771,6 +773,10 @@ export async function executeTool(
         };
       }
 
+      // A button to the page where the user does what only they can do.
+      case "open_app_page":
+        return await openAppPage(input);
+
       // ── Generic read over OQL (job, bills, property) ───────────────────────
       // Read-only; the canisters decide which homes and rows the user sees.
       case "query_home_records":
@@ -983,6 +989,42 @@ export async function executeTool(
   }
 }
 
+/**
+ * open_app_page: a link to where the user does something only they can do
+ * (packages/shared/src/capabilities.ts appOnly). Reads the user's homes only
+ * when the page is a home's; changes nothing.
+ */
+async function openAppPage(input: Record<string, unknown>) {
+  const action = String(input.action ?? "");
+  if (!appOnlyActions().includes(action)) {
+    return { success: false, error: "That isn't one of the pages I can open. Say what you want to do in other words." };
+  }
+  const quote = input.quote_id ? String(input.quote_id) : undefined;
+  let home: string | undefined;
+  // The page names a home when filling one in changes the path.
+  if (appOnlyPath(action, { quote, home: "x" }) !== appOnlyPath(action, { quote })) {
+    const homes = await propertyService.getMyProperties();
+    const wanted = input.property_id ? String(input.property_id) : undefined;
+    const found = wanted ? homes.find((h) => String(h.id) === wanted) : homes[0];
+    if (!found) {
+      return {
+        success: false,
+        error: wanted ? "I couldn't find that home on your account." : "Add a home first, then ask again.",
+      };
+    }
+    home = String(found.id);
+  }
+  const href = appOnlyPath(action, { home, quote });
+  if (!href) return { success: false, error: "Add a home first, then ask again." };
+  return {
+    success: true,
+    data: {
+      link: { href, label: action },
+      summary: `A button under the answer opens the page where the user can: ${action}.`,
+    },
+  };
+}
+
 /** The agent's own name and words, as quoted data (the Worker cleans them too). */
 function agentWords(a: AgentAnswer): { name: string; said: string } {
   const msg = quoteUntrusted(a.agentMessage, 300);
@@ -1052,6 +1094,7 @@ export function toolActionLabel(name: ToolName): string {
     request_visit_through_agent:       "asking the contractor's agent to offer visit times",
     get_score:                 "checking your score",
     upload_photos:             "finding where to add photos",
+    open_app_page:             "finding the right page",
   };
   return labels[name] ?? name;
 }

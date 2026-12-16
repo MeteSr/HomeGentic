@@ -251,3 +251,70 @@ test.describe("DashboardPage — assistant tasks", () => {
     await assertNoA11yViolations(page);
   });
 });
+
+// ── Approval card and app-only links (ease-of-use audit 2026-12-16) ──────────
+// A single change waits on an in-page card (no browser pop-up), which a typed
+// "no" or "yes" answers; what only the user can do gets a button to its page.
+
+test.describe("DashboardPage — approval card and links", () => {
+  test.beforeEach(async ({ page }) => {
+    await setup(page);
+  });
+
+  const toolCall = (name: string, input: Record<string, unknown>) => ({
+    type: "tool_calls",
+    assistantMessage: { role: "assistant", content: [{ type: "tool_use", id: "t1", name, input }] },
+    toolCalls: [{ id: "t1", name, input }],
+  });
+
+  test("a change shows the approval card in plain words, and a typed no saves nothing", async ({ page }) => {
+    let dialogs = 0;
+    page.on("dialog", (d) => { dialogs++; void d.dismiss(); });
+    const bodies: any[] = [];
+    await page.route("**/api/agent", async (route) => {
+      bodies.push(route.request().postDataJSON());
+      const reply = bodies.length === 1
+        ? toolCall("add_room", { property_id: "1", room_name: "Office" })
+        : { type: "answer", text: "Okay, I didn't add it." };
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(reply) });
+    });
+
+    await page.goto("/dashboard");
+    await page.getByPlaceholder(/ask about your home/i).fill("add a room called Office");
+    await page.keyboard.press("Enter");
+
+    const card = page.getByRole("region", { name: "Add a room" });
+    await expect(card).toBeVisible();
+    await expect(card.getByText("123 Maple Street")).toBeVisible();
+    await expect(card.getByText("Office")).toBeVisible();
+    await expect(card.getByText(/type yes or no/i)).toBeVisible();
+    await assertNoA11yViolations(page);
+
+    await page.getByPlaceholder(/ask about your home/i).fill("no");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Okay, I didn't add it.")).toBeVisible();
+    await expect(card).toBeHidden();
+    expect(bodies).toHaveLength(2);
+    expect(JSON.parse(bodies[1].messages.at(-1).content[0].content).error).toMatch(/declined/);
+    expect(dialogs).toBe(0);
+  });
+
+  test("something only the user can do gets a button to the right page", async ({ page }) => {
+    const bodies: any[] = [];
+    await page.route("**/api/agent", async (route) => {
+      bodies.push(route.request().postDataJSON());
+      const reply = bodies.length === 1
+        ? toolCall("open_app_page", { action: "Transfer a home to a buyer", property_id: "1" })
+        : { type: "answer", text: "You transfer the home from its Settings tab. The button below opens it." };
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(reply) });
+    });
+
+    await page.goto("/dashboard");
+    await page.getByPlaceholder(/ask about your home/i).fill("how do I transfer my home to the buyer?");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText(/button below opens it/)).toBeVisible();
+    await expect(page.getByRole("region", { name: /./ }).filter({ hasText: "NEEDS YOUR OK" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Transfer a home to a buyer" }).click();
+    await expect(page).toHaveURL(/\/properties\/1\?tab=settings$/);
+  });
+});
