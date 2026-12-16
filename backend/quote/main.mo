@@ -207,61 +207,61 @@ persistent actor Quote {
 
   // ─── Stable State ────────────────────────────────────────────────────────────
 
-  private var isPaused: Bool = false;
-  private var pauseExpiryNs: ?Int = null;
-  private var adminListEntries: [Principal] = [];
+  private var isPaused : Bool;
+  private var pauseExpiryNs : ?Int;
+  private var adminListEntries : [Principal];
   /// H-20: Bootstrap nonce — must be set via setBootstrapNonce() before the
   /// first addAdmin() call. Consumed on first successful use.
-  private var bootstrapNonce: ?Text = null;
+  private var bootstrapNonce : ?Text;
   /// Payment canister ID — set post-deploy via setPaymentCanisterId().
   /// When set, createQuoteRequest() cross-calls getTierForPrincipal(); without it every
   /// caller is treated as #Free (fail closed).
-  private var payCanisterId: Text = "";
+  private var payCanisterId : Text;
   /// Property canister ID — set post-deploy via setPropertyCanisterId().
   /// When set, quote creation uses the property owner's tier when the caller
   /// is a delegated manager, so managers don't need their own subscription.
-  private var propCanisterId: Text = "";
+  private var propCanisterId : Text;
   /// Contractor canister ID — set post-deploy via setContractorCanisterId().
   /// When set, getOpenRequestsForMe() filters requests by the caller's serviceZips.
-  private var contrCanisterId: Text = "";
+  private var contrCanisterId : Text;
   /// Fee canister ID — set post-deploy via setFeeCanisterId(). When set, a
   /// contractor without ContractorPro needs a saved card to bid, and each of
   /// their bids and acceptances is recorded for the 3% referral fee.
-  private var feeCanisterId: Text = "";
+  private var feeCanisterId : Text;
 
-  private var reqCounter: Nat = 0;
-  private var quoteCounter: Nat = 0;
-  private var sealedBidCounter: Nat = 0;
+  private var reqCounter : Nat;
+  private var quoteCounter : Nat;
+  private var sealedBidCounter : Nat;
 
   // ─── Stable State ────────────────────────────────────────────────────────────
 
-  private let requests               = Map.empty<Text, QuoteRequest>();
-  private let quotes                 = Map.empty<Text, Quote>();
-  private let contractorRateLimits   = Map.empty<Principal, (Nat, Int)>();
-  private let sealedBids             = Map.empty<Text, SealedBid>();
-  private let sealedBidsByRequest    = Map.empty<Text, [Text]>();
-  private let sealedBidsByContractor = Map.empty<Text, Text>();
+  private let requests : Map.Map<Text, QuoteRequest>;
+  private let quotes : Map.Map<Text, Quote>;
+  private let contractorRateLimits : Map.Map<Principal, (Nat, Int)>;
+  private let sealedBids : Map.Map<Text, SealedBid>;
+  private let sealedBidsByRequest : Map.Map<Text, [Text]>;
+  private let sealedBidsByContractor : Map.Map<Text, Text>;
   /// CD-6: a contractor's sealed bid ids, so deleteMyData doesn't scan every bid.
   private transient let sealedBidsByBidder = Index.build(sealedBids, func(b : SealedBid) : ?Text { ?b.contractor.toText() });
-  private let revealedBids           = Map.empty<Text, [RevealedBid]>();
+  private let revealedBids : Map.Map<Text, [RevealedBid]>;
   /// requestId → usage the homeowner chose to share with contractors.
-  private let usageSummaries         = Map.empty<Text, UsageSummary>();
+  private let usageSummaries : Map.Map<Text, UsageSummary>;
   /// #721: requestId → subtype key ("Septic", see shared/ServiceSubtype.mo)
   /// for #Other requests. A side map, since a new QuoteRequest field is not
   /// stable-compatible and a new ServiceType tag would break installed
   /// clients' Candid. Entries go with the requester's account (deleteMyData).
-  private let requestSubtypes        = Map.empty<Text, Text>();
+  private let requestSubtypes : Map.Map<Text, Text>;
   /// Visit times on accepted quotes: quoteId → booking. A side map, so the
   /// Quote record keeps its stable type. Entries go with the homeowner's
   /// request (deleteMyData).
-  private let visitBookings          = Map.empty<Text, VisitBooking>();
+  private let visitBookings : Map.Map<Text, VisitBooking>;
   /// Contractor agent keys (2026-11-30): quoteId → the agent that sent the
   /// quote, and quoteId → the agent that offered the current visit times.
   /// Homeowners who turned agent offers off (principal → when). Side maps,
   /// so no stored type changes; entries go with deleteMyData.
-  private let quoteSentByAgent       = Map.empty<Text, AgentStamp>();
-  private let visitOfferedByAgent    = Map.empty<Text, AgentStamp>();
-  private let agentOffersOff         = Map.empty<Principal, Int>();
+  private let quoteSentByAgent : Map.Map<Text, AgentStamp>;
+  private let visitOfferedByAgent : Map.Map<Text, AgentStamp>;
+  private let agentOffersOff : Map.Map<Principal, Int>;
 
   // Secondary indexes (transient, rebuilt on every upgrade). Writes to
   // `requests` / `quotes` go through putRequest / putQuote.
@@ -295,21 +295,21 @@ persistent actor Quote {
 
   /// Push-notification outbox read by the notification relay (see
   /// shared/Notify.mo). notifierEntries are the principals allowed to read it.
-  private let notifyLog       = Map.empty<Nat, Notify.Event>();
-  private var notifyLatestSeq : Nat         = 0;
-  private var notifierEntries : [Principal] = [];
+  private let notifyLog : Map.Map<Nat, Notify.Event>;
+  private var notifyLatestSeq : Nat;
+  private var notifierEntries : [Principal];
 
   /// In-app payments: the voice Worker's identity (paymentRelayEntries) opens
   /// checkouts and reports Stripe events.
-  private var paymentRelayEntries : [Principal] = [];
-  private let payoutAccounts = Map.empty<Principal, PayoutAccount>();
-  private let jobPayments    = Map.empty<Text, JobPayment>();
+  private var paymentRelayEntries : [Principal];
+  private let payoutAccounts : Map.Map<Principal, PayoutAccount>;
+  private let jobPayments : Map.Map<Text, JobPayment>;
   /// S-2 (security audit 2026-11-30): quoteId → the last checkouts opened
   /// for it, so a payment through a replaced checkout is still recognised.
-  private let checkoutAttempts = Map.empty<Text, [JobPayments.CheckoutAttempt]>();
+  private let checkoutAttempts : Map.Map<Text, [JobPayments.CheckoutAttempt]>;
   /// S-6: propertyId → who sold it (written by property on a sale). A seller
   /// stops reading the home's quote records.
-  private let homeSellers = Map.empty<Text, [Principal]>();
+  private let homeSellers : Map.Map<Text, [Principal]>;
 
   // ─── vetKeys IBE (sealed-bid confidentiality) ─────────────────────────────────
   // Domain separator "hg-bid-v1" — must match the context used by @dfinity/vetkeys
@@ -320,7 +320,7 @@ persistent actor Quote {
   /// vetKD master key. "test_key_1" is the IC's test key; production deploys set
   /// "key_1" via setVetkdKeyName (scripts/deploy.sh does this for ic). Stored —
   /// not a constant — so it can be changed without reinstalling.
-  private var vetkdKeyName : Text = "test_key_1";
+  private var vetkdKeyName : Text;
   /// H2/V-1: vetkd_derive_key fee, as the IC prices it for this key (a flat
   /// 10B made every key_1 reveal fail). Unused cycles are refunded.
   private func vetkdDeriveCycles() : Nat { ThresholdCost.vetkdDerive(vetkdKeyName) };
@@ -369,9 +369,9 @@ persistent actor Quote {
 
   // ─── Rate Limit (cycle-drain protection) ────────────────────────────────────
 
-  private let updateCallLimits : Map.Map<Text, (Nat, Int)> = Map.empty();
+  private let updateCallLimits : Map.Map<Text, (Nat, Int)>;
   /// Admin-adjustable rate limit — default 30/min.
-  private var maxUpdatesPerMin : Nat = 30;
+  private var maxUpdatesPerMin : Nat;
   // ── Ingress inspection ────────────────────────────────────────────────────
   /// Reject anonymous callers and zero-byte payloads before execution.
   /// Empty payload cannot be valid Candid for any method that takes a struct

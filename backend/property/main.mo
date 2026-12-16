@@ -482,77 +482,77 @@ persistent actor Property {
 
   // ─── Stable State ─────────────────────────────────────────────────────────
 
-  private var isPaused          : Bool        = false;
-  private var pauseExpiryNs     : ?Int        = null;
-  private var admins                   : [Principal] = [];
-  private var adminInitialized         : Bool        = false;
-  private var trustedCanisterEntries   : [Principal] = [];
+  private var isPaused : Bool;
+  private var pauseExpiryNs : ?Int;
+  private var admins : [Principal];
+  private var adminInitialized : Bool;
+  private var trustedCanisterEntries : [Principal];
   /// The voice Worker's principal: may only record Stripe Identity results
   /// (relayMarkIdentityCleared), for the property owner Stripe verified.
-  private var identityRelayEntries     : [Principal] = [];
+  private var identityRelayEntries : [Principal];
   /// The notification relay's principal: may read the minimal property
   /// summaries the weekly Home Pulse email needs (getPulseProperties).
-  private var notifierEntries          : [Principal] = [];
+  private var notifierEntries : [Principal];
   /// H-20: Bootstrap nonce — must be set via setBootstrapNonce() before the
   /// first addAdmin() call. Consumed on first successful use.
-  private var bootstrapNonce           : ?Text       = null;
-  private var auditCanisterId          : ?Principal  = null;
+  private var bootstrapNonce : ?Text;
+  private var auditCanisterId : ?Principal;
   /// Payment canister ID — set post-deploy via setPaymentCanisterId().
   /// When set, registerProperty() cross-calls getTierForPrincipal(); without it every
   /// caller is treated as #Free (fail closed).
-  private var payCanisterId            : Text        = "";
+  private var payCanisterId : Text;
   /// Job canister ID — set post-deploy via setJobCanisterId(). Used by
   /// getJobPropertyAddresses() to confirm the caller is a party to a job
   /// before revealing that job's street address. Unset = fail closed.
-  private var jobCanisterId            : ?Principal  = null;
+  private var jobCanisterId : ?Principal;
   /// Listing canister ID — set post-deploy via setListingCanisterId(). A
   /// claimed transfer tells it to take the seller's FSBO listing down (M-6).
-  private var listingCanisterId        : Text        = "";
+  private var listingCanisterId : Text;
   /// S-6 (security audit 2026-11-30): told of each sale, so the seller stops
   /// reading the home's quote requests, visits and payments. Set with
   /// setQuoteCanisterId (and re-read from PUBLIC_CANISTER_ID:quote).
-  private var quoteCanisterId          : Text        = "";
+  private var quoteCanisterId : Text;
   /// Photo canister ID (setPhotoCanisterId / PUBLIC_CANISTER_ID:photo). M-1
   /// (security audit 2026-11-10): a hand-over tells it to keep the previous
   /// household's personal papers private to them (photo.propertyTransferred).
   /// A succession doesn't: the heir inherits them.
-  private var photoCanisterId          : Text        = "";
+  private var photoCanisterId : Text;
 
-  private var transferCounter        : Nat                            = 0;
+  private var transferCounter : Nat;
 
   // Room state
-  private var roomCounter    : Nat                  = 0;
-  private var fixtureCounter : Nat                  = 0;
+  private var roomCounter : Nat;
+  private var fixtureCounter : Nat;
 
   // ─── Stable State ────────────────────────────────────────────────────────
 
-  private let errsByMethod : Map.Map<Text, Nat> = Map.empty();
+  private let errsByMethod : Map.Map<Text, Nat>;
 
   private func countError(method : Text) {
     let prev = errsByMethod.get(method).get(0);
     errsByMethod.add(method, prev + 1);
   };
 
-  private let properties      = Map.empty<Text, Property>();
+  private let properties : Map.Map<Text, Property>;
   /// Address key → property ID.
-  private let addressIdx      = Map.empty<Text, Text>();
+  private let addressIdx : Map.Map<Text, Text>;
   /// M-8: address key → when the current run of unverified claims on that
   /// address began. The 7-day exclusive window is measured from here, so a
   /// lapsed unverified claim can't be renewed by re-registering from a fresh
   /// principal. Absent for addresses claimed before this field existed
   /// (falls back to the indexed property's createdAt).
-  private let addressClaimSince = Map.empty<Text, Int>();
+  private let addressClaimSince : Map.Map<Text, Int>;
   /// Transfer history keyed by transferCounter (Nat).
-  private let transfers        = Map.empty<Nat, TransferRecord>();
-  private let pendingTransfers = Map.empty<Text, PendingTransfer>();
+  private let transfers : Map.Map<Nat, TransferRecord>;
+  private let pendingTransfers : Map.Map<Text, PendingTransfer>;
   /// token (Text) → propertyId (Text) — secondary index for O(1) claim lookup.
-  private let tokenIndex       = Map.empty<Text, Text>();
-  private let rooms            = Map.empty<Text, RoomRecord>();
+  private let tokenIndex : Map.Map<Text, Text>;
+  private let rooms : Map.Map<Text, RoomRecord>;
   /// #711: propertyId → the home's insurance policy (setInsurancePolicy). A
   /// side map, since a new field on Property (stored in a Map) is not
   /// stable-compatible. Dropped when the home changes hands (claimTransfer)
   /// or its owner deletes their data.
-  private let insurancePolicies = Map.empty<Text, InsurancePolicy>();
+  private let insurancePolicies : Map.Map<Text, InsurancePolicy>;
 
   // Secondary indexes (transient, rebuilt on every upgrade). Writes to
   // `properties` / `rooms` go through putProperty / putRoom / Index.delete.
@@ -568,7 +568,7 @@ persistent actor Property {
   /// #711 claim kit: claimId → the household's record of an insurance claim
   /// on the home. Indexed by property (transient, rebuilt on upgrade). Dropped
   /// with the policy on claimTransfer and deleteMyData.
-  private let insuranceClaims = Map.empty<Text, InsuranceClaim>();
+  private let insuranceClaims : Map.Map<Text, InsuranceClaim>;
   private transient let claimsByProperty = Index.empty();
   private transient let claimIndexes : [Index.Keyed<InsuranceClaim>] = Index.indexed(insuranceClaims, [
     (claimsByProperty, func(c : InsuranceClaim) : ?Text { ?c.propertyId }),
@@ -583,7 +583,7 @@ persistent actor Property {
 
   /// #711 contents inventory: itemId → one thing in the home and its value.
   /// Indexed by property (transient). Dropped on claimTransfer and deleteMyData.
-  private let inventoryItems = Map.empty<Text, InventoryItem>();
+  private let inventoryItems : Map.Map<Text, InventoryItem>;
   private transient let inventoryByProperty = Index.empty();
   private transient let inventoryIndexes : [Index.Keyed<InventoryItem>] = Index.indexed(inventoryItems, [
     (inventoryByProperty, func(i : InventoryItem) : ?Text { ?i.propertyId }),
@@ -598,9 +598,9 @@ persistent actor Property {
   /// #725 house guide: propertyId → the guide the household wrote for
   /// sitters and guests. Dropped (with its links) on claimTransfer and
   /// deleteMyData: Wi-Fi and alarm details are the seller's.
-  private let houseGuides = Map.empty<Text, HouseGuide.HouseGuide>();
+  private let houseGuides : Map.Map<Text, HouseGuide.HouseGuide>;
   /// #725: token → a link that shares one home's guide. Indexed by property.
-  private let guideLinks = Map.empty<Text, HouseGuide.GuideLink>();
+  private let guideLinks : Map.Map<Text, HouseGuide.GuideLink>;
   private transient let guideLinksByProperty = Index.empty();
   private transient let guideLinkIndexes : [Index.Keyed<HouseGuide.GuideLink>] = Index.indexed(guideLinks, [
     (guideLinksByProperty, func(l : HouseGuide.GuideLink) : ?Text { ?l.propertyId }),
@@ -618,17 +618,17 @@ persistent actor Property {
   /// indexed by property, and propertyId → the condo association record.
   /// These stay with the home when it changes hands (an approval runs with
   /// the property); deleteMyData drops them.
-  private let archReviews = Map.empty<Text, Hoa.ArchitecturalReview>();
+  private let archReviews : Map.Map<Text, Hoa.ArchitecturalReview>;
   private transient let reviewsByProperty = Index.empty();
   private transient let reviewIndexes : [Index.Keyed<Hoa.ArchitecturalReview>] = Index.indexed(archReviews, [
     (reviewsByProperty, func(r : Hoa.ArchitecturalReview) : ?Text { ?r.propertyId }),
   ]);
-  private let specialAssessments = Map.empty<Text, Hoa.SpecialAssessment>();
+  private let specialAssessments : Map.Map<Text, Hoa.SpecialAssessment>;
   private transient let assessmentsByProperty = Index.empty();
   private transient let assessmentIndexes : [Index.Keyed<Hoa.SpecialAssessment>] = Index.indexed(specialAssessments, [
     (assessmentsByProperty, func(a : Hoa.SpecialAssessment) : ?Text { ?a.propertyId }),
   ]);
-  private let condoRecords = Map.empty<Text, Hoa.CondoRecord>();
+  private let condoRecords : Map.Map<Text, Hoa.CondoRecord>;
   private func dropHoa(propertyId : Text) : Nat {
     let r = Index.ids(reviewsByProperty, propertyId).toArray();
     for (id in r.values()) { Index.delete(archReviews, reviewIndexes, id) };
@@ -643,8 +643,8 @@ persistent actor Property {
   /// claimId → a claim filed under it, indexed by property. The plan is the
   /// seller's contract, so it goes on claimTransfer; the claim history stays
   /// with the home like its jobs. deleteMyData drops both.
-  private let homeWarrantyPlans = Map.empty<Text, HomeFinance.Plan>();
-  private let homeWarrantyClaims = Map.empty<Text, HomeFinance.Claim>();
+  private let homeWarrantyPlans : Map.Map<Text, HomeFinance.Plan>;
+  private let homeWarrantyClaims : Map.Map<Text, HomeFinance.Claim>;
   private transient let hwClaimsByProperty = Index.empty();
   private transient let hwClaimIndexes : [Index.Keyed<HomeFinance.Claim>] = Index.indexed(homeWarrantyClaims, [
     (hwClaimsByProperty, func(c : HomeFinance.Claim) : ?Text { ?c.propertyId }),
@@ -657,48 +657,48 @@ persistent actor Property {
 
   /// #722: propertyId → the owner's mortgage details. Owner and co-owners
   /// only. Dropped on claimTransfer and deleteMyData.
-  private let mortgageLoans = Map.empty<Text, HomeFinance.Loan>();
+  private let mortgageLoans : Map.Map<Text, HomeFinance.Loan>;
 
   /// #718: propertyId → the FEMA flood zone the Worker last read for the
   /// address. It describes the land, so it stays on claimTransfer;
   /// deleteMyData drops it with the home.
-  private let floodZones = Map.empty<Text, FloodZone.FloodZone>();
+  private let floodZones : Map.Map<Text, FloodZone.FloodZone>;
 
   /// #714: propertyId → the owner's property-tax years, newest first, one
   /// per tax year. Owner and co-owners only (the exemption is the owner's).
   /// Dropped on claimTransfer and deleteMyData.
-  private let propertyTaxYears = Map.empty<Text, [PropertyTax.Year]>();
+  private let propertyTaxYears : Map.Map<Text, [PropertyTax.Year]>;
 
   /// #712: propertyId → the household's move-in plan (steps done, tasks from
   /// the purchase inspection). A buyer gets a fresh one on claimTransfer (the
   /// seller's goes); deleteMyData drops it.
-  private let moveInPlans = Map.empty<Text, MoveIn.Plan>();
+  private let moveInPlans : Map.Map<Text, MoveIn.Plan>;
   /// Next move-in task id ("mt-<n>").
-  private var moveInTaskCounter : Nat = 0;
+  private var moveInTaskCounter : Nat;
 
   /// propertyId → the year each main system was installed, as the household
   /// says. These are facts about the house, so they stay with it when it is
   /// sold; deleteMyData drops them with the home.
-  private let systemYears = Map.empty<Text, [SystemYears.SystemYear]>();
+  private let systemYears : Map.Map<Text, [SystemYears.SystemYear]>;
 
   /// #724: propertyId → the successor the owner named, and the successor
   /// link's token → propertyId. Owner only. Dropped when the home changes
   /// hands (a new owner names their own) and on deleteMyData.
-  private let successors        = Map.empty<Text, Succession.Successor>();
-  private let successorTokenIdx = Map.empty<Text, Text>();
+  private let successors : Map.Map<Text, Succession.Successor>;
+  private let successorTokenIdx : Map.Map<Text, Text>;
   /// #724: claimId → claim (resolved ones kept as the claimant's record),
   /// propertyId → its one open claim, and claimId → the proof file, held
   /// only while the claim is open.
-  private let successionClaims   = Map.empty<Text, Succession.Claim>();
-  private let openClaimByProperty = Map.empty<Text, Text>();
-  private let successionProofs   = Map.empty<Text, Succession.Proof>();
-  private var successionClaimCounter : Nat = 0;
+  private let successionClaims : Map.Map<Text, Succession.Claim>;
+  private let openClaimByProperty : Map.Map<Text, Text>;
+  private let successionProofs : Map.Map<Text, Succession.Proof>;
+  private var successionClaimCounter : Nat;
 
   /// Push/email outbox read by the notification relay (shared/Notify.mo).
   /// #724 waiting-period notices: succession_claim_opened / _approved /
   /// _rejected / _cancelled; refId is the claim id, summary the address.
-  private let notifyLog       = Map.empty<Nat, Notify.Event>();
-  private var notifyLatestSeq : Nat = 0;
+  private let notifyLog : Map.Map<Nat, Notify.Event>;
+  private var notifyLatestSeq : Nat;
 
   private func putProperty(p : Property) { Index.put(properties, propertyIndexes, p.id, p) };
   private func putRoom(r : RoomRecord)   { Index.put(rooms, roomIndexes, r.id, r) };
@@ -710,19 +710,19 @@ persistent actor Property {
 
   // ─── Manager delegation state ────────────────────────────────────────────
   /// propertyId → [PropertyManager]
-  private let managersMap      = Map.empty<Text, [PropertyManager]>();
+  private let managersMap : Map.Map<Text, [PropertyManager]>;
   /// token → ManagerInvite (pending invites)
-  private let managerInvites   = Map.empty<Text, ManagerInvite>();
+  private let managerInvites : Map.Map<Text, ManagerInvite>;
   /// token → propertyId (fast invite lookup)
-  private let managerTokenIdx  = Map.empty<Text, Text>();
+  private let managerTokenIdx : Map.Map<Text, Text>;
   /// propertyId → [token] — lets the owner list/cancel their own pending invites.
-  private let propertyInvitesIdx = Map.empty<Text, [Text]>();
+  private let propertyInvitesIdx : Map.Map<Text, [Text]>;
   /// propertyId → [OwnerNotification]
-  private let ownerNotifs      = Map.empty<Text, [OwnerNotification]>();
-  private var notifCounter     : Nat = 0;
+  private let ownerNotifs : Map.Map<Text, [OwnerNotification]>;
+  private var notifCounter : Nat;
   /// propertyId → [PendingApprovalRequest]
-  private let approvalsMap     = Map.empty<Text, [PendingApprovalRequest]>();
-  private var approvalCounter  : Nat = 0;
+  private let approvalsMap : Map.Map<Text, [PendingApprovalRequest]>;
+  private var approvalCounter : Nat;
 
   // ─── Private Helpers ──────────────────────────────────────────────────────
 
@@ -863,11 +863,11 @@ persistent actor Property {
 
   // ─── Rate Limit (cycle-drain protection) ────────────────────────────────────
 
-  private let updateCallLimits : Map.Map<Text, (Nat, Int)> = Map.empty();
+  private let updateCallLimits : Map.Map<Text, (Nat, Int)>;
   /// In-flight guard for registerProperty: caller principal → true while a registration is live.
   private transient let inFlightRegistrations = Map.empty<Text, Bool>();
   /// Admin-adjustable rate limit — default 30/min.
-  private var maxUpdatesPerMin : Nat = 30;
+  private var maxUpdatesPerMin : Nat;
   // ── Ingress inspection ────────────────────────────────────────────────────
   /// Reject anonymous callers, zero-byte payloads and oversized arguments
   /// before execution (shared/Inspect.mo, cycle-drain CD-5). Only
@@ -2408,7 +2408,7 @@ persistent actor Property {
     address    : Text;
   };
 
-  private let MAX_JOB_ADDRESS_LOOKUPS : Nat = 50;
+  private transient let MAX_JOB_ADDRESS_LOOKUPS : Nat = 50;
 
   /// Street addresses for the caller's own jobs (contractor views list jobs on
   /// other people's homes). For each job ID, the job canister is asked for the

@@ -2,71 +2,88 @@
   "canisters": {
     "ai_proxy": {
       "main": "backend/ai_proxy/main.mo",
-      "type": "motoko"
+      "type": "motoko",
+      "args": "--enhanced-migration=backend/ai_proxy/migrations"
     },
     "auth": {
       "main": "backend/auth/main.mo",
-      "type": "motoko"
+      "type": "motoko",
+      "args": "--enhanced-migration=backend/auth/migrations"
     },
     "property": {
       "main": "backend/property/main.mo",
-      "type": "motoko"
+      "type": "motoko",
+      "args": "--enhanced-migration=backend/property/migrations"
     },
     "job": {
       "main": "backend/job/main.mo",
-      "type": "motoko"
+      "type": "motoko",
+      "args": "--enhanced-migration=backend/job/migrations"
     },
     "contractor": {
       "main": "backend/contractor/main.mo",
-      "type": "motoko"
+      "type": "motoko",
+      "args": "--enhanced-migration=backend/contractor/migrations"
     },
     "quote": {
       "main": "backend/quote/main.mo",
-      "type": "motoko"
+      "type": "motoko",
+      "args": "--enhanced-migration=backend/quote/migrations"
     },
     "payment": {
       "main": "backend/payment/main.mo",
-      "type": "motoko"
+      "type": "motoko",
+      "args": "--enhanced-migration=backend/payment/migrations"
     },
     "photo": {
       "main": "backend/photo/main.mo",
-      "type": "motoko"
+      "type": "motoko",
+      "args": "--enhanced-migration=backend/photo/migrations"
     },
     "monitoring": {
       "main": "backend/monitoring/main.mo",
-      "type": "motoko"
+      "type": "motoko",
+      "args": "--enhanced-migration=backend/monitoring/migrations"
     },
     "market": {
       "main": "backend/market/main.mo",
-      "type": "motoko"
+      "type": "motoko",
+      "args": "--enhanced-migration=backend/market/migrations"
     },
     "report": {
       "main": "backend/report/main.mo",
-      "type": "motoko"
+      "type": "motoko",
+      "args": "--enhanced-migration=backend/report/migrations"
     },
     "maintenance": {
       "main": "backend/maintenance/main.mo",
-      "type": "motoko"
+      "type": "motoko",
+      "args": "--enhanced-migration=backend/maintenance/migrations"
     },
     "sensor": {
       "main": "backend/sensor/main.mo",
-      "type": "motoko"
+      "type": "motoko",
+      "args": "--enhanced-migration=backend/sensor/migrations"
     },
     "listing": {
       "main": "backend/listing/main.mo",
-      "type": "motoko"
+      "type": "motoko",
+      "args": "--enhanced-migration=backend/listing/migrations"
     },
     "agent": {
       "main": "backend/agent/main.mo",
-      "type": "motoko"
+      "type": "motoko",
+      "args": "--enhanced-migration=backend/agent/migrations"
     },
     "fee": {
       "main": "backend/fee/main.mo",
-      "type": "motoko"
+      "type": "motoko",
+      "args": "--enhanced-migration=backend/fee/migrations"
     },
     "bills": {
       "main": "backend/bills/main.mo",
-      "type": "motoko"
+      "type": "motoko",
+      "args": "--enhanced-migration=backend/bills/migrations"
     },
     "internet_identity": {
       "type": "pull",
@@ -74,15 +91,18 @@
     },
     "recurring": {
       "main": "backend/recurring/main.mo",
-      "type": "motoko"
+      "type": "motoko",
+      "args": "--enhanced-migration=backend/recurring/migrations"
     },
     "audit": {
       "main": "backend/audit/main.mo",
-      "type": "motoko"
+      "type": "motoko",
+      "args": "--enhanced-migration=backend/audit/migrations"
     },
     "referrals": {
       "main": "backend/referrals/main.mo",
-      "type": "motoko"
+      "type": "motoko",
+      "args": "--enhanced-migration=backend/referrals/migrations"
     },
     "frontend": {
       "dependencies": [

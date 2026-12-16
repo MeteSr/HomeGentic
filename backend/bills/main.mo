@@ -153,21 +153,21 @@ persistent actor Bills {
 
   // ─── Stable State ────────────────────────────────────────────────────────────
 
-  private var billCounter      : Nat                        = 0;
-  private var isPaused         : Bool                       = false;
-  private var pauseExpiryNs    : ?Int                       = null;
-  private var adminListEntries : [Principal]                = [];
-  private var adminInitialized : Bool                       = false;
+  private var billCounter : Nat;
+  private var isPaused : Bool;
+  private var pauseExpiryNs : ?Int;
+  private var adminListEntries : [Principal];
+  private var adminInitialized : Bool;
   /// H-20: Bootstrap nonce — must be set via setBootstrapNonce() before the
   /// first addAdmin() call. Consumed on first successful use.
-  private var bootstrapNonce   : ?Text                      = null;
+  private var bootstrapNonce : ?Text;
   /// Payment canister ID — set post-deploy via setPaymentCanisterId().
-  private var payCanisterId    : Text                       = "";
+  private var payCanisterId : Text;
 
-  private let bills      = Map.empty<Text, BillRecord>();
+  private let bills : Map.Map<Text, BillRecord>;
 
-  private var recurringCounter  : Nat = 0;
-  private let recurringExpenses = Map.empty<Text, RecurringExpense>();
+  private var recurringCounter : Nat;
+  private let recurringExpenses : Map.Map<Text, RecurringExpense>;
 
   // Secondary indexes (transient, rebuilt on every upgrade). Writes go through
   // Index.put / Index.delete with the matching index list.
@@ -190,24 +190,24 @@ persistent actor Bills {
 
   /// Property canister ID — set post-deploy via setPropertyCanisterId(). While
   /// unset, every record is visible only to the principal who created it.
-  private var propCanisterId : Text = "";
+  private var propCanisterId : Text;
 
   // ─── Rate Limit (cycle-drain protection) ────────────────────────────────────
   // Same per-caller limit as the other user-facing canisters. Counts every
   // call that passes requireActive (all writes and deleteMyData).
 
-  private let updateCallLimits : RateLimit.Limits = Map.empty();
+  private let updateCallLimits : RateLimit.Limits;
   /// Admin-adjustable rate limit — default 30/min. Changing this default only
   /// affects a fresh install; a deployed canister keeps its stored value.
-  private var maxUpdatesPerMin : Nat = 30;
+  private var maxUpdatesPerMin : Nat;
 
   /// Per-caller limit on the access-checked reads that are update calls (each
   /// one calls `property`), counted apart from writes. These reads are
   /// reachable through the ChatGPT/Claude connector (docs/AI_CONNECTORS.md).
   /// Admin-adjustable; 0 disables it. Changing this default only affects a
   /// fresh install.
-  private let readCallLimits : RateLimit.Limits = Map.empty();
-  private var maxReadsPerMin : Nat = 120;
+  private let readCallLimits : RateLimit.Limits;
+  private var maxReadsPerMin : Nat;
 
   private func tryConsumeReadSlot(caller: Principal) : Bool {
     if (isAdmin(caller)) return true;

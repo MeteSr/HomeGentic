@@ -13,6 +13,7 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 MOC="${MOC:-$(mops toolchain bin moc 2>/dev/null || true)}"
 [ -x "$MOC" ] || { echo "❌ moc not found (set MOC or run: mops toolchain use moc <version>)"; exit 2; }
+source scripts/lib/moc-migration.sh   # migration_args
 PKGS="${MOC_PACKAGES:-$(mops sources | tr '\n' ' ')}"
 
 if [ -z "${CANDID_FROM:-}" ]; then
@@ -27,7 +28,8 @@ DID=$(mktemp -d)
 trap 'rm -rf "$DID"' EXIT
 for main in backend/*/main.mo; do
   c=$(basename "$(dirname "$main")")
-  "$MOC" --idl --hide-warnings --actor-idl did/ $PKGS "$main" -o "$DID/$c.did"
+  # shellcheck disable=SC2046
+  "$MOC" --idl --hide-warnings --actor-idl did/ $PKGS $(migration_args "$main") "$main" -o "$DID/$c.did"
 done
 
 # shellcheck disable=SC2086

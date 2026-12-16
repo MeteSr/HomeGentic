@@ -288,42 +288,42 @@ persistent actor Monitoring {
 
   // ─── Stable State ────────────────────────────────────────────────────────────
 
-  private var alertCounter: Nat = 0;
-  private var isPaused: Bool = false;
-  private var pauseExpiryNs: ?Int = null;
-  private var adminListEntries: [Principal] = [];
+  private var alertCounter : Nat;
+  private var isPaused : Bool;
+  private var pauseExpiryNs : ?Int;
+  private var adminListEntries : [Principal];
   /// H-20: Bootstrap nonce — must be set via setBootstrapNonce() before the
   /// first addAdmin() call. Consumed on first successful use.
-  private var bootstrapNonce: ?Text = null;
+  private var bootstrapNonce : ?Text;
   /// Registry of canisters to poll in checkCycleLevels().
-  private var trackedCanisterEntries : [TrackedCanister] = [];
+  private var trackedCanisterEntries : [TrackedCanister];
   /// Configurable low-cycle threshold — default 1T cycles (issue #55).
-  private var lowCycleThresholdT : Nat = 1_000_000_000_000;
+  private var lowCycleThresholdT : Nat;
   /// Canister IDs for cross-canister product metrics pull.
-  private var propCanisterId    : Text = "";
-  private var jobCanisterId     : Text = "";
-  private var quoteCanisterId   : Text = "";
-  private var paymentCanisterId : Text = "";
+  private var propCanisterId : Text;
+  private var jobCanisterId : Text;
+  private var quoteCanisterId : Text;
+  private var paymentCanisterId : Text;
   /// M10: principals (besides admins) allowed to push metrics / frontend
   /// errors and poll cycle levels — e.g. the voice Worker's identity.
-  private var reporterEntries : [Principal] = [];
+  private var reporterEntries : [Principal];
   // ─── Stable State ────────────────────────────────────────────────────────────
 
-  private let canisterMetrics = Map.empty<Principal, CanisterMetrics>();
-  private let alerts          = Map.empty<Text, Alert>();
-  private let cyclesPerCall   = Map.empty<Text, MethodCyclesSummary>();
+  private let canisterMetrics : Map.Map<Principal, CanisterMetrics>;
+  private let alerts : Map.Map<Text, Alert>;
+  private let cyclesPerCall : Map.Map<Text, MethodCyclesSummary>;
 
   private transient let MAX_ERROR_SUMMARIES : Nat = 500;
-  private let frontendErrors = Map.empty<Text, ErrorSummary>();
-  private let serviceErrors  = Map.empty<Text, ErrorSummary>();
+  private let frontendErrors : Map.Map<Text, ErrorSummary>;
+  private let serviceErrors : Map.Map<Text, ErrorSummary>;
 
   // ─── Private Helpers ─────────────────────────────────────────────────────────
 
   // ─── Rate Limit (cycle-drain protection) ────────────────────────────────────
 
-  private let updateCallLimits : Map.Map<Text, (Nat, Int)> = Map.empty();
+  private let updateCallLimits : Map.Map<Text, (Nat, Int)>;
   /// Admin-adjustable rate limit — default 30/min.
-  private var maxUpdatesPerMin : Nat = 30;
+  private var maxUpdatesPerMin : Nat;
   // ── Ingress inspection ────────────────────────────────────────────────────
   /// Reject anonymous callers and zero-byte payloads before execution.
   /// Empty payload cannot be valid Candid for any method that takes a struct

@@ -45,8 +45,8 @@ persistent actor Sensor {
   // Configured post-deploy via setJobCanisterId(). Kept as stable Text so it
   // survives upgrades without re-wiring.
 
-  private var jobCanisterId:  Text = "";
-  private var propCanisterId: Text = "";
+  private var jobCanisterId : Text;
+  private var propCanisterId : Text;
 
   type JobServiceType = ServiceTypes.ServiceType;
 
@@ -121,21 +121,21 @@ persistent actor Sensor {
 
   // ─── Stable State ─────────────────────────────────────────────────────────
 
-  private var isPaused        : Bool        = false;
-  private var pauseExpiryNs   : ?Int        = null;
-  private var adminListEntries : [Principal] = [];
+  private var isPaused : Bool;
+  private var pauseExpiryNs : ?Int;
+  private var adminListEntries : [Principal];
   /// H-20: Bootstrap nonce — must be set via setBootstrapNonce() before the
   /// first addAdmin() call. Consumed on first successful use.
-  private var bootstrapNonce : ?Text = null;
-  private var authorizedGateways : [Principal] = [];
+  private var bootstrapNonce : ?Text;
+  private var authorizedGateways : [Principal];
   /// Canisters that read a property's sensors on a user's behalf after
   /// checking that user's access themselves (report, for the risk profile).
-  private var trustedReaders : [Principal] = [];
-  private var deviceCounter   : Nat         = 0;
-  private var eventCounter    : Nat         = 0;
-  private var jobsCreatedCount : Nat        = 0;
+  private var trustedReaders : [Principal];
+  private var deviceCounter : Nat;
+  private var eventCounter : Nat;
+  private var jobsCreatedCount : Nat;
 
-  private let errsByMethod : Map.Map<Text, Nat> = Map.empty();
+  private let errsByMethod : Map.Map<Text, Nat>;
 
   private func countError(method : Text) {
     let prev = errsByMethod.get(method).get(0);
@@ -144,28 +144,28 @@ persistent actor Sensor {
 
   // ─── Stable State ────────────────────────────────────────────────────────
 
-  private let devices      = Map.empty<Text, SensorDevice>();
+  private let devices : Map.Map<Text, SensorDevice>;
   /// Legacy event store keyed by "EVT_<n>" text, which sorts EVT_10 before
   /// EVT_9. Kept only for upgrade compatibility; postupgrade drains it into
   /// `eventLog`.
-  private let events       = Map.empty<Text, SensorEvent>();
+  private let events : Map.Map<Text, SensorEvent>;
   /// Events keyed by sequence number (the <n> in "EVT_<n>"), oldest first.
-  private let eventLog     = Map.empty<Nat, SensorEvent>();
+  private let eventLog : Map.Map<Nat, SensorEvent>;
   /// externalDeviceId → internal device id
-  private let externalIdIdx = Map.empty<Text, Text>();
+  private let externalIdIdx : Map.Map<Text, Text>;
 
   /// M9 / F-14: devices whose ownership the IoT gateway verified through the
   /// vendor's own API (OAuth device picker). Keyed by
   /// "<source>\n<vendorAccountId>\n<externalDeviceId>" → internal device id.
-  private let verifiedIdx = Map.empty<Text, Text>();
+  private let verifiedIdx : Map.Map<Text, Text>;
   /// Internal device id → vendor account it was verified under. Presence of
   /// an entry marks the device as verified.
-  private let deviceVendorAccount = Map.empty<Text, Text>();
+  private let deviceVendorAccount : Map.Map<Text, Text>;
   /// Sources that, once a gateway is registered, may only be bound through the
   /// gateway's vendor-account flow (registerVerifiedDevice). These are the
   /// platforms the gateway has an OAuth device picker for. Admin-adjustable as
   /// the gateway gains flows for more platforms.
-  private var verifiedOnlySources : [DeviceSource] = [#Ecobee, #HoneywellHome, #LGThinQ, #GESmartHQ];
+  private var verifiedOnlySources : [DeviceSource];
 
   // ─── Ingress Inspection ───────────────────────────────────────────────────────
 
@@ -179,13 +179,13 @@ persistent actor Sensor {
 
   // ─── Rate Limit (cycle-drain protection) ────────────────────────────────────
 
-  private let updateCallLimits : Map.Map<Text, (Nat, Int)> = Map.empty();
+  private let updateCallLimits : Map.Map<Text, (Nat, Int)>;
   /// Admin-adjustable rate limit — default 30/min.
-  private var maxUpdatesPerMin : Nat = 30;
+  private var maxUpdatesPerMin : Nat;
 
   /// Per-device last auto-job creation timestamp (internal device ID → nanoseconds).
   /// Transient: resets on upgrade — acceptable, it is a DoS guard not business logic.
-  private let lastCriticalJobNs : Map.Map<Text, Int> = Map.empty();
+  private let lastCriticalJobNs : Map.Map<Text, Int>;
 
   // ─── Secondary indexes (transient, rebuilt on every upgrade) ──────────────
 

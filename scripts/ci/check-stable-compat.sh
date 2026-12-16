@@ -24,6 +24,7 @@ REPO_ROOT="$(git rev-parse --show-toplevel)"
 cd "$REPO_ROOT"
 
 MOC_OVERRIDE="${MOC:-}"
+source "$REPO_ROOT/scripts/lib/moc-migration.sh"   # migration_args
 tree_moc() {        # $1 tree — the moc that tree's mops.toml pins (or $MOC)
   local moc="$MOC_OVERRIDE"
   [ -n "$moc" ] || moc=$(cd "$1" && mops toolchain bin moc 2>/dev/null || true)
@@ -48,7 +49,8 @@ BASE_MOC=$(tree_moc "$BASE_TREE") || exit 2
 
 # Writes <out>.most; echoes moc's output on failure.
 stable_types() {   # $1 tree, $2 main.mo (relative), $3 package flags, $4 out prefix, $5 moc
-  (cd "$1" && "$5" --stable-types --actor-idl did/ $3 "$2" -o "$4.wasm" 2>&1 >/dev/null) \
+  # shellcheck disable=SC2046  # migration_args is one flag or nothing
+  (cd "$1" && "$5" --stable-types --actor-idl did/ $3 $(migration_args "$2") "$2" -o "$4.wasm" 2>&1 >/dev/null) \
     || return 1
   [ -f "$4.most" ]
 }
@@ -99,9 +101,9 @@ if [ ${#BROKEN[@]} -gt 0 ]; then
    - store new data in a new stable Map/var rather than adding a field to a
      record, or a tag to a variant, that is already stored (even an optional
      field breaks records held in a Map), or
-   - convert the existing data with a migration function:
-     (with migration = ...) actor { ... }
-     https://internetcomputer.org/docs/motoko/fundamentals/actors/compatibility
+   - convert the existing data with a new file in the canister's migration
+     chain, backend/<name>/migrations/<YYYYMMDD_HHMMSS>.mo (the
+     migrating-motoko-actors skill).
 
    If a reinstall is genuinely intended, add the 'allow-stable-break' label to
    the PR and say in the description which data will be lost.

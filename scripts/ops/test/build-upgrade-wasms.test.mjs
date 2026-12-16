@@ -20,7 +20,10 @@ function scratch() {
   const dir = mkdtempSync(join(tmpdir(), "hg-upwasm-"));
   const git = (...a) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: dir });
   mkdirSync(join(dir, "scripts/ci"), { recursive: true });
-  copyFileSync(join(ROOT, "scripts/ci/build-upgrade-wasms.sh"), join(dir, "scripts/ci/build-upgrade-wasms.sh"));
+  mkdirSync(join(dir, "scripts/lib"), { recursive: true });
+  for (const f of ["scripts/ci/build-upgrade-wasms.sh", "scripts/lib/moc-migration.sh"]) {
+    if (existsSync(join(ROOT, f))) copyFileSync(join(ROOT, f), join(dir, f));
+  }
   for (const c of ["fee", "auth"]) {
     mkdirSync(join(dir, "backend", c), { recursive: true });
     writeFileSync(join(dir, "backend", c, "main.mo"), `actor {}`);
@@ -34,7 +37,11 @@ function scratch() {
   git("commit", "-qm", "base on moc 1");
   git("tag", "base");
   writeFileSync(join(dir, "mops.toml"), mopsToml("2.3.1"));
-  git("commit", "-qam", "moc 2");
+  // This checkout moves fee (only) to a migration chain.
+  mkdirSync(join(dir, "backend/fee/migrations"));
+  writeFileSync(join(dir, "backend/fee/migrations/20261216_000000.mo"), "module {}");
+  git("add", ".");
+  git("commit", "-qm", "moc 2");
 
   // Fake moc per version: writes "<version> <tree>" as the wasm.
   const bin = join(dir, "bin");
@@ -44,8 +51,8 @@ function scratch() {
     writeFileSync(
       moc,
       `#!/usr/bin/env bash
-out=""; while [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done
-printf '%s %s' "${v}" "$PWD" > "$out"
+out=""; mig=""; while [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; case "$1" in --enhanced-migration=*) mig="$1";; esac; shift; done
+printf '%s %s %s' "${v}" "$PWD" "$mig" > "$out"
 `,
     );
     chmodSync(moc, 0o755);
@@ -100,4 +107,16 @@ test("MOC set by hand still overrides every tree", () => {
   assert.match(wasm(r, "local", "fee"), /^9\.9\.9 /);
   assert.match(wasm(r, "base", "fee"), /^9\.9\.9 /);
   assert.ok(existsSync(join(r.dir, ".dfx/base/canisters/auth/auth.wasm")));
+});
+
+test("a canister with backend/<name>/migrations is built with its chain, and marked so", () => {
+  const r = scratch();
+  const { code, out } = build(r, ["base"]);
+  assert.equal(code, 0, out);
+  assert.match(wasm(r, "local", "fee"), / --enhanced-migration=backend\/fee\/migrations$/);
+  assert.doesNotMatch(wasm(r, "local", "auth"), /enhanced-migration/);
+  assert.doesNotMatch(wasm(r, "base", "fee"), /enhanced-migration/, "the base tree has no chain yet");
+  assert.ok(existsSync(join(r.dir, ".dfx/local/canisters/fee/migration-chain")));
+  assert.ok(!existsSync(join(r.dir, ".dfx/local/canisters/auth/migration-chain")));
+  assert.ok(!existsSync(join(r.dir, ".dfx/base/canisters/fee/migration-chain")));
 });

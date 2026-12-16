@@ -92,7 +92,10 @@ for (const c of canisters) {
 const failures = [];
 for (const c of canisters) {
   try {
-    execFileSync(moc, ["--check", "--hide-warnings", "--actor-idl", idl, ...aliases, ...pkgFlags, join(work, "backend", c, "main.mo")],
+    // A canister on a migration chain (backend/<c>/migrations) compiles only with it.
+    const chain = join(work, "backend", c, "migrations");
+    const mig = existsSync(chain) ? [`--enhanced-migration=${chain}`] : [];
+    execFileSync(moc, ["--check", "--hide-warnings", "--actor-idl", idl, ...aliases, ...pkgFlags, ...mig, join(work, "backend", c, "main.mo")],
       { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
   } catch (e) {
     // moc prints the callee's whole interface; keep where and why.

@@ -12,6 +12,7 @@ MOC="${MOC:-$(mops toolchain bin moc 2>/dev/null || true)}"
 [ -x "$MOC" ] || { echo "❌ moc not found (set MOC or run: mops toolchain use moc <version>)"; exit 2; }
 PKGS="${MOC_PACKAGES:-$(mops sources | tr '\n' ' ')}"
 ALLOW=scripts/ci/motoko-warnings-allowed.txt
+source scripts/lib/moc-migration.sh   # migration_args
 
 allowed() {  # canister code identifier
   awk -v c="$1" -v w="$2" -v id="$3" '
@@ -25,7 +26,8 @@ for main in backend/*/main.mo; do
   c=$(basename "$(dirname "$main")")
   # shellcheck disable=SC2086  # PKGS is a list of flags
   # Same warning set as mops.toml [moc] args.
-  out=$("$MOC" --check $PKGS --actor-idl did/ -W=M0223,M0236,M0237 "$main" 2>&1 || true)
+  # shellcheck disable=SC2046
+  out=$("$MOC" --check $PKGS $(migration_args "$main") --actor-idl did/ -W=M0223,M0236,M0237 "$main" 2>&1 || true)
   while IFS= read -r line; do
     code=$(grep -oE '\[M[0-9]+\]' <<<"$line" | tr -d '[]')
     # The identifier: M0244 names it in plain text, the others in backquotes.

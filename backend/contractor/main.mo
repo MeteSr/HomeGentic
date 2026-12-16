@@ -196,30 +196,30 @@ persistent actor Contractor {
 
   // ─── Stable State ─────────────────────────────────────────────────────────────
 
-  private var isPaused:           Bool        = false;
-  private var pauseExpiryNs:      ?Int        = null;
-  private var admins:                  [Principal] = [];
-  private var adminInitialized:        Bool        = false;
+  private var isPaused : Bool;
+  private var pauseExpiryNs : ?Int;
+  private var admins : [Principal];
+  private var adminInitialized : Bool;
   /// H-20: Bootstrap nonce — must be set via setBootstrapNonce() before the
   /// first addAdmin() call. Consumed on first successful use.
-  private var bootstrapNonce:          ?Text       = null;
-  private var trustedCanisterEntries:  [Principal] = [];
-  private var reviewCounter:           Nat         = 0;
-  private var credentialCounter:  Nat         = 0;
+  private var bootstrapNonce : ?Text;
+  private var trustedCanisterEntries : [Principal];
+  private var reviewCounter : Nat;
+  private var credentialCounter : Nat;
   /// Job canister principal — set post-deploy via setJobCanisterId().
   /// When non-empty, recordJobVerified() accepts calls from the job canister.
-  private var jobCanisterId:      Text        = "";
+  private var jobCanisterId : Text;
 
   // ─── Stable State ────────────────────────────────────────────────────────────
 
-  private let contractors    = Map.empty<Principal, ContractorProfile>();
-  private let reviews        = Map.empty<Text, Review>();
+  private let contractors : Map.Map<Principal, ContractorProfile>;
+  private let reviews : Map.Map<Text, Review>;
   /// Review ids by contractor principal (transient, rebuilt on every upgrade).
   private transient let reviewsByContractor = Index.build(reviews, func(r) { ?r.contractor.toText() });
   /// CD-6: let deleteMyData find the caller's reviews and credentials
   /// without scanning every record (anyone can call it).
   private transient let reviewsByReviewer = Index.build(reviews, func(r) { ?r.reviewer.toText() });
-  private let credentials    = Map.empty<Nat, JobCredential>();
+  private let credentials : Map.Map<Nat, JobCredential>;
   private transient let credentialsByContractor : Index.Index = do {
     let ix = Index.empty();
     for ((id, c) in credentials.entries()) { Index.add(ix, c.contractorId.toText(), id.toText()) };
@@ -228,56 +228,56 @@ persistent actor Contractor {
   /// Privacy settings, only for contractors who changed them from the
   /// default (everything shown). A side map so ContractorProfile's stored
   /// type is unchanged.
-  private let profilePrivacy = Map.empty<Principal, ProfilePrivacy>();
+  private let profilePrivacy : Map.Map<Principal, ProfilePrivacy>;
   /// compositeKey = "reviewerPrincipal|jobId" → reviewId.
-  private let reviewKeys     = Map.empty<Text, Text>();
+  private let reviewKeys : Map.Map<Text, Text>;
   /// Daily review rate limits per reviewer.
-  private let reviewRateLimits = Map.empty<Text, (Nat, Int)>();
+  private let reviewRateLimits : Map.Map<Text, (Nat, Int)>;
   /// The latest Florida DBPR lookup of each contractor's licence number,
   /// written by the voice Worker (relayRecordLicenseCheck). A side map so
   /// ContractorProfile's stored type is unchanged.
-  private let licenseChecks = Map.empty<Principal, LicenseCheck>();
+  private let licenseChecks : Map.Map<Principal, LicenseCheck>;
   /// X-3 (security review 2026-11-11): which account holds each licence
   /// number (normalised). The first account whose check matches DBPR's file
   /// takes it; a second one is refused until an admin moves it
   /// (setLicenseHolder) or the holder's profile stops carrying the number.
-  private let licenseHolders = Map.empty<Text, Principal>();
+  private let licenseHolders : Map.Map<Text, Principal>;
   /// Principals (the voice Worker) allowed to record licence checks and, after
   /// its domain check, contractors' agent web addresses (isLicenseRelay).
-  private var licenseRelayEntries : [Principal] = [];
+  private var licenseRelayEntries : [Principal];
   /// Principals (the notification relay) allowed to read contractors' email
   /// addresses, to send lead alerts.
-  private var notifierEntries : [Principal] = [];
+  private var notifierEntries : [Principal];
   /// Quote canister — set via setQuoteCanisterId(). getContractorEmail asks it
   /// whether the caller took a bid from the contractor.
-  private var quoteCanisterId : Text = "";
+  private var quoteCanisterId : Text;
   /// ContractorPro portfolios: featured co-signed jobs per contractor.
-  private let portfolios = Map.empty<Principal, [PortfolioEntry]>();
+  private let portfolios : Map.Map<Principal, [PortfolioEntry]>;
   /// Payment canister — set via setPaymentCanisterId(). setPortfolio() reads
   /// the caller's tier from it; unset means nobody is Pro (fail closed).
-  private var payCanisterId : Text = "";
+  private var payCanisterId : Text;
   /// Agent keys (2026-11-30): AI agents a verified contractor lets act for
   /// them in the quote canister, keyed by the agent's principal, and each
   /// contractor's agents. New side maps, so no stored type changes.
-  private let agentLinks = Map.empty<Principal, AgentLink>();
-  private let agentsByContractor = Map.empty<Principal, [Principal]>();
+  private let agentLinks : Map.Map<Principal, AgentLink>;
+  private let agentsByContractor : Map.Map<Principal, [Principal]>;
   /// Phase 2: an agent's checked web address (Agent Card), keyed by agent,
   /// and which contractor holds each domain (one business per domain).
-  private let agentEndpoints = Map.empty<Principal, AgentEndpoint>();
-  private let endpointDomains = Map.empty<Text, Principal>();
+  private let agentEndpoints : Map.Map<Principal, AgentEndpoint>;
+  private let endpointDomains : Map.Map<Text, Principal>;
   /// S-3 (security audit 2026-11-30): agent → the contractor whose link the
   /// agent key itself accepted (acceptAgentLink). A link is live only when
   /// this names its contractor, so a business can't claim a key it doesn't
   /// run, or pick up another business's revoked key.
-  private let agentAcceptedBy = Map.empty<Principal, Principal>();
+  private let agentAcceptedBy : Map.Map<Principal, Principal>;
 
   // ─── Private Helpers ──────────────────────────────────────────────────────────
 
   // ─── Update-call rate limit (cycle-drain protection) ────────────────────────
 
-  private let updateCallLimits : Map.Map<Text, (Nat, Int)> = Map.empty();
+  private let updateCallLimits : Map.Map<Text, (Nat, Int)>;
   /// Admin-adjustable rate limit — default 30/min.
-  private var maxUpdatesPerMin : Nat = 30;
+  private var maxUpdatesPerMin : Nat;
   // ── Ingress inspection ────────────────────────────────────────────────────
   /// Reject anonymous callers and zero-byte payloads before execution.
   /// Empty payload cannot be valid Candid for any method that takes a struct
@@ -888,7 +888,7 @@ persistent actor Contractor {
 
   // ─── ContractorPro portfolio ────────────────────────────────────────────────
 
-  let MAX_PORTFOLIO_ENTRIES : Nat = 12;
+  transient let MAX_PORTFOLIO_ENTRIES : Nat = 12;
 
   /// Replace the caller's portfolio. ContractorPro only (read live from
   /// payment). Each entry must name one of the caller's own credentials, once.

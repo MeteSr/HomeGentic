@@ -277,31 +277,31 @@ persistent actor Listing {
 
   // ─── Stable State ────────────────────────────────────────────────────────────
 
-  private var bidCounter:      Nat = 0;
-  private var proposalCounter: Nat = 0;
-  private var messageCounter:  Nat = 0;
-  private var isPaused:        Bool = false;
-  private var pauseExpiryNs:   ?Int = null;
-  private var adminListEntries: [Principal] = [];
-  private var adminInitialized: Bool = false;
+  private var bidCounter : Nat;
+  private var proposalCounter : Nat;
+  private var messageCounter : Nat;
+  private var isPaused : Bool;
+  private var pauseExpiryNs : ?Int;
+  private var adminListEntries : [Principal];
+  private var adminInitialized : Bool;
   /// H-20: Bootstrap nonce — must be set via setBootstrapNonce() before the
   /// first addAdmin() call. Consumed on first successful use.
-  private var bootstrapNonce: ?Text = null;
+  private var bootstrapNonce : ?Text;
   /// Canister IDs for cross-canister resolution — set post-deploy via setXxxCanisterId().
-  private var propCanisterId   : Text = "";
-  private var jobCanisterId    : Text = "";
-  private var reportCanisterId : Text = "";
-  private var marketCanisterId : Text = "";
-  private var agentCanisterId  : Text = "";
-  private var feeCanisterId    : Text = "";
+  private var propCanisterId : Text;
+  private var jobCanisterId : Text;
+  private var reportCanisterId : Text;
+  private var marketCanisterId : Text;
+  private var agentCanisterId : Text;
+  private var feeCanisterId : Text;
   /// Photo canister: addListingPhoto/addPanorama check the photo really is a
   /// listing photo of that property. Empty (local dev) skips the check.
-  private var photoCanisterId  : Text = "";
+  private var photoCanisterId : Text;
   /// Bid to List platform fee, in cents. $399.00 default — a tweakable parameter,
   /// not a literal (design handoff explicitly calls this out as configuration).
-  private var platformFeeCents : Nat = 39900;
+  private var platformFeeCents : Nat;
 
-  private let requests       = Map.empty<Text, ListingBidRequest>();
+  private let requests : Map.Map<Text, ListingBidRequest>;
 
   // Secondary indexes over `requests` (transient, rebuilt on every upgrade).
   // Writes go through Index.put / Index.delete so they stay in step.
@@ -313,13 +313,13 @@ persistent actor Listing {
     (requestsByProperty, func(r : ListingBidRequest) : ?Text { ?r.propertyId }),
     (openBidRequests, func(r : ListingBidRequest) : ?Text { if (r.status == #Open) ?"open" else null }),
   ]);
-  private let proposals      = Map.empty<Text, ListingProposal>();
+  private let proposals : Map.Map<Text, ListingProposal>;
   /// When each request was awarded (its fee settled): requestId -> time. A
   /// side map so ListingBidRequest's stored type is unchanged.
-  private let awardedAt      = Map.empty<Text, Int>();
+  private let awardedAt : Map.Map<Text, Int>;
   /// Awarded requests whose sale has been counted on the agent's record
   /// (agent.recordListingClose), so a home is counted once per award.
-  private let closesRecorded = Map.empty<Text, ()>();
+  private let closesRecorded : Map.Map<Text, ()>;
 
   // Secondary indexes over `proposals` (transient, rebuilt on every upgrade).
   // Writes go through Index.put / Index.delete so they stay in step.
@@ -329,45 +329,45 @@ persistent actor Listing {
     (proposalsByRequest, func(r : ListingProposal) : ?Text { ?r.requestId }),
     (proposalsByAgent, func(r : ListingProposal) : ?Text { ?r.agentId.toText() }),
   ]);
-  private let threads        = Map.empty<Text, [Message]>();   // proposalId -> messages
-  private let compsConfig    = Map.empty<Text, CompsConfig>(); // zipCode -> comps
-  private let photoReviews   = Map.empty<Text, PhotoReviewState>(); // photoId -> review state
+  private let threads : Map.Map<Text, [Message]>;   // proposalId -> messages
+  private let compsConfig : Map.Map<Text, CompsConfig>; // zipCode -> comps
+  private let photoReviews : Map.Map<Text, PhotoReviewState>; // photoId -> review state
   /// propertyId → active public FSBO listing (absent when not FSBO-active)
-  private let fsboListings   = Map.empty<Text, PublicFsboListing>();
+  private let fsboListings : Map.Map<Text, PublicFsboListing>;
   /// propertyId → the seller's FSBO setup and asking price (see FsboDraft).
-  private let fsboDrafts       = Map.empty<Text, FsboDraft>();
+  private let fsboDrafts : Map.Map<Text, FsboDraft>;
   /// propertyId → asking-price history, oldest first (at most MAX_PRICE_POINTS).
-  private let fsboPriceHistory = Map.empty<Text, [FsboPricePoint]>();
+  private let fsboPriceHistory : Map.Map<Text, [FsboPricePoint]>;
   /// propertyId → buyers' showing requests, oldest first.
-  private let fsboShowings     = Map.empty<Text, [ShowingRequest]>();
+  private let fsboShowings : Map.Map<Text, [ShowingRequest]>;
   /// propertyId → offers the seller logged, oldest first.
-  private let fsboOffers       = Map.empty<Text, [FsboOffer]>();
+  private let fsboOffers : Map.Map<Text, [FsboOffer]>;
   /// propertyId → (showing requests in the current day, day start).
-  private let showingDayWindow = Map.empty<Text, (Nat, Int)>();
+  private let showingDayWindow : Map.Map<Text, (Nat, Int)>;
   /// propertyIds whose seller hid the HomeGentic score from the public listing.
-  private let fsboScoreHidden  = Map.empty<Text, ()>();
+  private let fsboScoreHidden : Map.Map<Text, ()>;
 
   /// Push/email outbox read by the notification relay (shared/Notify.mo):
   /// "showing_request" to the seller when a buyer asks to see the home.
-  private let notifyLog       = Map.empty<Nat, Notify.Event>();
-  private var notifyLatestSeq : Nat         = 0;
-  private var notifierEntries : [Principal] = [];
+  private let notifyLog : Map.Map<Nat, Notify.Event>;
+  private var notifyLatestSeq : Nat;
+  private var notifierEntries : [Principal];
   /// The voice Worker: files buyers' showing requests after its per-IP limits
   /// (relayRequestShowing). M-2, 2026-10-28 audit: direct calls let anyone
   /// mint keys and flood a listing.
-  private var showingRelayEntries : [Principal] = [];
+  private var showingRelayEntries : [Principal];
   /// propertyId → ordered list of photo IDs (first = cover image)
-  private let listingPhotos      = Map.empty<Text, [Text]>();
+  private let listingPhotos : Map.Map<Text, [Text]>;
   /// propertyId → the principal who first added a photo (owner lock)
-  private let listingPhotoOwners = Map.empty<Text, Principal>();
+  private let listingPhotoOwners : Map.Map<Text, Principal>;
   /// propertyId → ordered list of 360° panorama entries (room label + photo ID)
-  private let listingPanoramas      = Map.empty<Text, [PanoramaEntry]>();
+  private let listingPanoramas : Map.Map<Text, [PanoramaEntry]>;
   /// propertyId → the principal who first added a panorama (owner lock)
-  private let listingPanoramaOwners = Map.empty<Text, Principal>();
+  private let listingPanoramaOwners : Map.Map<Text, Principal>;
 
   /// photoId → the propertyId whose listing first added it. Ties a photo's
   /// review state to one property so another owner can't clear its gate (M7).
-  private let listingPhotoProperty  = Map.empty<Text, Text>();
+  private let listingPhotoProperty : Map.Map<Text, Text>;
 
   // ─── Input caps (M6) — keep every stored Text/array bounded so public feeds
   // can never be pushed past the reply-size limit. ──────────────────────────
@@ -400,8 +400,8 @@ persistent actor Listing {
 
   // ─── Rate Limit (cycle-drain protection) ────────────────────────────────────
 
-  private let updateCallLimits : Map.Map<Text, (Nat, Int)> = Map.empty();
-  private var maxUpdatesPerMin : Nat = 30;
+  private let updateCallLimits : Map.Map<Text, (Nat, Int)>;
+  private var maxUpdatesPerMin : Nat;
 
   system func inspect({ caller : Principal; arg : Blob }) : Bool {
     Inspect.accept(caller, arg, Inspect.MAX_ARG_BYTES)
