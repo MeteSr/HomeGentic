@@ -130,21 +130,27 @@ Ask of every actor and mixin field: *if this is lost on upgrade, is the app stil
 - **Missing `transient`**: caches, derived indexes, rate-limit counters, and anything rebuildable are being persisted. They then have to be migrated forever, and a stale cache survives the upgrade that was supposed to clear it.
 - **Wrongly `transient`**: durable domain data silently resets to its initializer on every upgrade. Look for `transient` on anything a user would expect to still be there after a deploy.
 
+A mixin that declares the state only it uses is by design, not a finding. Flag state that the actor or another mixin also uses but one mixin declares for itself (a mixin must not hold shared state; see Structure), and a field no migration sets (S4).
+
 ### S3. `var` actor field shared with a mixin — **Blocker**
 
 `var` parameters pass by value, so the mixin mutates a copy and the actor's field never changes. Wrap it in a record and pass the record. Also flag a fresh record literal at the `include` site (`include Api({ var n = state.n })`) — each mixin then gets its own copy. See `writing-motoko`.
 
-### S4. Stable state inside a `mixin` block — **Blocker**
+### S4. A mixin's stable field that no migration sets — **Blocker**
 
-Every bare `let`/`var` at the top of a `mixin` is implicitly stable and traps at runtime with `IC0503`. State comes in as a parameter; constants go in a module; only `transient` is allowed inline.
+A bare `let`/`var` at the top of a `mixin` is a stable field of the actor. It is declared with its type only, and the migration chain gives it its first value, as for a field in `main.mo`. When no migration supplies it, `mops check` reports `M0254`: an error where the project passes `-E=M0254`, as the build template does, and otherwise only a warning, after which the canister traps on deploy with `IC0503`. Constants go in a module; `transient` fields keep their initializers.
 
 ### S5. Migration hygiene — **Blocker**
 
 - A migration file importing anything other than `mo:core/...` — the chain replays forever, so a project import makes it wrong the moment that type changes. (`caffeineai-lints` catches this.)
-- More than one pending migration in a build, or an edit to a migration that was already applied.
+- More than one pending migration in a build (merge them into the newest and delete the others), or an edit to a migration that was already applied.
 - A stable field in `main.mo` that no migration in the chain supplies (M0254 / M0267).
 
 An identity migration body is a **Warning** — the change was stable-compatible, so delete the file. [Full table](references/state-and-persistence.md#migration-hygiene).
+
+### S6. Recurring timer the actor body does not restart — **Blocker**
+
+Upgrades cancel every timer, so a recurring timer started only from a public method silently stops at the next deploy, and a stable timer ID kept to cancel it then names a dead timer or an unrelated new one, because IDs start over. Start it in the actor body of `main.mo`. See `writing-motoko`.
 
 ## Structure
 
@@ -154,7 +160,7 @@ Layers, with dependencies pointing one way only: `main.mo` → `mixins/` → `li
 | ------------- | ----------------------------------------------------------------------------- | -------------------------------- |
 | `types.mo`    | Type declarations; small pure helpers on those types                          | State, endpoints, business rules |
 | `lib/*.mo`    | Domain logic as stateless modules, state as parameters                        | Public endpoints, actor fields   |
-| `mixins/*.mo` | Public endpoints: authorize, delegate, map to a view                          | Domain logic, stable state       |
+| `mixins/*.mo` | Public endpoints: authorize, delegate, map to a view; state only it uses      | Domain logic, shared state       |
 | `main.mo`     | State declarations and `include`s                                             | **Any public method**, any logic |
 | `migrations/` | Applied (frozen) history plus at most one pending module, one module per file | Project imports                  |
 
