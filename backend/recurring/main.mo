@@ -100,20 +100,20 @@ persistent actor Recurring {
 
   // ─── Stable State ────────────────────────────────────────────────────────────
 
-  private var isPaused          : Bool        = false;
-  private var pauseExpiryNs     : ?Int        = null;
-  private var adminListEntries  : [Principal] = [];
-  private var adminInitialized  : Bool        = false;
+  private var isPaused : Bool;
+  private var pauseExpiryNs : ?Int;
+  private var adminListEntries : [Principal];
+  private var adminInitialized : Bool;
   /// H-20: Bootstrap nonce — must be set via setBootstrapNonce() before the
   /// first addAdmin() call. Consumed on first successful use.
-  private var bootstrapNonce    : ?Text       = null;
+  private var bootstrapNonce : ?Text;
   /// M8: property canister ID for live owner/manager checks — set post-deploy
   /// via setPropertyCanisterId(). Empty = local dev (falls back to homeowner == caller).
-  private var propCanisterId    : Text        = "";
+  private var propCanisterId : Text;
   // ─── Stable State ────────────────────────────────────────────────────────────
 
-  private let services = Map.empty<Text, RecurringService>();
-  private let visits   = Map.empty<Text, VisitLog>();
+  private let services : Map.Map<Text, RecurringService>;
+  private let visits : Map.Map<Text, VisitLog>;
 
   // Secondary indexes over `visits` (transient, rebuilt on every upgrade).
   // Writes go through Index.put / Index.delete so they stay in step.
@@ -136,17 +136,17 @@ persistent actor Recurring {
 
   // ─── Rate Limit (cycle-drain protection) ────────────────────────────────────
 
-  private let updateCallLimits : Map.Map<Text, (Nat, Int)> = Map.empty();
+  private let updateCallLimits : Map.Map<Text, (Nat, Int)>;
   /// Admin-adjustable rate limit — default 30/min.
-  private var maxUpdatesPerMin : Nat = 30;
+  private var maxUpdatesPerMin : Nat;
 
   /// Per-caller limit on the access-checked reads that are update calls (each
   /// one calls `property`), counted apart from writes. These reads are
   /// reachable through the ChatGPT/Claude connector (docs/AI_CONNECTORS.md).
   /// Admin-adjustable; 0 disables it. Changing this default only affects a
   /// fresh install.
-  private let readCallLimits : RateLimit.Limits = Map.empty();
-  private var maxReadsPerMin : Nat = 120;
+  private let readCallLimits : RateLimit.Limits;
+  private var maxReadsPerMin : Nat;
 
   private func tryConsumeReadSlot(caller: Principal) : Bool {
     if (isAdmin(caller)) return true;
@@ -201,7 +201,7 @@ persistent actor Recurring {
   };
 
   /// Bumped for every new service / visit id.
-  private var idSeq : Nat = 0;
+  private var idSeq : Nat;
 
   /// New service / visit id. The millisecond alone isn't unique: every
   /// message in one round shares it, so two services (or visits) created in

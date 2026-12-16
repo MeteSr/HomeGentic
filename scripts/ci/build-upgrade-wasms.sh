@@ -26,6 +26,7 @@ REPO_ROOT="$(git rev-parse --show-toplevel)"
 cd "$REPO_ROOT"
 
 MOC_OVERRIDE="${MOC:-}"
+source "$REPO_ROOT/scripts/lib/moc-migration.sh"   # migration_args
 
 tree_moc() {        # $1 tree — the moc that tree's mops.toml pins (or $MOC)
   local moc="$MOC_OVERRIDE"
@@ -46,7 +47,7 @@ package_flags() {   # $1 tree — resolved in that tree so a mops.toml change is
 }
 
 build_tree() {      # $1 tree, $2 output root
-  local tree="$1" out="$2" pkgs moc
+  local tree="$1" out="$2" pkgs moc mig
   pkgs=$(package_flags "$tree")
   moc=$(tree_moc "$tree") || exit 2
   echo "  moc: $("$moc" --version 2>/dev/null | head -1 || echo "$moc")"
@@ -55,7 +56,13 @@ build_tree() {      # $1 tree, $2 output root
       printf '  %-12s not in this tree — skipped\n' "$name"; continue
     fi
     mkdir -p "$out/$name"
-    if ! log=$(cd "$tree" && "$moc" --actor-idl did/ $pkgs "$main" -o "$out/$name/$name.wasm" 2>&1); then
+    # A canister on a migration chain is built with it, and marked so the
+    # upgrade tests can tell a pre-chain base (which can't upgrade to it).
+    mig=$(cd "$tree" && migration_args "$main")
+    rm -f "$out/$name/migration-chain"
+    [ -n "$mig" ] && touch "$out/$name/migration-chain"
+    # shellcheck disable=SC2086
+    if ! log=$(cd "$tree" && "$moc" --actor-idl did/ $pkgs $mig "$main" -o "$out/$name/$name.wasm" 2>&1); then
       echo "❌ $name failed to compile in $tree"; echo "$log" | grep -v -e 'warning \[' -e '^help:'; exit 1
     fi
     printf '  %-12s ✓\n' "$name"

@@ -123,61 +123,61 @@ persistent actor Photo {
 
   // ─── Stable State ────────────────────────────────────────────────────────────
 
-  private var photoCounter: Nat = 0;
-  private var isPaused: Bool = false;
-  private var pauseExpiryNs: ?Int = null;
-  private var adminListEntries: [Principal] = [];
-  private var auditCanisterId : ?Principal  = null;
+  private var photoCounter : Nat;
+  private var isPaused : Bool;
+  private var pauseExpiryNs : ?Int;
+  private var adminListEntries : [Principal];
+  private var auditCanisterId : ?Principal;
   /// H-20: Bootstrap nonce — must be set via setBootstrapNonce() before the
   /// first addAdmin() call when no admins exist yet.
-  private var bootstrapNonce: ?Text = null;
+  private var bootstrapNonce : ?Text;
   /// Payment canister ID — set post-deploy via setPaymentCanisterId().
   /// When set, uploadPhoto() cross-calls getTierForPrincipal(); without it every
   /// caller is treated as #Free (fail closed).
-  private var payCanisterId: Text = "";
+  private var payCanisterId : Text;
   /// Property canister ID — set post-deploy via setPropertyCanisterId().
   /// When set, uploadPhoto() uses the property owner's tier when the caller
   /// is a delegated manager, so managers don't need their own subscription.
-  private var propCanisterId: Text = "";
+  private var propCanisterId : Text;
   /// #716: job canister ID (setJobCanisterId / PUBLIC_CANISTER_ID:job). It
   /// vouches for a contractor uploading the final lien waiver of a job they
   /// signed (beginWaiverUpload). Empty = that path is off.
-  private var jobCanisterId: Text = "";
+  private var jobCanisterId : Text;
   // ─── Stable State ────────────────────────────────────────────────────────────
 
   /// Legacy store, kept only so upgrades stay compatible; always empty after
   /// postupgrade has moved its photos into `photoStore`.
-  private let photos      = Map.empty<Text, LegacyPhoto>();
-  private let photoStore  = Map.empty<Text, Photo>();
+  private let photos : Map.Map<Text, LegacyPhoto>;
+  private let photoStore : Map.Map<Text, Photo>;
   /// Duplicate detection, O(1). L-6: keyed "<owner principal>:<sha256>" so
   /// dedup is per uploader and nobody can squat another user's hash. Entries
   /// written before that change are keyed by the bare sha256 (see dupOf).
-  private let hashIndex   = Map.empty<Text, Text>();
-  private let photoRateLimits = Map.empty<Text, (Nat, Int)>();
+  private let hashIndex : Map.Map<Text, Text>;
+  private let photoRateLimits : Map.Map<Text, (Nat, Int)>;
   /// Photos whose bytes live in off-chain storage (the voice Worker's R2
   /// bucket) instead of `data`, which stays empty for them. Created by
   /// beginUpload; the Worker only accepts bytes that hash to `Photo.hash`.
-  private let offChainIds = Map.empty<Text, ()>();
+  private let offChainIds : Map.Map<Text, ()>;
   /// Principals (the voice Worker) allowed to call photoAccess.
-  private var photoRelays : [Principal] = [];
+  private var photoRelays : [Principal];
   /// CD-7 (cycle-drain audit 2026-10-31): on-chain uploads (bytes in this
   /// canister's heap) stay on while off-chain storage is being rolled out;
   /// an admin turns them off with setOnChainUploadsEnabled once R2 is live.
-  private var onChainUploadsEnabled : Bool = true;
+  private var onChainUploadsEnabled : Bool;
   /// Part 3 of the off-chain move: while on, the photo relay (the voice
   /// Worker's cron) copies on-chain photos to R2 (onChainPhotoPage) and then
   /// has this canister empty its copy (confirmOffChain). Off until an admin
   /// has taken a snapshot and turns it on. New stable var, inline initializer.
-  private var offChainMigrationEnabled : Bool = false;
+  private var offChainMigrationEnabled : Bool;
   /// X-1 (security review 2026-11-11): the migration and orphan sweep can
   /// empty on-chain bytes and drop records, so they answer only these
   /// principals (the Worker's cron key, PHOTO_CRON_IDENTITY_PEM) and admins,
   /// never the request-path photo relay. New stable vars, inline initializers.
-  private var cronRelays : [Principal] = [];
+  private var cronRelays : [Principal];
   /// Most photos confirmOffChain may empty, and dropUnuploadedPhotos may
   /// drop, per UTC day across all callers. Admin-tunable (setCronDailyLimits).
-  private var cronConfirmsPerDay : Nat = 20_000;
-  private var cronDropsPerDay : Nat = 1_000;
+  private var cronConfirmsPerDay : Nat;
+  private var cronDropsPerDay : Nat;
   /// M-1 (security audit 2026-11-10): photos that stay private to their
   /// uploader after the home changed hands. When the property canister
   /// reports a transfer (propertyTransferred), the previous household's
@@ -185,7 +185,7 @@ persistent actor Photo {
   /// uploader and admins can list, read, verify or delete them, and they no
   /// longer count toward the home's limits. A new stable map with an inline
   /// initializer; Photo itself is unchanged.
-  private let sealedIds = Map.empty<Text, ()>();
+  private let sealedIds : Map.Map<Text, ()>;
 
   // Secondary indexes (photo ids by jobId / propertyId), rebuilt on every upgrade.
   private transient let photosByJob      = Index.build(photoStore, func(p) { ?p.jobId });
@@ -412,9 +412,9 @@ persistent actor Photo {
 
   // ─── Update-call rate limit (cycle-drain protection) ────────────────────────
 
-  private let updateCallLimits : Map.Map<Text, (Nat, Int)> = Map.empty();
+  private let updateCallLimits : Map.Map<Text, (Nat, Int)>;
   /// Admin-adjustable rate limit — default 30/min.
-  private var maxUpdatesPerMin : Nat = 30;
+  private var maxUpdatesPerMin : Nat;
 
   private func tryConsumeUpdateSlot(caller: Principal) : Bool {
     if (isAdmin(caller)) return true;

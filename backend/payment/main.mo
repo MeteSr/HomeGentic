@@ -257,9 +257,9 @@ persistent actor Payment {
 
   // ─── State ───────────────────────────────────────────────────────────────────
 
-  private let subscriptions        = Map.empty<Principal, Subscription>();
-  private let agentCreditBalances  = Map.empty<Principal, AgentCreditBalance>();
-  private let errsByMethod : Map.Map<Text, Nat> = Map.empty();
+  private let subscriptions : Map.Map<Principal, Subscription>;
+  private let agentCreditBalances : Map.Map<Principal, AgentCreditBalance>;
+  private let errsByMethod : Map.Map<Text, Nat>;
 
   private func countError(method : Text) {
     let prev = errsByMethod.get(method).get(0);
@@ -267,16 +267,16 @@ persistent actor Payment {
   };
 
   // Admin
-  private var adminEntries      : [Principal]  = [];
-  private var adminInitialized  : Bool         = false;
+  private var adminEntries : [Principal];
+  private var adminInitialized : Bool;
   /// Kill switch — payment.mo previously had no way to halt outcall-triggering
   /// endpoints if something went wrong (runaway caller, Stripe/XRC incident).
-  private var isPaused          : Bool         = false;
-  private var pauseExpiryNs     : ?Int         = null;
+  private var isPaused : Bool;
+  private var pauseExpiryNs : ?Int;
   /// H-20: Bootstrap nonce — must be set via setBootstrapNonce() before the
   /// first initAdmins() call. Consumed on first successful use.
-  private var bootstrapNonce    : ?Text        = null;
-  private var auditCanisterId   : ?Principal   = null;
+  private var bootstrapNonce : ?Text;
+  private var auditCanisterId : ?Principal;
   // ── Ingress inspection ────────────────────────────────────────────────────
   /// Reject anonymous callers and zero-byte payloads before execution.
   /// Empty payload cannot be valid Candid for any method that takes a struct
@@ -294,7 +294,7 @@ persistent actor Payment {
   /// subscriptions, grant/consume agent credits and downgrade on cancellation.
   /// Relays may call exactly those functions — not addAdmin, configureStripe,
   /// grantSubscription, pause, etc.
-  private var stripeRelayEntries : [Principal] = [];
+  private var stripeRelayEntries : [Principal];
 
   private func isStripeRelay(caller: Principal) : Bool {
     Admin.contains(stripeRelayEntries, caller)
@@ -308,37 +308,34 @@ persistent actor Payment {
   /// reference such as "cs:<checkout session id>", "credits:<session id>" or
   /// "sub:<subscription id>:<period end>". Value = the principal credited.
   /// Never pruned, so a replayed verify / credit purchase / gift is a no-op.
-  private let consumedStripeRefs = Map.empty<Text, Principal>();
+  private let consumedStripeRefs : Map.Map<Text, Principal>;
   /// X-2 (security review 2026-11-11): the Stripe subscription id behind each
   /// principal's current plan, when Stripe sold it. A Stripe event can only
   /// end a plan listed here under the same id, so gifts, ICP payments,
   /// handoff years and admin grants are never wiped by an old subscription's
   /// cancellation or failed card. New stable var, inline initializer.
-  private let stripeSource = Map.empty<Principal, Text>();
+  private let stripeSource : Map.Map<Principal, Text>;
 
   // Stripe
-  private var stripeConfig        : ?StripeConfig                  = null;
-  private let pendingGifts        = Map.empty<Text, PendingGift>();  // key = giftToken
+  private var stripeConfig : ?StripeConfig;
+  private let pendingGifts : Map.Map<Text, PendingGift>;  // key = giftToken
   /// Free Pro year for a buyer who accepts a home's record at closing
   /// (grantHandoffYear): when each buyer got theirs, and when each property
   /// last gave one.
-  private let handoffGrantsByBuyer    = Map.empty<Principal, Int>();
-  private let handoffGrantsByProperty = Map.empty<Text, Int>();
+  private let handoffGrantsByBuyer : Map.Map<Principal, Int>;
+  private let handoffGrantsByProperty : Map.Map<Text, Int>;
 
   // ─── Rate Limit (cycle-drain protection) ────────────────────────────────────
 
-  private let updateCallLimits        : Map.Map<Text, (Nat, Int)> = Map.empty();
+  private let updateCallLimits : Map.Map<Text, (Nat, Int)>;
   // CallerGuard: prevents concurrent subscribe() calls from the same principal
   private transient let activeSubscribers       : Map.Map<Text, Bool>       = Map.empty();
-  private var maxUpdatesPerMin        : Nat = 30;
-  private var trustedCanisterEntries  : [Principal] = [];
+  private var maxUpdatesPerMin : Nat;
+  private var trustedCanisterEntries : [Principal];
 
   // Tiers are not pushed anywhere: property, quote, photo and bills read them
   // live via getTierForPrincipal().
 
-  /// Unused: neighbour referral credits were removed (2026-10-26). Kept so
-  /// the stable layout of deployed canisters doesn't change.
-  private var referralsCanisterId  : ?Text      = null;
 
   private func isTrustedCanister(p: Principal) : Bool {
     Admin.contains(trustedCanisterEntries, p)

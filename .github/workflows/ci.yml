@@ -175,6 +175,10 @@ jobs:
           # candid-compat.upgrade.test.ts: a deliberate interface break (every
           # client updated first) is reported instead of failing.
           ALLOW_CANDID_BREAK: ${{ contains(github.event.pull_request.labels.*.name, 'allow-candid-break') && '1' || '' }}
+          # A deliberate stable break (allow-stable-break label), e.g. moving a
+          # canister to a migration chain: upgrade suites skip a base that can
+          # only be reinstalled (tests/upgrade/__helpers__/chainJump.ts).
+          ALLOW_STABLE_BREAK: ${{ contains(github.event.pull_request.labels.*.name, 'allow-stable-break') && '1' || '' }}
 
   test-backend:
     runs-on: ubuntu-latest

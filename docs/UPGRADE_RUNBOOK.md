@@ -8,13 +8,13 @@ This document describes how HomeGentic canisters are upgraded safely and the sch
 
 Every canister is a `persistent actor` using Motoko's **enhanced orthogonal persistence (EOP)**. All `var`s are stable by default and survive upgrades as-is — there are no `preupgrade`/`postupgrade` hooks and no serialisation step. `transient` declarations reset on every upgrade (caches, install-time constants). The per-minute rate-limit maps are stable, not transient; turning one transient would drop a stable var, so they stay as they are.
 
-**Inline initializers run once.** A stable var's initializer (`var maxUpdatesPerMin = 30`, `platformFeeCents`, `lowCycleThresholdT`, the vetKD key names, …) runs at the first install only. Changing the default in code does nothing on a deployed canister: change the value with its admin setter, or move the value into a new stable var with a one-time, idempotent copy. The canisters don't use a migration chain (see CLAUDE.md), so there is no other place a new default would be applied.
+**Initial values come from the migration chain.** Each canister's stable fields are declared without initializers in `main.mo`; their values come from `backend/<name>/migrations/`, a chain of timestamped files that runs in full on a fresh install and, on an upgrade, runs only the files the canister hasn't applied yet (the `migrating-motoko-actors` skill). The chains were adopted on 2026-12-16 and start from an empty canister. A default set in the first migration (`maxUpdatesPerMin = 30`, `platformFeeCents`, the vetKD key names, …) is applied once: change it on a deployed canister with its admin setter, or with a new migration file that sets the new value.
 
 EOP checks compatibility when the new Wasm is installed: if the new stable types can't accept the old data (a new non-optional field on a record stored in a `Map`, a changed field type, a narrowed variant), the upgrade is **rejected** with `RTS error: Memory-incompatible program upgrade` and the canister keeps running the old version. The only way past that is a reinstall, which wipes the canister's data.
 
 **Safeguards:**
 - **`stable-compat-check` (CI).** `scripts/ci/check-stable-compat.sh` compiles every canister at the PR's base and head with `moc --stable-types` and fails the PR if `moc --stable-compatible` reports a break. An intentional break needs the `allow-stable-break` label.
-- **`scripts/deploy.sh`.** On testnet, an upgrade that fails with the error above is retried as a reinstall only for canisters listed in `TESTNET_REINSTALL_OK` (empty by default). On mainnet it never reinstalls.
+- **`scripts/deploy.sh`.** On testnet, an upgrade that fails with the error above is retried as a reinstall only for canisters listed in `TESTNET_REINSTALL_OK` (empty by default; all 20 for the one deploy that moves testnet to the migration chains, since a pre-chain build can't upgrade to a chain build). On mainnet it never reinstalls.
 - **Upgrade gate (deploy workflows).** Before deploying, the `upgrade-gate` job in `deploy-testnet.yml` and `deploy-mainnet.yml` runs `scripts/ci/upgrade-from-deployed.sh`. It builds the commit that is actually running (the newest `testnet-*` / `mainnet-*` tag, pushed after each deploy whose smoke test passed) and runs the PocketIC upgrade suites from it, including the one-time `postupgrade` data moves and the Candid check below. The PR checks only upgrade from the PR's base, so this is what catches a jump across several merges. If the gate fails, read its log before deploying. For a planned reinstall or interface break, dispatch the workflow with **allow_upgrade_break**. There is no tag before the first deploy through these workflows, and until then the gate skips.
 - **Candid compatibility (CI).** `candid-compat.upgrade.test.ts` checks each canister's new interface against the old build with the Candid subtyping rules (`opt` checked strictly). It fails on a removed method, a new required argument, a result field removed, or a new variant tag in a result. Store builds of the mobile app and the separately deployed Workers keep the old declarations, so update them first, then label the PR `allow-candid-break`.
 
@@ -32,7 +32,7 @@ EOP checks compatibility when the new Wasm is installed: if the new stable types
 
 The canister-level `SNAPSHOT_SCHEMA_VERSION : Nat` constant (a `transient let`, so a new value takes effect on upgrade) is stamped onto every new snapshot. Increment it any time `ReportSnapshot` gains a new required field.
 
-**Rule:** Don't change the fields of a stored record type, not even to add an optional `?T` field: EOP rejects that upgrade too. Keep new data in a new stable var with an inline initializer (for example a side `Map` keyed by the record's id), as CLAUDE.md describes.
+**Rule:** A change to a stored record type, even adding an optional `?T` field, is rejected by EOP unless a migration converts the data. Every canister has a migration chain (`backend/<name>/migrations`, CLAUDE.md → Migration chain): write the conversion as the next migration file (the `migrating-motoko-actors` skill), or keep new data in a new stable var, whose initial value also comes from a migration file.
 
 ---
 
@@ -192,7 +192,7 @@ restoring from the off-chain backups, key rotation and data-breach notices.
 
 ## Adding a New Field to ReportSnapshot
 
-1. Don't add it to `ReportSnapshot` itself (that breaks the upgrade). Add a new stable `Map` from snapshot ID to the new value, with an inline initializer; snapshots made before the change simply have no entry.
+1. Either add it to `ReportSnapshot` and convert the stored snapshots in a new migration file in `backend/report/migrations/`, or add a new stable `Map` from snapshot ID to the new value (declared without an initializer; the migration file supplies `Map.empty()`), so snapshots made before the change simply have no entry.
 2. Write the entry in `generateReport`.
 3. Read it back wherever the snapshot is returned (`getReport`, `applyDisclosure`), and include it in the API type the frontend sees if it needs it.
 4. Increment `SNAPSHOT_SCHEMA_VERSION` in the constants section.

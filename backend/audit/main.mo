@@ -35,20 +35,20 @@ persistent actor Audit {
 
   /// Legacy array store: every write copied the whole array. Kept only for
   /// upgrade compatibility; postupgrade drains it into `auditLog`.
-  private var entries          : [AuditEntry] = [];
+  private var entries : [AuditEntry];
   /// Entries keyed by id. Ids are consecutive, so the retained entries are
   /// always ids [first, nextId).
-  private let auditLog         = Map.empty<Nat, AuditEntry>();
-  private var nextId           : Nat          = 0;
-  private var admins           : [Principal]  = [];
-  private var adminInitialized : Bool         = false;
+  private let auditLog : Map.Map<Nat, AuditEntry>;
+  private var nextId : Nat;
+  private var admins : [Principal];
+  private var adminInitialized : Bool;
   /// H-20: Bootstrap nonce — must be set via setBootstrapNonce() before the
   /// first addAdmin() call. Consumed on first successful use.
-  private var bootstrapNonce   : ?Text        = null;
-  private var trustedCanisters : [Principal]  = [];
+  private var bootstrapNonce : ?Text;
+  private var trustedCanisters : [Principal];
   /// L7: registry of source-canister names. log() records the name registered
   /// for msg.caller (never the caller-supplied one).
-  private let trustedNames     = Map.empty<Principal, Text>();
+  private let trustedNames : Map.Map<Principal, Text>;
 
   // ── Internal helpers ───────────────────────────────────────────────────────
 

@@ -88,22 +88,25 @@ persistent actor class Auth(initDeployer : Principal) {
 
   // ─── Stable State (persists across upgrades) ─────────────────────────────────
 
-  private var isPaused: Bool = false;
-  private var pauseExpiryNs: ?Int = null;
-  // initDeployer is set atomically at install time — no open window for a
-  // first-caller race. On upgrade, stable storage restores the existing value.
-  private var admins: [Principal] = [initDeployer];
-  private var auditCanisterId : ?Principal = null;
+  private var isPaused : Bool;
+  private var pauseExpiryNs : ?Int;
+  // initDeployer becomes the first admin at install time — no open window for
+  // a first-caller race. A migration can't see the install argument, so the
+  // actor body seeds it, once (see seedDeployer at the end of the actor); on
+  // upgrade stable storage keeps the existing list.
+  private var admins : [Principal];
+  private var deployerSeeded : Bool;
+  private var auditCanisterId : ?Principal;
 
   /// Per-principal update-call rate limiting (cycle-drain protection).
-  private let updateCallLimits : Map.Map<Text, (Nat, Int)> = Map.empty();
+  private let updateCallLimits : Map.Map<Text, (Nat, Int)>;
 
   // ─── Stable State ────────────────────────────────────────────────────────────
 
   /// Map is stable directly (mo:core/Map uses a stable B-tree internally).
   /// No preupgrade serialisation required — eliminates the upgrade instruction-limit footgun.
-  private let users = Map.empty<Principal, UserProfile>();
-  private let errsByMethod : Map.Map<Text, Nat> = Map.empty();
+  private let users : Map.Map<Principal, UserProfile>;
+  private let errsByMethod : Map.Map<Text, Nat>;
 
   /// Voice-agent sessions: bearer token → owner. Lets the off-chain voice
   /// Worker learn which principal a request really comes from — the IC
@@ -112,12 +115,12 @@ persistent actor class Auth(initDeployer : Principal) {
   public type AgentSession = { owner : Principal; expiresAt : Int };
   /// Legacy maps keyed by the raw token. Nothing writes them any more:
   /// postupgrade moves their entries into the hashed maps below.
-  private let agentSessions       = Map.empty<Text, AgentSession>();
-  private let agentSessionByOwner = Map.empty<Principal, Text>();
+  private let agentSessions : Map.Map<Text, AgentSession>;
+  private let agentSessionByOwner : Map.Map<Principal, Text>;
   /// Sessions keyed by the hex SHA-256 of the token, so canister state (which
   /// node operators can read) never holds a usable bearer token.
-  private let agentSessionsByHash    = Map.empty<Text, AgentSession>();
-  private let agentSessionHashByOwner = Map.empty<Principal, Text>();
+  private let agentSessionsByHash : Map.Map<Text, AgentSession>;
+  private let agentSessionHashByOwner : Map.Map<Principal, Text>;
   private transient let AGENT_SESSION_TTL_NS : Int = 24 * 60 * 60 * 1_000_000_000;
 
   /// The off-chain services other than the voice Worker that accept a sign-in
@@ -128,12 +131,12 @@ persistent actor class Auth(initDeployer : Principal) {
   public type ServiceSession = { owner : Principal; expiresAt : Int; audience : ServiceAudience };
   /// Token hash → session, and "<principal>|<audience>" → token hash (one live
   /// token per principal and audience).
-  private let serviceSessionsByHash = Map.empty<Text, ServiceSession>();
-  private let serviceSessionHashByOwner = Map.empty<Text, Text>();
+  private let serviceSessionsByHash : Map.Map<Text, ServiceSession>;
+  private let serviceSessionHashByOwner : Map.Map<Text, Text>;
 
   /// Principals allowed to look up a user's email for notifications — the
   /// notification relay's identity (agents/notifications). Admin-managed.
-  private var notifierEntries : [Principal] = [];
+  private var notifierEntries : [Principal];
 
   private func countError(method : Text) {
     let prev = errsByMethod.get(method).get(0);
@@ -164,7 +167,7 @@ persistent actor class Auth(initDeployer : Principal) {
 
   /// Admin-adjustable rate limit — default 30/min. Lower for tighter protection,
   /// raise for bulk-operation accounts, set to 0 to disable enforcement.
-  private var maxUpdatesPerMin : Nat = 30;
+  private var maxUpdatesPerMin : Nat;
 
   /// Returns true and bumps the counter if the caller is under the 120/min limit.
   /// Admins are always exempt. Window resets after 60 s.
@@ -695,4 +698,12 @@ persistent actor class Auth(initDeployer : Principal) {
     auditCanisterId := Canisters.envPrincipal<system>("audit", auditCanisterId);
   };
   syncCanisterIds<system>();
+
+  /// The install argument is the first admin. Runs on install and on every
+  /// upgrade, but only the first run does anything, so an upgrade's argument
+  /// never adds an admin and a deployer that removed itself stays removed.
+  if (not deployerSeeded) {
+    admins := [initDeployer];
+    deployerSeeded := true;
+  };
 }

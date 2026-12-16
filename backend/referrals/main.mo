@@ -53,24 +53,24 @@ persistent actor Referrals {
 
   // ─── State ────────────────────────────────────────────────────────────────────
 
-  private var paymentCanisterId  : Text = "";
-  private var adminList          : [Text] = [];
-  private var adminInitialized   : Bool = false;
+  private var paymentCanisterId : Text;
+  private var adminList : [Text];
+  private var adminInitialized : Bool;
   /// H-20: Bootstrap nonce — must be set via setBootstrapNonce() before the
   /// first addAdmin() call. Consumed on first successful use.
-  private var bootstrapNonce     : ?Text = null;
-  private var codeCounter        : Nat = 0;
-  private var paused             : Bool = false;
-  private var pauseExpiryNs      : ?Int = null;
+  private var bootstrapNonce : ?Text;
+  private var codeCounter : Nat;
+  private var paused : Bool;
+  private var pauseExpiryNs : ?Int;
 
   // code  → referrer (Text principal)
-  private let codeOwner    = Map.empty<Text, Text>();
+  private let codeOwner : Map.Map<Text, Text>;
   // referrer (Text principal) → their code
-  private let referrerCode = Map.empty<Text, Text>();
+  private let referrerCode : Map.Map<Text, Text>;
   // referee  (Text principal) → Referral record
-  private let referralOf   = Map.empty<Text, Referral>();
+  private let referralOf : Map.Map<Text, Referral>;
   // principal (Text) → credit balance in cents
-  private let credits      = Map.empty<Text, Nat>();
+  private let credits : Map.Map<Text, Nat>;
 
   private transient let CREDIT_CENTS : Nat = 1000; // $10.00
 

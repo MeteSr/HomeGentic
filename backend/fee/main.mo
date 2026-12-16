@@ -117,20 +117,20 @@ persistent actor Fee {
 
   // ─── Stable State ────────────────────────────────────────────────────────────
 
-  private var feeCounter:        Nat = 0;
-  private var isPaused:          Bool = false;
-  private var pauseExpiryNs:     ?Int = null;
-  private var adminEntries:      [Principal] = [];
-  private var adminInitialized:  Bool = false;
+  private var feeCounter : Nat;
+  private var isPaused : Bool;
+  private var pauseExpiryNs : ?Int;
+  private var adminEntries : [Principal];
+  private var adminInitialized : Bool;
   /// H-20: Bootstrap nonce — must be set via setBootstrapNonce() before the
   /// first initAdmins() call. Consumed on first successful use.
-  private var bootstrapNonce:    ?Text = null;
-  private var listingCanisterId: Text = "";
+  private var bootstrapNonce : ?Text;
+  private var listingCanisterId : Text;
 
-  private let fees = Map.empty<Text, FeeRecord>();
+  private let fees : Map.Map<Text, FeeRecord>;
   /// S-8 (security audit 2026-11-30): feeId → the Stripe payment that paid
   /// the platform fee, so a second payment for the same fee is refunded.
-  private let platformFeePayments = Map.empty<Text, Text>();
+  private let platformFeePayments : Map.Map<Text, Text>;
 
   // Secondary indexes over `fees` (transient, rebuilt on every upgrade).
   // Writes go through Index.put / Index.delete so they stay in step.
@@ -139,29 +139,29 @@ persistent actor Fee {
     (feesByAgent, func(r : FeeRecord) : ?Text { ?r.agentId.toText() }),
   ]);
   /// requestId → feeId, so a second recordFeeOwed for the same request is rejected.
-  private let feeByRequest = Map.empty<Text, Text>();
+  private let feeByRequest : Map.Map<Text, Text>;
 
   // ─── Referral fees (Contractor Free) ─────────────────────────────────────────
 
-  private var quoteCanisterId:      Text = "";
-  private var jobCanisterId:        Text = "";
+  private var quoteCanisterId : Text;
+  private var jobCanisterId : Text;
   /// Identities allowed to save cards and report charges (the voice Worker).
-  private var referralRelayEntries: [Principal] = [];
-  private var referralCounter:      Nat = 0;
+  private var referralRelayEntries : [Principal];
+  private var referralCounter : Nat;
 
   /// quoteId → bid.
-  private let referralBids  = Map.empty<Text, ReferralBid>();
+  private let referralBids : Map.Map<Text, ReferralBid>;
   /// feeId → fee.
-  private let referralFees  = Map.empty<Text, ReferralFee>();
+  private let referralFees : Map.Map<Text, ReferralFee>;
   /// quoteId → feeId: one fee per bid.
-  private let referralFeeByQuote = Map.empty<Text, Text>();
+  private let referralFeeByQuote : Map.Map<Text, Text>;
   /// jobId → feeId: one fee per verified job.
-  private let referralFeeByJob   = Map.empty<Text, Text>();
-  private let referralCards = Map.empty<Principal, ReferralCard>();
+  private let referralFeeByJob : Map.Map<Text, Text>;
+  private let referralCards : Map.Map<Principal, ReferralCard>;
   /// feeId → when an in-app payment (quote canister) last claimed it. A held
   /// fee is not charged to the saved card while the payment is in progress;
   /// the hold lapses after IN_APP_HOLD_NS (an abandoned checkout).
-  private let inAppHolds = Map.empty<Text, Int>();
+  private let inAppHolds : Map.Map<Text, Int>;
 
   private transient let bidsByContractor = Index.empty();
   private transient let bidIndexes : [Index.Keyed<ReferralBid>] = Index.indexed(referralBids, [
@@ -183,8 +183,8 @@ persistent actor Fee {
   /// A bank payment takes up to about a week to clear; two covers retries.
   private transient let IN_APP_HOLD_NS : Int = 14 * DAY_NS;
 
-  private let updateCallLimits = Map.empty<Text, (Nat, Int)>();
-  private var maxUpdatesPerMin : Nat = 30;
+  private let updateCallLimits : Map.Map<Text, (Nat, Int)>;
+  private var maxUpdatesPerMin : Nat;
 
   // ─── Private Helpers ─────────────────────────────────────────────────────────
 

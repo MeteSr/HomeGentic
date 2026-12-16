@@ -183,12 +183,12 @@ persistent actor MarketIntelligence {
   /// vetKD master key. "test_key_1" is the IC's test key; production deploys set
   /// "key_1" via setVetkdKeyName (scripts/deploy.sh does this for ic). Stored —
   /// not a constant — so it can be changed without reinstalling.
-  private var vetkdKeyName : Text = "test_key_1";
+  private var vetkdKeyName : Text;
   /// H2/V-1: vetkd_derive_key fee, as the IC prices it for this key (a flat
   /// 10B made every key_1 derive fail). Unused cycles are refunded.
   private func vetkdDeriveCycles() : Nat { ThresholdCost.vetkdDerive(vetkdKeyName) };
   /// M12: per-principal cap on vetKD derives (each one burns cycles).
-  private let deriveLimits = Map.empty<Principal, (Nat, Int)>();
+  private let deriveLimits : Map.Map<Principal, (Nat, Int)>;
   /// CD-2 (cycle-drain audit 2026-10-31): 3 a day is plenty to read your own
   /// score; the canister-wide budget below is what bounds spend, since
   /// principals are free.
@@ -203,35 +203,35 @@ persistent actor MarketIntelligence {
 
   // ─── Stable State ─────────────────────────────────────────────────────────────
 
-  private var isPaused:          Bool = false;
-  private var pauseExpiryNs:     ?Int = null;
-  private var adminListEntries: [Principal] = [];
+  private var isPaused : Bool;
+  private var pauseExpiryNs : ?Int;
+  private var adminListEntries : [Principal];
   /// H-20: Bootstrap nonce — must be set via setBootstrapNonce() before the
   /// first addAdmin() call. Consumed on first successful use.
-  private var bootstrapNonce: ?Text = null;
+  private var bootstrapNonce : ?Text;
   /// Canister IDs for computePropertyScore — set post-deploy via setXxxCanisterId().
-  private var propCanisterId : Text = "";
-  private var jobCanisterId  : Text = "";
+  private var propCanisterId : Text;
+  private var jobCanisterId : Text;
   /// M12: the listing canister may compute any property's score (FSBO index).
-  private var listingCanisterId : Text = "";
+  private var listingCanisterId : Text;
   /// R2: the report canister computes the score it stores on certificates.
-  private var reportCanisterId : Text = "";
+  private var reportCanisterId : Text;
   // ─── Stable State ────────────────────────────────────────────────────────────
 
-  private let snapshots  = Map.empty<Text, MarketSnapshot>();
+  private let snapshots : Map.Map<Text, MarketSnapshot>;
 
   // Neighbourhood score store (4.3.4).
   // All let/var declarations in a persistent actor are automatically stable —
   // no upgrade hooks needed per stable-memory skill guidance.
-  private let scoreStore = Map.empty<Principal, StoredScore>();
+  private let scoreStore : Map.Map<Principal, StoredScore>;
   /// Legacy zip → [principals] index. postupgrade moves it into zipMembers and
   /// empties it; kept declared because dropping a stable variable is a
   /// stable-memory break (CLAUDE.md).
-  private let zipIndex   = Map.empty<Text, [Principal]>();
+  private let zipIndex : Map.Map<Text, [Principal]>;
   /// CD-10 (cycle-drain audit 2026-10-31): zip → principals scored there, as
   /// a set. The array copied itself on every join and was scanned on every
   /// move and deletion. A principal is only ever in its current score's zip.
-  private let zipMembers = Map.empty<Text, Set.Set<Principal>>();
+  private let zipMembers : Map.Map<Text, Set.Set<Principal>>;
 
   private func joinZip(zip : Text, p : Principal) {
     switch (zipMembers.get(zip)) {
@@ -304,9 +304,9 @@ persistent actor MarketIntelligence {
 
   // ─── Rate Limit (cycle-drain protection) ────────────────────────────────────
 
-  private let updateCallLimits : Map.Map<Text, (Nat, Int)> = Map.empty();
+  private let updateCallLimits : Map.Map<Text, (Nat, Int)>;
   /// Admin-adjustable rate limit — default 30/min.
-  private var maxUpdatesPerMin : Nat = 30;
+  private var maxUpdatesPerMin : Nat;
   // ── Ingress inspection ────────────────────────────────────────────────────
   /// Reject anonymous callers and zero-byte payloads before execution.
   /// Empty payload cannot be valid Candid for any method that takes a struct
