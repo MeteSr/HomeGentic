@@ -77,6 +77,10 @@ export interface UseVoiceAgentReturn {
   stopListening:      () => void;
   reset:              () => void;
   sendChat:           (text: string) => Promise<void>;
+  /** Ask the assistant a typed question (the mic calls the same loop). */
+  ask:                (text: string) => Promise<void>;
+  /** A link a tool handed back (e.g. where to add photos), shown as a button under the answer. */
+  actionLink:         AgentLink | null;
   attachImage:        (file: File) => Promise<void>;
   clearImage:         () => void;
   sendImageToAgent:   (userText: string) => void;
@@ -91,11 +95,40 @@ export interface UseVoiceAgentReturn {
   buyCredits:         (packSize: 25 | 100) => Promise<void>;
 }
 
+interface AgentLink {
+  /** A path inside the app, always starting with a single "/". */
+  href:  string;
+  label: string;
+}
+
 // ── Config ─────────────────────────────────────────────────────────────────────
 
 const PROXY_URL     = (import.meta as any).env?.VITE_VOICE_AGENT_URL  ?? "http://localhost:8787";
 const VOICE_API_KEY = (import.meta as any).env?.VITE_VOICE_AGENT_API_KEY ?? "";
 const MAX_TURNS    = 5;
+/** Earlier question-and-answer pairs sent with a follow-up, so "and the roof?" works. */
+const MEMORY_EXCHANGES = 3;
+const MEMORY_CHARS     = 2_000;
+
+/**
+ * One id per question: the Worker counts the first request that carries it
+ * and not the tool round trips that follow (one question = one assistant call).
+ */
+function newQuestionId(): string {
+  const c = globalThis.crypto;
+  if (typeof c?.randomUUID === "function") return c.randomUUID();
+  const bytes = new Uint8Array(16);
+  c.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** A tool's link, only when it stays inside the app. */
+function agentLinkFrom(data: Record<string, unknown> | undefined): AgentLink | null {
+  const link = data?.link as { href?: unknown; label?: unknown } | undefined;
+  if (!link || typeof link.href !== "string" || typeof link.label !== "string") return null;
+  if (!link.href.startsWith("/") || link.href.startsWith("//") || link.href.includes("\\")) return null;
+  return { href: link.href, label: link.label.slice(0, 80) };
+}
 
 // ── Context HMAC signing ──────────────────────────────────────────────────────
 // Signs the serialised context with VOICE_API_KEY using HMAC-SHA-256.
@@ -176,6 +209,11 @@ export function useVoiceAgent(): UseVoiceAgentReturn {
   const [pendingImage,    setPendingImage]   = useState<{ base64: string; mimeType: string } | null>(null);
   const [pendingProposal, setPendingProposal] = useState<PendingProposal | null>(null);
   const [pendingPlan,     setPendingPlan]    = useState<AssistantPlan | null>(null);
+  const [actionLink,      setActionLink]     = useState<AgentLink | null>(null);
+  // The last few questions and answers, sent with the next question; cleared by reset().
+  const memoryRef = useRef<MessageParam[]>([]);
+  // True when the current question was spoken: only spoken questions are answered aloud.
+  const spokenRef = useRef(false);
   // Settles the review card: the ticked step indexes, or null when declined.
   const planDecisionRef = useRef<((approved: number[] | null) => void) | null>(null);
   // Bumped by reset(), so a loop waiting on a dismissed card stops quietly.
@@ -429,6 +467,7 @@ export function useVoiceAgent(): UseVoiceAgentReturn {
   // ── TTS ───────────────────────────────────────────────────────────────────────
 
   const speak = useCallback((text: string) => {
+    if (!spokenRef.current) return;
     setState("speaking");
     window.speechSynthesis.cancel();
 
@@ -561,7 +600,9 @@ export function useVoiceAgent(): UseVoiceAgentReturn {
   const runAgentLoop = useCallback(async (userMessage: string, image?: { base64: string; mimeType: string }) => {
     setState("processing");
     setResponse("");
+    setActionLink(null);
     const run = loopRunRef.current;
+    const questionId = newQuestionId();
 
     try {
       const context = await buildContext();
@@ -580,7 +621,7 @@ export function useVoiceAgent(): UseVoiceAgentReturn {
         ? buildImageUserMessage(userMessage, image.base64, image.mimeType) as unknown as MessageParam
         : { role: "user", content: userMessage };
 
-      const messages: MessageParam[] = [firstMessage];
+      const messages: MessageParam[] = [...memoryRef.current, firstMessage];
 
       for (let turn = 0; turn < MAX_TURNS; turn++) {
         const res = await fetchWithAgentSession(`${PROXY_URL}/api/agent`, {
@@ -592,7 +633,7 @@ export function useVoiceAgent(): UseVoiceAgentReturn {
             ...(hmac         ? { "x-context-hmac": hmac }       : {}),
             "x-subscription-tier": tier,
           },
-          body: JSON.stringify({ messages, context }),
+          body: JSON.stringify({ messages, context, questionId }),
         });
 
         const refusal = await aiRefusalMessage(res);
@@ -614,6 +655,13 @@ export function useVoiceAgent(): UseVoiceAgentReturn {
         if (data.type === "answer") {
           setResponse(data.text);
           speak(data.text);
+          if (loopRunRef.current === run) {
+            memoryRef.current = [
+              ...memoryRef.current,
+              { role: "user" as const, content: userMessage.slice(0, MEMORY_CHARS) },
+              { role: "assistant" as const, content: String(data.text ?? "").slice(0, MEMORY_CHARS) },
+            ].slice(-2 * MEMORY_EXCHANGES);
+          }
           return;
         }
 
@@ -647,6 +695,8 @@ export function useVoiceAgent(): UseVoiceAgentReturn {
                   }
                 }
                 const result = await executeTool(tc.name, tc.input);
+                const link = result.success ? agentLinkFrom(result.data) : null;
+                if (link) setActionLink(link);
 
                 // If propose_job returned a staged proposal, surface it in the UI
                 if (tc.name === "propose_job" && result.success && result.data?.__pendingProposal) {
@@ -699,7 +749,17 @@ export function useVoiceAgent(): UseVoiceAgentReturn {
 
   // ── Multi-step tasks ─────────────────────────────────────────────────────────
 
+  const ask = useCallback(async (text: string) => {
+    const q = text.trim();
+    if (!q) return;
+    spokenRef.current = false;
+    setTranscript(q);
+    setError(null);
+    await runAgentLoop(q);
+  }, [runAgentLoop]);
+
   const runTask = useCallback(async (kind: TaskKind, home: { id: string; address: string }, said?: string) => {
+    spokenRef.current = false;
     setTranscript(said?.trim() || TASK_LABELS[kind]);
     setError(null);
     await runAgentLoop(taskRequest(kind, home, said));
@@ -737,6 +797,7 @@ export function useVoiceAgent(): UseVoiceAgentReturn {
 
     recognition.onend = () => {
       const text = finalTranscriptRef.current.trim();
+      spokenRef.current = true;
       if (text) runAgentLoop(text);
       else setState("idle");
     };
@@ -757,6 +818,9 @@ export function useVoiceAgent(): UseVoiceAgentReturn {
 
   const reset = useCallback(() => {
     loopRunRef.current++;
+    memoryRef.current = [];
+    spokenRef.current = false;
+    setActionLink(null);
     planDecisionRef.current?.(null);
     setPendingPlan(null);
     recognitionRef.current?.abort();
@@ -815,7 +879,7 @@ export function useVoiceAgent(): UseVoiceAgentReturn {
     state, transcript, response, error, isSupported,
     alerts, history, clearHistory, pendingImage,
     pendingProposal, pendingPlan, creditBalance, quotaExhausted, fallbackNotice,
-    startListening, stopListening, reset, sendChat,
+    startListening, stopListening, reset, sendChat, ask, actionLink,
     attachImage, clearImage, sendImageToAgent,
     confirmProposal, dismissProposal, approvePlan, dismissPlan, runTask, buyCredits,
   };

@@ -123,9 +123,12 @@ describe("upload_photos tool (15.7.9)", () => {
     expect(() => getTool("upload_photos")).not.toThrow();
   });
 
-  it("has a description mentioning deep link or camera", () => {
+  it("says it returns a link the user taps, not that it uploads anything", () => {
     const desc = getTool("upload_photos").description.toLowerCase();
-    expect(desc).toMatch(/deep.?link|camera|photos?\s+screen/);
+    expect(desc).toMatch(/link/);
+    expect(desc).toMatch(/cannot (take|upload|capture)/);
+    // The web app opens the job's home page, not a native camera screen.
+    expect(desc).not.toMatch(/native camera/);
   });
 
   it("requires job_id", () => {

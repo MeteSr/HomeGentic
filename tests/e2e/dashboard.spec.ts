@@ -144,9 +144,24 @@ test.describe("DashboardPage — /dashboard (v3 left nav)", () => {
     await expect(page.getByPlaceholder(/ask about your home/i)).toBeVisible();
   });
 
-  test("typing a question in the ask bar routes to a panel", async ({ page }) => {
+  // Ease-of-use audit 2026-12-16: typing reaches the assistant, as the mic does,
+  // and the panel the question is about is offered under the answer.
+  test("a typed question goes to the assistant, which can then open the matching panel", async ({ page }) => {
+    const bodies: any[] = [];
+    await page.route("**/api/agent", async (route) => {
+      bodies.push(route.request().postDataJSON());
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ type: "answer", text: "You've spent $4,200 on logged jobs." }),
+      });
+    });
     await page.getByPlaceholder(/ask about your home/i).fill("how much have I spent");
     await page.keyboard.press("Enter");
+    await expect(page.getByText("You've spent $4,200 on logged jobs.")).toBeVisible();
+    expect(bodies[0].messages.at(-1)).toEqual({ role: "user", content: "how much have I spent" });
+    expect(bodies[0].questionId).toMatch(/^[A-Za-z0-9-]{16,64}$/);
+    await page.getByRole("button", { name: "Open the Spend panel" }).click();
     await expect(page.getByText("All logged jobs, by trade.")).toBeVisible();
   });
 

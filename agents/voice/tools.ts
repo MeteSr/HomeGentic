@@ -816,10 +816,10 @@ If the score is below 70, suggest one specific action to improve it.`,
   // ── 15.7.9 ───────────────────────────────────────────────────────────────────
   {
     name: "upload_photos",
-    description: `Return a deep link to the native camera screen so the user can upload photos to a job.
+    description: `Return a link to the page where the user adds photos to one of their jobs; the app shows it as a button under your answer.
 
-The agent cannot capture photos directly — use this tool to hand off to the camera screen.
-After returning the deep link, say: "Tap that link to open the camera and add photos directly to this job."
+You cannot take or upload photos yourself, so use this to hand off.
+After it returns, say in one sentence that the button below opens the job so they can add the photos.
 
 Use this when the user wants to attach a photo, receipt image, or documentation to a specific job.`,
     parameters: {

@@ -116,11 +116,14 @@ const KEYS: { k: PanelKey; words: string[] }[] = [
   { k: "property", words: ["property", "house", "home", "built", "age", "depreciation"] },
 ];
 
-function routeQuery(q: string): PanelKey {
+/** The panel a question is about, offered as a shortcut under the assistant's answer. */
+function routeQuery(q: string): PanelKey | null {
   const low = q.toLowerCase();
   const hit = KEYS.find((e) => e.words.some((w) => low.indexOf(w) > -1));
-  return hit ? hit.k : "score";
+  return hit ? hit.k : null;
 }
+
+const titleCase = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
 
 // ── Small presentational bits ────────────────────────────────────────────────
 
@@ -407,6 +410,7 @@ export function DashboardV3() {
   ]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const activePanel: PanelData | null = activeKey ? panels[activeKey] : null;
+  const suggestedPanel = voice.transcript ? routeQuery(voice.transcript) : null;
   const isVoiceActive = voice.state !== "idle" || !!voice.transcript || !!voice.response || !!voice.error;
   const mode: "idle" | "voice" | "panel" | "answer" =
     activePanel ? "panel" : answer ? "answer" : isVoiceActive ? "voice" : "idle";
@@ -440,7 +444,12 @@ export function DashboardV3() {
       setQuery("");
       return;
     }
-    goPanel(routeQuery(q));
+    // Everything else goes to the assistant, typed or spoken alike (ease-of-use
+    // audit 2026-12-16, E1); the matching panel is offered under its answer.
+    setActiveKey(null);
+    setAnswerSystem(null);
+    setQuery("");
+    void voice.ask(q);
   };
 
   const pendingCount = pendingProposals.length;
@@ -710,8 +719,24 @@ export function DashboardV3() {
                         ))}
                       </div>
                     )}
-                    {voice.response && (
-                      <div style={{ font: "700 clamp(21px,3vw,29px)/1.2 'Bricolage Grotesque',system-ui,sans-serif", color: "var(--hg-ink)", letterSpacing: "-.03em", marginTop: 12 }}>{voice.response}</div>
+                    <div aria-live="polite">
+                      {voice.response && (
+                        <div style={{ font: "700 clamp(21px,3vw,29px)/1.2 'Bricolage Grotesque',system-ui,sans-serif", color: "var(--hg-ink)", letterSpacing: "-.03em", marginTop: 12 }}>{voice.response}</div>
+                      )}
+                    </div>
+                    {(voice.actionLink || suggestedPanel) && voice.state !== "listening" && (
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
+                        {voice.actionLink && (
+                          <button type="button" onClick={() => navigate(voice.actionLink!.href)} style={{ minHeight: 36, padding: "0 16px", borderRadius: 100, background: "#2B34FF", border: "none", color: "#fff", font: "600 12.5px/1 'Hanken Grotesk',sans-serif", cursor: "pointer" }}>
+                            {voice.actionLink.label}
+                          </button>
+                        )}
+                        {suggestedPanel && (
+                          <button type="button" onClick={() => goPanel(suggestedPanel)} aria-label={`Open the ${titleCase(panels[suggestedPanel].chip)} panel`} style={{ minHeight: 36, padding: "0 14px", borderRadius: 100, background: "transparent", border: "1.5px solid var(--hg-line-2)", color: "var(--hg-ink-2)", font: "500 11px/1 'JetBrains Mono',monospace", letterSpacing: ".08em", cursor: "pointer" }}>
+                            OPEN {panels[suggestedPanel].chip}
+                          </button>
+                        )}
+                      </div>
                     )}
                     {voice.error && (
                       <div style={{ font: "400 13.5px/1.55 'Hanken Grotesk',sans-serif", color: "var(--hg-bad)", marginTop: 9 }}>{voice.error}</div>
@@ -904,7 +929,7 @@ export function DashboardV3() {
             )}
           </div>
           <div style={{ font: "400 11px/1.5 'JetBrains Mono',monospace", color: "var(--hg-muted)", marginTop: 9, textAlign: "center" }}>
-            Press the mic, or type a question and hit enter
+            {voice.isSupported ? "Type or press the mic" : "Type"} to ask a question or get something done
             {/* docs/AI_CONNECTORS.md: offer the user's own assistant before they spend in-app questions. */}
             {connectorsLive() && (isConnectorConnected() ? (
               <>

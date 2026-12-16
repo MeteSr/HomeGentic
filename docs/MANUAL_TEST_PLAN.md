@@ -708,9 +708,14 @@ saved.
 
 | # | Step | Expected |
 |---|---|---|
-| 1 | On `/dashboard`, type "What needs attention at my house?" in "Ask about your home" | An answer card using this home's real records; read aloud |
-| 2 | Ask it to log a job | It asks you to confirm before writing anything |
-| 3 | Ask something off-topic | Answers within scope; doesn't invent home data |
+| 1 | On `/dashboard`, type "What needs attention at my house?" in "Ask about your home" and press Enter | An answer using this home's real records; a typed question is not read aloud |
+| 2 | Follow up with "and how much would that cost?" | It answers about the same thing (it remembers the last three questions until you close the answer) |
+| 3 | Ask "how much have I spent?" | An answer, plus an "OPEN SPEND" button that opens the Spend panel |
+| 4 | Ask "what's my score?" | The score and grade, without asking you to allow anything |
+| 5 | Ask "add photos to my last job" | A button that opens that home's Timeline, where the job's photos are added |
+| 6 | Ask it to log a job | It asks you to confirm before writing anything |
+| 7 | Ask something off-topic | Answers within scope; doesn't invent home data |
+| 8 | On a Free account, note "AI CALLS LEFT", ask a question that looks something up, then reload | The count went down by one, not by the number of lookups |
 
 ### AI-02 — Voice · P1 · Web
 Run MT-06 with a real microphone.
