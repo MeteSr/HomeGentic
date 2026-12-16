@@ -58,6 +58,20 @@ export function sanitiseContext(ctx: any, principal: string): any {
       }))
     : undefined;
 
+  // The page the user asked from: an in-app path only, and the home only when it's one of theirs.
+  const page = (() => {
+    const raw = ctx.page;
+    if (!raw || typeof raw !== "object") return undefined;
+    const path = clampStr(raw.path, 120);
+    if (!/^\/(?!\/)[A-Za-z0-9/_\-?=&.%]*$/.test(path)) return undefined;
+    const homeId = clampStr(raw.homeId, 64);
+    return {
+      path,
+      label: quoteUntrusted(raw.label, 60),
+      ...(homeId && properties.some((p: { id: string }) => p.id === homeId) ? { homeId } : {}),
+    };
+  })();
+
   // buildSystemPrompt reads these unguarded, so a client that omits one must
   // not crash the stream.
   return {
@@ -65,6 +79,7 @@ export function sanitiseContext(ctx: any, principal: string): any {
     properties,
     recentJobs,
     openQuoteRequests,
+    page,
     expiringWarranties: clampArr(ctx.expiringWarranties, 50),
     pendingSignatureJobIds: clampArr(ctx.pendingSignatureJobIds, 100),
     openQuoteCount: clampNum(ctx.openQuoteCount, 10_000),

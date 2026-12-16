@@ -276,3 +276,26 @@ describe("Layout user menu", () => {
     expect(screen.getByRole("button", { name: /test-pri/i })).toBeInTheDocument();
   });
 });
+
+// ─── The assistant on every page (ease-of-use audit 2026-12-16, step 3) ─────
+
+describe("Layout — assistant", () => {
+  it("homeowners and contractors get an Ask button in both headers", () => {
+    mockProfile = { role: "Homeowner", email: "test@example.com" };
+    mockProperties = [];
+    renderNav("/jobs");
+    expect(screen.getAllByRole("button", { name: /^ask the assistant/i })).toHaveLength(2);
+  });
+
+  it("contractors get it on their dashboard too", () => {
+    mockProfile = { role: "Contractor", email: "test@example.com" };
+    renderNav("/contractor-dashboard");
+    expect(screen.getAllByRole("button", { name: /^ask the assistant/i }).length).toBeGreaterThan(0);
+  });
+
+  it("realtors don't (the assistant has no realtor tools)", () => {
+    mockProfile = { role: "Realtor", email: "test@example.com" };
+    renderNav("/agents/browse");
+    expect(screen.queryByRole("button", { name: /^ask the assistant/i })).toBeNull();
+  });
+});

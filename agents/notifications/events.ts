@@ -191,6 +191,8 @@ export function firstWeekPayloads(propertyId: string, address: string): Record<"
       title: "Welcome to HomeGentic",
       body:  `Your record for ${home} is started. Two things fill it in fastest: confirm when your main systems ` +
              "were installed, so forecasts start from real years, and log one past job to get your first HomeGentic Score. " +
+             "You can also type or say what you need to the assistant, like \"log a plumber visit yesterday for $300\", " +
+             "from any page (press Ctrl K, or ⌘K on a Mac). " +
              "Unless you turn it off in Settings, a Home Pulse email comes each Monday with what's due on your home.",
       route: `systems/${propertyId}`, data,
     },

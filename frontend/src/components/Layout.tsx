@@ -37,6 +37,7 @@ import { UserMenuPopover } from "./UserMenuPopover";
 import { deriveEvents } from "@/services/activityFeed";
 import { V2_COLORS, V2_FONTS } from "@/theme";
 import { Main } from "./MainLandmark";
+import { AssistantButton, AssistantDock } from "@/components/assistant/AssistantDock";
 import {
   BrandMark, HeaderDivider, RailChipCount, railChipStyle,
   RAIL_WIDTH, SHELL_GUTTER, RAIL_GAP,
@@ -133,6 +134,9 @@ export function Layout({ children, hideSidebar = false }: { children: React.Reac
   const isRealtor     = profile?.role === "Realtor";
   const isHomeowner  = !isContractor && !isRealtor;
 
+  // The assistant has homeowner and contractor tools only.
+  const hasAssistant = !isRealtor;
+
   const atPropertyLimit  = properties.length >= (TIER_PROPERTY_LIMIT[userTier] ?? Infinity);
   const dashboardPath = isContractor ? "/contractor-dashboard" : isRealtor ? "/agents/browse" : "/dashboard";
 
@@ -214,6 +218,7 @@ export function Layout({ children, hideSidebar = false }: { children: React.Reac
           {activeLink?.label ?? ""}
         </div>
 
+        {hasAssistant && <AssistantButton />}
         <button
           onClick={openFeed}
           aria-label="Activity"
@@ -316,6 +321,8 @@ export function Layout({ children, hideSidebar = false }: { children: React.Reac
             Home<span style={{ color: V2_COLORS.blue, fontStyle: "normal", fontWeight: 700 }}>Gentic™</span>
           </Link>
 
+          {hasAssistant && <AssistantButton compact />}
+
           {/* Bell */}
           <button
             onClick={openFeed}
@@ -386,6 +393,8 @@ export function Layout({ children, hideSidebar = false }: { children: React.Reac
           );
         })()}
       </div>
+
+      {hasAssistant && <AssistantDock pageLabel={activeLink?.label ?? ""} />}
 
       {/* Upgrade modal — triggered from user menu */}
       <UpgradeModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />

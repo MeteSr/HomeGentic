@@ -76,6 +76,8 @@ describe("first home added", () => {
     expect(welcome.title).toBe("Welcome to HomeGentic");
     expect(welcome.body).toContain("12 Elm St");
     expect(welcome.body).toMatch(/Monday/);
+    // Ease-of-use audit 2026-12-16: say that the assistant can do things, not only answer.
+    expect(welcome.body).toMatch(/type or say[^.]*assistant[^.]*any page/i);
     expect(welcome.route).toBe("systems/PROP_1");
     expect(shutoffs.route).toBe("guide/PROP_1");
     expect(shutoffs.body).toMatch(/water shutoff/i);

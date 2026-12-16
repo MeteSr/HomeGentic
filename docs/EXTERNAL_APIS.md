@@ -167,7 +167,7 @@ document classification, negotiation analysis, and maintenance digest generation
 **Used in:**
 - `agents/voice/anthropicProvider.ts` — API client
 - `agents/voice/src/index.ts` (Cloudflare Worker) — the AI endpoints (`/api/chat`,
-  `/api/agent`, `/api/maintenance/chat`, `/api/classify`, `/api/pulse`,
+  `/api/agent`, `/api/classify`, `/api/pulse`,
   `/api/negotiate`, `/api/extract-document`, `/api/extract-bill`, and others)
 
 **Notes:** The voice agent runs outside ICP (Cloudflare Worker in production) and

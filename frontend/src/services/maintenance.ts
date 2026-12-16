@@ -439,50 +439,6 @@ function createMaintenanceService() {
     scheduleStore.delete(entryId);
   },
 
-  /** Stream a chat message to the maintenance AI advisor. */
-  async *chat(
-    message: string,
-    context: { yearBuilt: number; propertyAddress?: string; report?: MaintenanceReport }
-  ): AsyncGenerator<string> {
-    const agentUrl =
-      import.meta.env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
-
-    const { voiceAgentHeaders, voiceAgentFetch } = await import("./voiceAgentHeaders");
-    const res = await voiceAgentFetch(`${agentUrl}/api/maintenance/chat`, {
-      method:  "POST",
-      headers: voiceAgentHeaders(),
-      body:    JSON.stringify({ message, context }),
-    });
-
-    if (!res.ok || !res.body) {
-      throw new Error(`Agent request failed: ${res.status}`);
-    }
-
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
-      for (const line of lines) {
-        if (!line.startsWith("data: ")) continue;
-        const payload = line.slice(6).trim();
-        if (payload === "[DONE]") return;
-        try {
-          const { text, error } = JSON.parse(payload);
-          if (error) throw new Error(error);
-          if (text) yield text;
-        } catch {
-          // skip malformed SSE line
-        }
-      }
-    }
-  },
-
   formatCents(cents: number): string {
     return centsToDollars(cents);
   },

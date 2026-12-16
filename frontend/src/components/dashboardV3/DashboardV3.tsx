@@ -18,13 +18,14 @@
  *
  * All data is real — see panelData.ts. Nothing here is demo/mock copy.
  */
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useAddPropertyStore } from "@/store/addPropertyStore";
 import { useAuthStore } from "@/store/authStore";
 import { PlanReviewCard, planHomeAddress } from "./PlanReviewCard";
 import { ApprovalCard } from "./ApprovalCard";
+import { AssistantExamples } from "@/components/assistant/AssistantExamples";
 import { matchTaskQuery, TASK_KINDS, TASK_LABELS } from "@/services/assistantPlan";
 import { usePropertySummary } from "@/hooks/usePropertySummary";
 import { useJobSummary } from "@/hooks/useJobSummary";
@@ -178,6 +179,8 @@ function Row({ row, index, rise }: { row: PanelRow; index: number; rise: string 
 
 // ── Main component ───────────────────────────────────────────────────────────
 
+const DASHBOARD_PAGE = { page: { path: "/dashboard", label: "Dashboard" } };
+
 export function DashboardV3() {
   const navigate = useNavigate();
   const { open: openAddProp } = useAddPropertyStore();
@@ -252,7 +255,7 @@ export function DashboardV3() {
     peopleService.getPeople(activePropertyId).then(setPeople).catch(() => setPeople(null));
   }, [isPro, activePropertyId]);
 
-  const voice = useVoiceAgent();
+  const voice = useVoiceAgent(DASHBOARD_PAGE);
   const feed = useActivityFeed(properties, jobSummary.loading ? undefined : allJobs);
 
   // Possible CPSC recalls for the active property's appliances (best effort).
@@ -329,6 +332,19 @@ export function DashboardV3() {
   const [theme, setTheme] = useState<"dark" | "light">("light");
   const [activeKey, setActiveKey] = useState<PanelKey | null>(null);
   const [query, setQuery] = useState("");
+  const [showExamples, setShowExamples] = useState(false);
+  const askInputRef = useRef<HTMLInputElement>(null);
+  // Ctrl/⌘+K opens the assistant on every page; here it's the ask bar.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        askInputRef.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
   const [focus, setFocus] = useState(false);
   const [propsOpen, setPropsOpen] = useState(false);
   const [flow, setFlow] = useState<FlowKey | null>(null);
@@ -918,8 +934,17 @@ export function DashboardV3() {
               ))}
             </div>
           )}
+          {showExamples && (
+            <div style={{ maxHeight: 320, overflowY: "auto", marginBottom: 10, padding: "14px 16px", background: "var(--hg-surface)", border: "1.5px solid var(--hg-line-2)", borderRadius: 16 }}>
+              <AssistantExamples
+                role={profile?.role}
+                onPick={(e) => { setQuery(e); setShowExamples(false); askInputRef.current?.focus(); }}
+              />
+            </div>
+          )}
           <div style={{ display: "flex", alignItems: "center", gap: 10, background: "var(--hg-fill)", border: `1.5px solid ${focus ? "#2B34FF" : "var(--hg-line-2)"}`, borderRadius: 100, padding: "6px 6px 6px 20px" }}>
             <input
+              ref={askInputRef}
               type="text" value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") submit(); }}
@@ -946,6 +971,15 @@ export function DashboardV3() {
           </div>
           <div style={{ font: "400 11px/1.5 'JetBrains Mono',monospace", color: "var(--hg-muted)", marginTop: 9, textAlign: "center" }}>
             {voice.isSupported ? "Type or press the mic" : "Type"} to ask a question or get something done
+            {" · "}
+            <button
+              type="button"
+              onClick={() => setShowExamples((v) => !v)}
+              aria-expanded={showExamples}
+              style={{ ...BUTTON_RESET, font: "inherit", color: "var(--hg-blue-ink)", textDecoration: "underline", cursor: "pointer" }}
+            >
+              What can I ask?
+            </button>
             {/* docs/AI_CONNECTORS.md: offer the user's own assistant before they spend in-app questions. */}
             {connectorsLive() && (isConnectorConnected() ? (
               <>

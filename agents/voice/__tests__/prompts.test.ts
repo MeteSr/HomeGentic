@@ -369,3 +369,24 @@ describe("PROMPT.17 — app-only actions", () => {
     expect(buildSystemPrompt({ ...base, role: "Contractor" } as any)).not.toContain(appOnlyActions()[0]);
   });
 });
+
+// ── PROMPT.18 — the page the user asked from (ease-of-use 2026-12-16, step 3) ──
+
+describe("PROMPT.18 — current page", () => {
+  const home = { id: "7", address: "12 Oak St", city: "Austin", state: "TX", zipCode: "78701", propertyType: "SingleFamily", yearBuilt: 1990, squareFeet: 1800, verificationLevel: "Basic" } as any;
+
+  it("names the page, and the home 'this home' means", () => {
+    const prompt = buildSystemPrompt({ ...base, properties: [home], page: { path: "/properties/7?tab=bills", label: "Bills", homeId: "7" } });
+    expect(prompt).toContain("The user is asking from the Bills page (/properties/7?tab=bills).");
+    expect(prompt).toMatch(/"this home"[^\n]*home ID 7 \(12 Oak St\)/);
+  });
+
+  it("says nothing about a page when none was sent", () => {
+    expect(buildSystemPrompt(base)).not.toContain("asking from the");
+  });
+
+  it("tells a contractor's assistant the page too", () => {
+    const prompt = buildSystemPrompt({ ...base, role: "Contractor", page: { path: "/contractor-dashboard", label: "Dashboard" } });
+    expect(prompt).toContain("The user is asking from the Dashboard page (/contractor-dashboard).");
+  });
+});

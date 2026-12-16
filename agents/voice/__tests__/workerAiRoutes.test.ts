@@ -139,7 +139,6 @@ const upload = { fileName: "r.png", mimeType: "image/png", base64Data: "aGk=" };
 
 /** One valid request per gated route, and what it spends. */
 const ROUTES: Record<string, { body: unknown; spends: "complete" | "stream" | "completeWithTools" | "upstream" }> = {
-  "/api/maintenance/chat": { body: { message: "Gutters?", context: {} }, spends: "stream" },
   "/api/classify": { body: upload, spends: "complete" },
   "/api/extract-bill": { body: upload, spends: "complete" },
   "/api/extract-document": { body: upload, spends: "complete" },
