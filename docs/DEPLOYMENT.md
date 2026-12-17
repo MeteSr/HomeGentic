@@ -1,7 +1,9 @@
 # HomeGentic Deployment Guide
 
-Every secret and setting below, and the order to set them in, is listed in one
-place in [SECRETS.md](SECRETS.md).
+**Start at [DEPLOY_CHECKLIST.md](DEPLOY_CHECKLIST.md)**: the ordered list of
+what to do for a release and for the first mainnet launch, and who does each
+step. Every secret and setting below is listed in one place in
+[SECRETS.md](SECRETS.md). This file explains each service in depth.
 
 ## What gets deployed
 
@@ -11,9 +13,9 @@ place in [SECRETS.md](SECRETS.md).
 | Web app (assets canister) | `frontend/` | Built and uploaded by `scripts/deploy.sh` | [Frontend build variables](#frontend-build-variables) |
 | Voice / AI Worker | `agents/voice/` | `scripts/deploy-voice-worker.sh`, run by `deploy.sh` in the deploy workflows after the canisters and before the frontend (Cloudflare) | [Voice Agent](#voice-agent-cloudflare-workers) |
 | Lead email Worker | `agents/email/` | `deploy-email-worker` job (Cloudflare) | [Email Relay](#email-relay-cloudflare-workers) |
-| Notification relay | `agents/notifications/` | `deploy-relays.yml` → Fly.io | [Notification Relay](#notification-relay) |
-| IoT gateway | `agents/iot-gateway/` | `deploy-relays.yml` → Fly.io | [IoT Gateway](#iot-gateway) |
-| Mobile app | `mobile/` | Manual — Expo EAS | [Mobile App](#mobile-app) |
+| Notification relay | `agents/notifications/` | `deploy-relays.yml` → Fly.io (testnet after each successful Deploy Testnet; production by hand after Deploy Mainnet) | [Notification Relay](#notification-relay) |
+| IoT gateway | `agents/iot-gateway/` | `deploy-relays.yml` → Fly.io (as the relay) | [IoT Gateway](#iot-gateway) |
+| Mobile app | `mobile/` | `mobile-release.yml` → Expo EAS (store builds on a `mobile-v*` tag you push) | [Mobile App](#mobile-app) |
 | Admin monitoring dashboard | `dashboard/` | Manual — static build | [Admin Dashboard](#admin-dashboard) |
 
 ## Local Development
@@ -49,7 +51,7 @@ cd frontend && npm run dev
 bash scripts/deploy.sh testnet
 ```
 
-Requires an identity with cycles. In CI, `deploy-testnet.yml` runs this after a green `main` build using the `DFX_IDENTITY_PEM` and `DFX_WALLET_ID` secrets.
+Requires an identity with cycles. In CI, `deploy-testnet.yml` runs this after a green `main` build using the `DFX_IDENTITY_PEM` and `DFX_WALLET_ID` secrets, once someone approves the `testnet` environment. Runs queue one at a time (`concurrency: deploy-testnet`), so a run left waiting for approval holds up every later one: cancel or approve it.
 
 On testnet an upgrade that fails with `Memory-incompatible program upgrade` is retried as a reinstall (which wipes that canister's data) **only** for canisters listed in `TESTNET_REINSTALL_OK` in `scripts/deploy.sh` — empty by default. Mainnet never reinstalls. See [UPGRADE_RUNBOOK.md](UPGRADE_RUNBOOK.md).
 
@@ -76,9 +78,13 @@ upgraded and wired, and only then deploys the frontend: canisters → voice Work
 frontend. If the Worker deploy or its health check fails, the frontend is not deployed.
 A local `make deploy` leaves the Worker alone.
 
-Both deploy jobs need the `CLOUDFLARE_API_TOKEN` and `VITE_VOICE_AGENT_URL` secrets. The testnet Worker is
+Both deploy jobs need the `CLOUDFLARE_API_TOKEN` and `VITE_VOICE_AGENT_URL` secrets. The token needs
+Workers Scripts Edit, **Workers KV Storage Edit** (wrangler creates the KV
+namespaces on the first deploy, and the 2026-12-16 testnet deploy failed
+without it) and Workers R2 Storage Edit; the "Edit Cloudflare Workers"
+template has all three. The testnet Worker is
 configured under `[env.testnet]` in `wrangler.toml` and has its own secrets,
-KV namespace (created automatically on its first deploy) and
+KV namespaces (created automatically on its first deploy) and
 `FRONTEND_ORIGIN`, so testnet never touches production Stripe keys,
 canisters or rate-limit counters.
 
@@ -92,16 +98,23 @@ blocked by the CSP. The Worker only accepts requests from its
 
 ### First-time setup
 
-1. Deploy the canisters first (`deploy.sh` / Deploy Mainnet), so their IDs
-   exist in `canister_ids.json`.
-2. Deploy the Worker once (`cd agents/voice && npx wrangler deploy`). The
-   `RATE_LIMIT` KV namespace has no `id` in `wrangler.toml`, so wrangler
-   creates it on this first deploy and reuses it afterwards.
+1. Deploy the canisters first (Deploy Mainnet / Deploy Testnet). On a new
+   environment that first run creates the canisters, deploys the Worker, and
+   then **stops at the Worker's `/health` check** (503), because the Worker
+   doesn't have its secrets yet. That's expected: the canister IDs are still
+   committed to `canister_ids.json` (that step always runs), and the frontend
+   waits for the next run.
+2. The `RATE_LIMIT`, `OAUTH_KV` and `JOBBER_KV` KV namespaces have no `id` in
+   `wrangler.toml`, so wrangler creates them on that first deploy and reuses
+   them afterwards. The `PHOTOS` R2 bucket is not created for you: see
+   [Bindings in SECRETS.md](SECRETS.md#bindings-wranglertoml).
 3. Set the secrets below with `npx wrangler secret put <NAME>`, including the
    `CANISTER_ID_*` values from step 1.
-4. Deploy again and check `https://<worker>/health` returns `{"ok":true}`. It
-   returns 503 until the Anthropic, Stripe, `DFX_IDENTITY_PEM`,
-   `CANISTER_ID_AUTH` and `CANISTER_ID_PAYMENT` secrets are all set.
+4. Run the deploy again. `https://<worker>/health` returns 503 until all of
+   these are set: `ANTHROPIC_API_KEY`, `VOICE_AGENT_API_KEY`,
+   `FRONTEND_ORIGIN`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
+   `DFX_IDENTITY_PEM`, `CANISTER_ID_AUTH` and `CANISTER_ID_PAYMENT`. Then the
+   deploy goes on to the frontend.
 
 Worker logs are kept by Cloudflare (`[observability]` in `wrangler.toml`):
 **Workers & Pages → homegentic-voice-agent → Logs**.
@@ -306,7 +319,8 @@ VAPID keys are stable — regenerate only if the private key is compromised (inv
 
 The relay logs its principal at startup (`relay principal: …`). Allow it to read
 the job and quote outboxes, look up users' email and the weekly Home Pulse recipients on
-auth, and read the Home Pulse property summaries and jobs on property and job, either when deploying:
+auth, and read the Home Pulse property summaries and jobs on property and job, and report failed sends to
+monitoring, either when deploying:
 
 ```bash
 NOTIFIER_PRINCIPAL=<relay principal> bash scripts/deploy.sh <env>
@@ -321,6 +335,7 @@ icp canister call job      addNotifier '(principal "<relay principal>")' -e <env
 icp canister call quote    addNotifier '(principal "<relay principal>")' -e <env>
 icp canister call listing  addNotifier '(principal "<relay principal>")' -e <env>
 icp canister call contractor addNotifier '(principal "<relay principal>")' -e <env>
+icp canister call monitoring addReporter '(principal "<relay principal>")' -e <env>
 ```
 
 Until it is allowlisted on job and quote, the relay logs `NotAuthorized` each poll and sends
@@ -389,8 +404,13 @@ gateway's URL.
 ### Hosting on Fly.io
 
 `.github/workflows/deploy-relays.yml` builds both images on every PR that
-touches them, deploys to testnet on each push to `main`, and deploys to
-production when run by hand from `main`. Each service is one always-on
+touches them, deploys to testnet after each successful **Deploy Testnet** (the
+commit that run deployed, so the relay never calls canister methods testnet
+doesn't have yet), and deploys to production only when run by hand from
+`main` (Actions → Deploy Relays → Run workflow, `environment: production`),
+after Deploy Mainnet. A build that fails pulling `node:22-slim` with a Docker
+Hub `401 Unauthorized` is Docker Hub having a bad moment (16 December 2026):
+re-run the job. Each service is one always-on
 machine (`--ha=false`; never scale past one) with a 1 GB volume at `/data`.
 Until `FLY_API_TOKEN` is set on an environment, the deploy job skips.
 
@@ -555,7 +575,7 @@ required is missing.
 | `IOT_GATEWAY_PRINCIPAL` | no | The IoT gateway's principal; `deploy.sh` registers it on `sensor`. Without it, sensor accepts self-asserted device IDs |
 | `RESEND_API_KEY` | no | Cycle Watchdog and Backup alert emails. Resend, ATTOM and OpenPermit keys for the app are voice Worker secrets, not GitHub secrets |
 | `VITE_NOTIFICATIONS_URL` | no | Notification relay URL baked into the frontend |
-| `CLOUDFLARE_API_TOKEN` | yes | The Worker deploy jobs |
+| `CLOUDFLARE_API_TOKEN` | yes | The Worker deploys. Needs Workers Scripts, Workers KV Storage and Workers R2 Storage Edit (the "Edit Cloudflare Workers" template) |
 
 Locally, put the same values in `.env` (the `VITE_*` ones are read by the
 frontend build) and use an identity with controller permissions and a funded
@@ -595,6 +615,39 @@ a rule II applies (II would otherwise ignore all of it silently), and `scripts/s
 the document and logo answer 200 with the right type and CORS. II caches what it reads, so a change can take a
 while to show.
 
+## Custom domain (homegentic.app)
+
+The web app is served by the `frontend` canister at
+`https://<frontend id>.icp0.io`, which is also the Internet Identity derivation
+origin (`II_DERIVATION_ORIGIN`, written by `deploy.sh`). Every build ships
+`/.well-known/ic-domains` (`homegentic.app`) and lists `https://homegentic.app`
+in `/.well-known/ii-alternative-origins` (`frontend/public/.well-known/`), so a
+user gets the same principal on both addresses. To point the domain at the
+canister, once, after the first mainnet deploy (the `custom-domains` ICP
+skill has the details and error table):
+
+1. DNS records. On Cloudflare set them **DNS only** (not proxied), and don't
+   let Cloudflare issue a certificate for that name: the IC's gateways get
+   their own.
+
+   | Type | Name | Value |
+   |---|---|---|
+   | CNAME (ALIAS or flattened CNAME at the apex) | `homegentic.app` | `homegentic.app.icp1.io` |
+   | TXT | `_canister-id.homegentic.app` | the `frontend` canister ID (one record only) |
+   | CNAME | `_acme-challenge.homegentic.app` | `_acme-challenge.homegentic.app.icp2.io` |
+
+2. Validate, register, and wait for the certificate:
+
+   ```bash
+   curl -sL "https://icp.net/custom-domains/v1/homegentic.app/validate"
+   curl -sL -X POST "https://icp.net/custom-domains/v1/homegentic.app"
+   curl -sL "https://icp.net/custom-domains/v1/homegentic.app"   # until the certificate is issued
+   ```
+
+Then `FRONTEND_ORIGIN` on the voice Worker and both relays is
+`https://homegentic.app`. The testnet frontend serves the same `ic-domains`
+file, which is harmless: registration follows the `_canister-id` TXT record.
+
 ## Frontend build variables
 
 `frontend/vite.config.ts` reads `.env` at the repo root (which `deploy.sh`
@@ -626,8 +679,8 @@ idempotent; a failure is printed without stopping the deploy, so read the log.
 
 | Variable | Grant |
 |---|---|
-| `NOTIFIER_PRINCIPAL` | `addNotifier` on `auth`, `property`, `job`, `quote`, `listing` and `contractor` for the notification relay (its principal is logged at startup) |
-| `VOICE_WORKER_PRINCIPAL` | `payment.addStripeRelay`, `monitoring.addReporter`, `agent.addContactReader`, `photo.addPhotoRelay`, `job.addInboxRelay`, `contractor.addLicenseRelay`, `fee.addReferralRelay`, `quote.addPaymentRelay` and `property.addIdentityRelay` for the voice Worker (the principal of its `DFX_IDENTITY_PEM`, which must be **Ed25519**: `openssl genpkey -algorithm ed25519`) |
+| `NOTIFIER_PRINCIPAL` | `addNotifier` on `auth`, `property`, `job`, `quote`, `listing` and `contractor`, and `monitoring.addReporter`, for the notification relay (its principal is logged at startup) |
+| `VOICE_WORKER_PRINCIPAL` | `payment.addStripeRelay`, `monitoring.addReporter`, `agent.addContactReader`, `photo.addPhotoRelay`, `job.addInboxRelay`, `contractor.addLicenseRelay`, `fee.addReferralRelay`, `quote.addPaymentRelay`, `property.addIdentityRelay` and `listing.addShowingRelay` for the voice Worker (the principal of its `DFX_IDENTITY_PEM`, which must be **Ed25519**: `openssl genpkey -algorithm ed25519`) |
 | `PHOTO_CRON_PRINCIPAL` | `photo.addCronRelay` for the voice Worker's photo cron (the principal of its separate `PHOTO_CRON_IDENTITY_PEM` secret). The migration and orphan sweep only run under this key, so a leaked request-path key can't empty or drop photos (security review 2026-11-11, X-1) |
 | `IOT_GATEWAY_PRINCIPAL` | `sensor.addGateway` for the IoT gateway. Without it, sensor accepts self-asserted device IDs |
 
@@ -669,9 +722,12 @@ stop, delete, or replace any canister.
 
 ### Adding a backup controller
 
-Set `BACKUP_CONTROLLER_PRINCIPAL` before deploying. The deploy script will add it
-to all canisters. Note: `icp canister settings --add-controller` is not yet
-documented — the script will print a warning until this is confirmed (see #174).
+Set `BACKUP_CONTROLLER_PRINCIPAL` before deploying (the pre-flight refuses a
+non-local deploy without it). At the end of every deploy, `deploy.sh` adds it to
+every canister, frontend included, with `icp canister settings update <name>
+--add-controller <principal>` (skipped where it's already a controller), in
+the same call that sets the 90-day freezing threshold and the 3 GiB Wasm
+memory limit. A failure there fails the deploy.
 
 ```bash
 export BACKUP_CONTROLLER_PRINCIPAL=<your-hardware-wallet-or-secondary-principal>
@@ -689,9 +745,9 @@ icp canister status <canister-name> -e ic
 
 ### Rotating the primary controller
 
-1. Add the new identity as a controller on all canisters (using icp canister
-   settings when icp-cli documents the `--add-controller` flag; until then,
-   use the IC management canister directly via the dashboard or SDK).
+1. Add the new identity as a controller on all canisters:
+   `icp canister settings update <name> --add-controller <principal> -e ic`
+   for each name in `canister_ids.json`.
 2. Verify the new identity can call admin methods.
 3. Remove the old identity and rotate `MAINNET_IDENTITY_PEM` in GitHub Secrets.
 
@@ -731,8 +787,9 @@ returns `null` regardless of whether `STRIPE_PRICE_PRO_MONTHLY` is set.
    and set its signing secret as `STRIPE_WEBHOOK_SECRET`. Send these events:
    `checkout.session.completed`, `invoice.paid`, `invoice.payment_succeeded`,
    `invoice.payment_failed`, `customer.subscription.updated`,
-   `customer.subscription.deleted` and `identity.verification_session.verified`
-   (and enable Stripe Identity in the same mode). Activation itself still
+   `customer.subscription.deleted`, `identity.verification_session.verified`
+   (and enable Stripe Identity in the same mode) and `payment_intent.succeeded`
+   (referral-fee charges). Activation itself still
    happens when the success page calls verify-subscription.
    For in-app job payments also send `checkout.session.async_payment_succeeded`,
    `checkout.session.async_payment_failed` and `checkout.session.expired`.
@@ -799,10 +856,12 @@ dfx identity get-principal
 # → e.g. abc12-defgh-...
 
 # 2. On ICP mainnet: send ICP to that principal from the NNS dapp or exchange
-#    Recommended initial funding: 5 ICP (~$25 at time of writing) ≈ 6.5T cycles
+#    The first deploy creates 21 canisters; its pre-flight
+#    (scripts/check-wallet-balance.sh) needs 2T + 21 × 2.5T = 54.5T cycles in
+#    the wallet (about $75; 1T cycles costs 1 XDR). Buy that much ICP.
 
 # 3. Convert ICP to cycles and create the wallet
-dfx ledger create-canister $(dfx identity get-principal) --amount 5.0 --network ic
+dfx ledger create-canister $(dfx identity get-principal) --amount <ICP> --network ic
 # → Canister ID printed; note it as your cycles wallet
 
 # 4. Install the cycles wallet Wasm
