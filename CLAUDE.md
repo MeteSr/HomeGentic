@@ -230,7 +230,7 @@ In the app, the assistant is the dashboard's "Ask about your home" bar (`Dashboa
 5. Browser `SpeechSynthesis` reads the full response aloud
 6. Max 5 agentic turns per interaction for safety
 
-Tool definitions for Claude live in `frontend/src/services/agentTools.ts` (frontend side, used for UI) and `agents/voice/tools.ts` (server side, sent to Claude API). The model is set by `AI_MODEL` in `agents/voice/wrangler.toml`. Requires `ANTHROPIC_API_KEY`.
+Tool definitions for Claude live in `frontend/src/services/agentTools.ts` (frontend side, used for UI; record changes such as bills, the insurance policy, appliances, done tasks and service visits, and the house-guide safety and selling reads, are in `assistantRecordTools.ts`) and `agents/voice/tools.ts` (server side, sent to Claude API). Each tool needs a scope in `packages/shared/src/capabilities.ts`, and an entry in `services/approvalDetails.ts` if it asks first. The model is set by `AI_MODEL` in `agents/voice/wrangler.toml`. Requires `ANTHROPIC_API_KEY`.
 
 **Evals:** `agents/voice/evals/` plants prompt-injection text everywhere outsiders can write and checks the model makes no write the user didn't ask for (`npm run eval:assistant`, live model, needs a key; the Assistant evals workflow runs it when prompts, tools or `AI_MODEL` change). Text from outside the household goes through `quoteUntrusted` (`packages/shared/src/untrustedText.ts`) before the model sees it. See docs/SECURITY.md → In-app assistant.
 

@@ -9,6 +9,7 @@
  * AD.4 an unknown key still shows, with a readable label; empty values are left out
  * AD.5 tap-only follows the catalogue (money, bids, signatures and sharing need a tap)
  * AD.6 spoken replies: yes and no in everyday words, anything else is neither
+ * AD.7 step 4 changes read plainly: bill, policy, appliance, done tasks, visits; record ids stay off the card
  */
 import { describe, it, expect } from "vitest";
 import { describeApproval, approvalReply } from "@/services/approvalDetails";
@@ -103,6 +104,84 @@ describe("describeApproval", () => {
     expect(describeApproval("accept_bid", { quote_id: "q1" }, homes).tapOnly).toBe(true);
     expect(describeApproval("sign_job_verification", { job_id: "j1" }, homes).tapOnly).toBe(true);
     expect(describeApproval("some_future_tool", {}, homes).tapOnly).toBe(true);
+  });
+});
+
+describe("describeApproval — step 4 tools", () => {
+  it("AD.7 a bill shows its amount, period and usage", () => {
+    const a = describeApproval(
+      "add_bill",
+      {
+        property_id: "1",
+        bill_type: "Electric",
+        provider: "FPL",
+        period_start: "2026-11-01",
+        period_end: "2026-11-30",
+        amount_cents: 14_250,
+        usage_amount: 980,
+        usage_unit: "kWh",
+      },
+      homes,
+    );
+    expect(a.title).toBe("Save a bill");
+    expect(a.tapOnly).toBe(false);
+    expect(a.fields).toEqual([
+      { label: "Home", value: "12 Oak St" },
+      { label: "Bill", value: "Electric" },
+      { label: "Provider", value: "FPL" },
+      { label: "From", value: "Nov 1, 2026" },
+      { label: "To", value: "Nov 30, 2026" },
+      { label: "Amount", value: "$142.50" },
+      { label: "Usage", value: "980" },
+      { label: "Usage unit", value: "kWh" },
+    ]);
+  });
+
+  it("AD.7 a policy change says it replaces what's on file, and needs a tap", () => {
+    const a = describeApproval(
+      "save_insurance_policy",
+      { property_id: "1", renewal_date: "2027-06-30", coverage_a_dollars: 425_000, hurricane_deductible_percent: 2 },
+      homes,
+    );
+    expect(a.title).toBe("Update the insurance policy on file");
+    expect(a.note).toMatch(/replaces/i);
+    expect(a.note).toMatch(/insurer/i);
+    expect(a.tapOnly).toBe(true);
+    expect(a.fields).toEqual([
+      { label: "Home", value: "12 Oak St" },
+      { label: "Renews", value: "Jun 30, 2027" },
+      { label: "Dwelling coverage", value: "$425,000" },
+      { label: "Hurricane deductible", value: "2% of dwelling coverage" },
+    ]);
+  });
+
+  it("AD.7 marking things done and logging a visit show names, not record ids", () => {
+    const t = describeApproval("complete_maintenance_task", { property_id: "1", task_id: "T1", task: "Clean gutters" }, homes);
+    expect(t.fields).toEqual([
+      { label: "Home", value: "12 Oak St" },
+      { label: "Task", value: "Clean gutters" },
+    ]);
+    const v = describeApproval(
+      "log_service_visit",
+      { property_id: "1", service_id: "S1", provider_name: "Bug Busters", visit_date: "2026-12-15" },
+      homes,
+    );
+    expect(v.fields.map((f) => f.label)).toEqual(["Home", "Provider", "Visit date"]);
+    expect(v.fields[2].value).toBe("Dec 15, 2026");
+    const m = describeApproval("complete_move_in_task", { property_id: "1", task_id: "MT1", task: "Change the locks" }, homes);
+    expect(m.title).toBe("Tick off a move-in task");
+    expect(m.fields.map((f) => f.value)).not.toContain("MT1");
+  });
+
+  it("AD.7 an appliance shows its room and dates", () => {
+    const a = describeApproval(
+      "add_appliance",
+      { property_id: "1", room_name: "Kitchen", appliance: "Dishwasher", brand: "Bosch", installed_date: "2026-12-01" },
+      homes,
+    );
+    expect(a.title).toBe("Add an appliance");
+    expect(a.fields).toContainEqual({ label: "Installed", value: "Dec 1, 2026" });
+    expect(a.fields).toContainEqual({ label: "Room", value: "Kitchen" });
   });
 });
 

@@ -299,6 +299,71 @@ test.describe("DashboardPage — approval card and links", () => {
     expect(dialogs).toBe(0);
   });
 
+  test("a change to the insurance policy needs a tap on Approve and keeps the rest of the policy", async ({ page }) => {
+    await page.addInitScript(() => {
+      (window as any).__e2e_insurance_policies = {
+        "1": { carrier: "Citizens", policyNumber: "CIT-1", renewalDate: "2027-03-01", coverageA: 300000, hurricaneDeductible: null },
+      };
+    });
+    const bodies: any[] = [];
+    await page.route("**/api/agent", async (route) => {
+      bodies.push(route.request().postDataJSON());
+      const reply = bodies.length === 1
+        ? toolCall("save_insurance_policy", { property_id: "1", renewal_date: "2027-06-30" })
+        : { type: "answer", text: "Saved: your Citizens policy now renews June 30." };
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(reply) });
+    });
+
+    await page.goto("/dashboard");
+    await page.getByPlaceholder(/ask about your home/i).fill("my policy renews June 30 now");
+    await page.keyboard.press("Enter");
+
+    const card = page.getByRole("region", { name: "Update the insurance policy on file" });
+    await expect(card).toBeVisible();
+    await expect(card.getByText("Jun 30, 2027")).toBeVisible();
+    await expect(card.getByText(/needs a tap on Approve/)).toBeVisible();
+    await assertNoA11yViolations(page);
+
+    await card.getByRole("button", { name: /approve/i }).click();
+    await expect(page.getByText(/now renews June 30/)).toBeVisible();
+    const result = JSON.parse(bodies[1].messages.at(-1).content[0].content);
+    expect(result.success).toBe(true);
+    expect(await page.evaluate(() => (window as any).__e2e_insurance_policies["1"])).toMatchObject({
+      carrier: "Citizens",
+      policyNumber: "CIT-1",
+      renewalDate: "2027-06-30",
+    });
+  });
+
+  test("where the water shutoff is comes from the house guide without a card, and never the Wi-Fi password", async ({ page }) => {
+    await page.addInitScript(() => {
+      (window as any).__e2e_house_guides = {
+        "1": {
+          wifiName: "MapleNet", wifiPassword: "hunter2-secret", alarm: "Code 4321", trashDay: "Tuesday", recyclingDay: "",
+          waterShutoff: "Front yard, blue lid", gasShutoff: "", electricPanel: "Garage", contacts: [], notes: "", photoIds: [],
+        },
+      };
+    });
+    const bodies: any[] = [];
+    await page.route("**/api/agent", async (route) => {
+      bodies.push(route.request().postDataJSON());
+      const reply = bodies.length === 1
+        ? toolCall("get_home_safety_info", { property_id: "1" })
+        : { type: "answer", text: "Your water shutoff is in the front yard, under the blue lid." };
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(reply) });
+    });
+
+    await page.goto("/dashboard");
+    await page.getByPlaceholder(/ask about your home/i).fill("where's my water shutoff?");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText(/under the blue lid/)).toBeVisible();
+    await expect(page.getByRole("region", { name: /./ }).filter({ hasText: "NEEDS YOUR OK" })).toHaveCount(0);
+    const sent = bodies[1].messages.at(-1).content[0].content as string;
+    expect(sent).toContain("blue lid");
+    expect(sent).not.toContain("hunter2");
+    expect(sent).not.toContain("4321");
+  });
+
   test("something only the user can do gets a button to the right page", async ({ page }) => {
     const bodies: any[] = [];
     await page.route("**/api/agent", async (route) => {

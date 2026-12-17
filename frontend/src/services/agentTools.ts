@@ -37,6 +37,7 @@ import { appOnlyActions, appOnlyPath } from "@homegentic/shared/capabilities";
 import { getVisitBookings } from "./visitBooking";
 import { formatCents } from "@/utils/format";
 import { computeBreakdown, getScoreGrade, scoreSuggestions } from "./scoreService";
+import { runRecordTool, RECORD_TOOL_LABELS, type RecordToolName } from "./assistantRecordTools";
 
 export type ToolName =
   | "classify_home_issue"
@@ -73,7 +74,8 @@ export type ToolName =
   | "request_visit_through_agent"
   | "get_score"
   | "upload_photos"
-  | "open_app_page";
+  | "open_app_page"
+  | RecordToolName;
 
 export interface ToolCallResult {
   success: boolean;
@@ -86,6 +88,8 @@ export async function executeTool(
   input: Record<string, unknown>
 ): Promise<ToolCallResult> {
   try {
+    const record = runRecordTool(name, input);
+    if (record) return await record;
     switch (name) {
       // ── Classify home issue ────────────────────────────────────────────────
       // Pure reasoning step — no side effects. Returns the classification so
@@ -1095,6 +1099,7 @@ export function toolActionLabel(name: ToolName): string {
     get_score:                 "checking your score",
     upload_photos:             "finding where to add photos",
     open_app_page:             "finding the right page",
+    ...RECORD_TOOL_LABELS,
   };
   return labels[name] ?? name;
 }

@@ -44,7 +44,11 @@ const MONTHS = [
   "December",
 ];
 
-const TOOLS: Record<string, { title: string; note: string; labels?: Record<string, string> }> = {
+/**
+ * `hide`: record ids the card leaves out because the tool also carries the
+ * record's name, which the tool checks against the id before it changes anything.
+ */
+const TOOLS: Record<string, { title: string; note: string; labels?: Record<string, string>; hide?: string[] }> = {
   create_maintenance_job: {
     title: "Log a job on your home's record",
     note: "Adds the job to your home's record. You can edit or remove it later from the job's page.",
@@ -78,6 +82,33 @@ const TOOLS: Record<string, { title: string; note: string; labels?: Record<strin
   add_recurring_service: {
     title: "Add a recurring service",
     note: "Adds the service contract to your home's record.",
+  },
+  add_bill: {
+    title: "Save a bill",
+    note: "Adds the bill to your home's bills. You can remove it later from the Bills tab.",
+  },
+  save_insurance_policy: {
+    title: "Update the insurance policy on file",
+    note: "Replaces these details of the policy on file with what's shown here. It's your own record; nothing is sent to your insurer.",
+  },
+  add_appliance: {
+    title: "Add an appliance",
+    note: "Adds it to that room on your home's record (creating the room if it isn't there yet) and checks it for recalls.",
+  },
+  complete_maintenance_task: {
+    title: "Mark a maintenance task done",
+    note: "Marks it done on your maintenance plan. It doesn't add a job to your home's record.",
+    hide: ["task_id"],
+  },
+  complete_move_in_task: {
+    title: "Tick off a move-in task",
+    note: "Ticks it off on your move-in plan. You can untick it from the plan.",
+    hide: ["task_id"],
+  },
+  log_service_visit: {
+    title: "Log a service visit",
+    note: "Adds the visit to that service's log.",
+    hide: ["service_id"],
   },
   share_report: {
     title: "Create a buyer report link",
@@ -157,6 +188,23 @@ const LABELS: Record<string, string> = {
   square_feet: "Square feet",
   room_name: "Room",
   provider_name: "Provider",
+  bill_type: "Bill",
+  provider: "Provider",
+  period_start: "From",
+  period_end: "To",
+  usage_amount: "Usage",
+  usage_unit: "Usage unit",
+  carrier: "Insurance company",
+  policy_number: "Policy number",
+  renewal_date: "Renews",
+  coverage_a_dollars: "Dwelling coverage",
+  hurricane_deductible_percent: "Hurricane deductible",
+  hurricane_deductible_dollars: "Hurricane deductible",
+  installed_date: "Installed",
+  warranty_expiry: "Warranty ends",
+  serial_number: "Serial number",
+  visit_date: "Visit date",
+  task: "Task",
 };
 
 function humanize(key: string): string {
@@ -186,12 +234,22 @@ function valueFor(key: string, v: unknown, input: Record<string, unknown>): stri
       return Number.isFinite(n) ? formatCentsExact(n) : plain(v);
     case "estimated_cost_dollars":
     case "amount_dollars":
+    case "coverage_a_dollars":
+    case "hurricane_deductible_dollars":
       return Number.isFinite(n) ? formatDollars(n) : plain(v);
     case "completed_date":
     case "date_of_loss":
     case "start_date":
     case "contract_end_date":
+    case "period_start":
+    case "period_end":
+    case "renewal_date":
+    case "installed_date":
+    case "warranty_expiry":
+    case "visit_date":
       return readableDate(plain(v));
+    case "hurricane_deductible_percent":
+      return `${plain(v)}% of dwelling coverage`;
     case "planned_year": {
       const month = Number(input.planned_month);
       return month >= 1 && month <= 12 ? `${MONTHS[month - 1]} ${plain(v)}` : plain(v);
@@ -223,6 +281,7 @@ export function describeApproval(
     if (v === null || v === undefined || v === "") continue;
     if (Array.isArray(v) && v.length === 0) continue;
     if (key === "planned_month" && input.planned_year !== undefined) continue;
+    if (known?.hide?.includes(key)) continue;
     const label = known?.labels?.[key] ?? LABELS[key] ?? humanize(key);
     let value: string;
     if (key === "property_id") {

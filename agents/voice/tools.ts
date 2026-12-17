@@ -1129,4 +1129,161 @@ Returns low, median, and high estimates with a "source" field. "local" means the
       required: ["service_type", "zip_code"],
     },
   },
+
+  // ── Step 4 (ease-of-use 2026-12-16): more things the user can just say ──────
+
+  {
+    name: "add_bill",
+    description: `Save a utility bill from the numbers the user says or types (provider, billing period, amount, usage).
+
+Use this when the user says "add my electric bill", "my water bill was $64 for October", etc. A bill photo or PDF is read on the Bills page instead: offer open_app_page with "Upload a bill photo or PDF" when they want to upload one.
+
+Ask for the billing period if they only give a month: use the first and last day of that month. After saving, say the amount and, if the result says it's unusually high, say so.`,
+    parameters: {
+      type: "object" as const,
+      properties: {
+        property_id: { type: "string", description: "The home the bill is for" },
+        bill_type: {
+          type: "string",
+          enum: ["Electric", "Gas", "Water", "Internet", "Telecom", "Other"],
+          description: "Kind of bill",
+        },
+        provider: { type: "string", description: "The company on the bill, e.g. 'FPL'" },
+        period_start: { type: "string", description: "First day of the billing period, YYYY-MM-DD" },
+        period_end: { type: "string", description: "Last day of the billing period, YYYY-MM-DD" },
+        amount_cents: { type: "integer", description: "Amount due in US cents (14250 = $142.50)" },
+        usage_amount: { type: "number", description: "Usage on the bill, e.g. 980. Omit if not given." },
+        usage_unit: { type: "string", description: "Unit of the usage, e.g. 'kWh', 'therms', 'gallons'. Omit if not given." },
+      },
+      required: ["property_id", "bill_type", "provider", "period_start", "period_end", "amount_cents"],
+    },
+  },
+
+  {
+    name: "save_insurance_policy",
+    description: `Save or update the home insurance policy the household keeps on record: insurer, policy number, renewal date, dwelling coverage (Coverage A) and hurricane deductible.
+
+Use this when the user says "my policy renews June 30 now", "save my Citizens policy", "my coverage went up to $425,000", etc. Send only the fields the user gave and leave out the rest: what's already on file stays. A first policy needs the insurer, policy number and renewal date.
+
+It is the household's own record: nothing is sent to the insurer, and it doesn't change the real policy. The user approves it with a tap, since it replaces what's on file.`,
+    parameters: {
+      type: "object" as const,
+      properties: {
+        property_id: { type: "string", description: "The home the policy covers" },
+        carrier: { type: "string", description: "The insurance company. Omit to keep what's on file." },
+        policy_number: { type: "string", description: "Policy number. Omit to keep what's on file." },
+        renewal_date: { type: "string", description: "Renewal date, YYYY-MM-DD. Omit to keep what's on file." },
+        coverage_a_dollars: { type: "number", description: "Dwelling coverage (Coverage A) in whole dollars. Omit to keep what's on file." },
+        hurricane_deductible_percent: {
+          type: "integer",
+          description: "Hurricane deductible as a percent of Coverage A (1 to 25). Give this or hurricane_deductible_dollars, not both.",
+        },
+        hurricane_deductible_dollars: {
+          type: "number",
+          description: "Hurricane deductible as a dollar amount. Give this or hurricane_deductible_percent, not both.",
+        },
+      },
+      required: ["property_id"],
+    },
+  },
+
+  {
+    name: "add_appliance",
+    description: `Add an appliance or fixture (dishwasher, water heater, furnace, fridge, ...) to a room of the home, with its brand, model and dates, so it's on the record and checked for recalls.
+
+Use this when the user says "add my new Bosch dishwasher to the kitchen", "we put in a Rheem water heater in the garage last month", etc. If the home has no room by that name, it is created. Don't ask for the serial number or warranty date unless the user offers them.`,
+    parameters: {
+      type: "object" as const,
+      properties: {
+        property_id: { type: "string", description: "The home" },
+        room_name: { type: "string", description: "The room it's in, e.g. 'Kitchen', 'Garage'" },
+        appliance: { type: "string", description: "What it is, e.g. 'Dishwasher', 'Water heater'" },
+        brand: { type: "string", description: "Brand, e.g. 'Bosch'" },
+        model: { type: "string", description: "Model number. Omit if not given." },
+        serial_number: { type: "string", description: "Serial number. Omit if not given." },
+        installed_date: { type: "string", description: "When it was installed or bought, YYYY-MM-DD. Omit if unknown." },
+        warranty_expiry: { type: "string", description: "When its warranty ends, YYYY-MM-DD. Omit if unknown." },
+        notes: { type: "string", description: "Anything else the user said about it. Omit if none." },
+      },
+      required: ["property_id", "room_name", "appliance", "brand"],
+    },
+  },
+
+  {
+    name: "complete_maintenance_task",
+    description: `Mark a task on the household's maintenance plan done ("I cleaned the gutters", "mark the filter change done").
+
+Find the task first with query_home_records (source maintenance, entity planned_tasks) and pass its id and its task text exactly as stored; the tool refuses if they don't match. Marking it done doesn't add a job to the home's record: afterwards, offer to log the work with create_maintenance_job if someone did it or it cost money.`,
+    parameters: {
+      type: "object" as const,
+      properties: {
+        property_id: { type: "string", description: "The home" },
+        task_id: { type: "string", description: "The planned task's id from query_home_records" },
+        task: { type: "string", description: "The task's text as stored, shown to the user on the approval card" },
+      },
+      required: ["property_id", "task_id", "task"],
+    },
+  },
+
+  {
+    name: "complete_move_in_task",
+    description: `Tick off a task on a home's move-in plan ("I changed the locks", "the smoke detectors are done").
+
+Find the task first with query_home_records (source property, entity move_in_tasks) and pass its id and its title exactly as stored; the tool refuses if they don't match.`,
+    parameters: {
+      type: "object" as const,
+      properties: {
+        property_id: { type: "string", description: "The home" },
+        task_id: { type: "string", description: "The move-in task's id from query_home_records" },
+        task: { type: "string", description: "The task's title as stored, shown to the user on the approval card" },
+      },
+      required: ["property_id", "task_id", "task"],
+    },
+  },
+
+  {
+    name: "log_service_visit",
+    description: `Log a visit by a recurring service provider ("the pest control guy came today", "lawn service was here Friday").
+
+Find the service first with query_home_records (source recurring, entity services) and pass its id and provider name exactly as stored; the tool refuses if they don't match. If the home has no such service, offer add_recurring_service instead.`,
+    parameters: {
+      type: "object" as const,
+      properties: {
+        property_id: { type: "string", description: "The home" },
+        service_id: { type: "string", description: "The service's id from query_home_records" },
+        provider_name: { type: "string", description: "The provider as stored, shown to the user on the approval card" },
+        visit_date: { type: "string", description: "The visit date, YYYY-MM-DD" },
+        note: { type: "string", description: "What they did, if the user said. Omit if not." },
+      },
+      required: ["property_id", "service_id", "provider_name", "visit_date"],
+    },
+  },
+
+  {
+    name: "get_home_safety_info",
+    description: `Read the safety items from a home's house guide: where the water and gas shutoffs and the electrical panel are, trash and recycling days, and the household's contacts (plumber, neighbor, ...).
+
+Use this for "where's my water shutoff?", "who's our plumber?", "which day is trash pickup?". It never returns the Wi-Fi password, alarm codes or the guide's notes; if the user asks for those, offer open_app_page with "Edit the house guide, or see its Wi-Fi and alarm codes". In an emergency (gas smell, flooding), give the location and tell them to call 911 or the utility first.`,
+    parameters: {
+      type: "object" as const,
+      properties: {
+        property_id: { type: "string", description: "The home" },
+      },
+      required: ["property_id"],
+    },
+  },
+
+  {
+    name: "get_selling_status",
+    description: `Read where selling a home stands: whether it's listed for sale by owner (and at what price), and any Bid to List request with its deadline and how many agents have sent sealed proposals.
+
+Use this for "is my house listed?", "how is my Bid to List going?", "how many agents bid?". It only reads. Starting, changing or ending a listing, and choosing an agent, happen on the listing page: offer open_app_page with "List the home for sale or run Bid to List".`,
+    parameters: {
+      type: "object" as const,
+      properties: {
+        property_id: { type: "string", description: "The home" },
+      },
+      required: ["property_id"],
+    },
+  },
 ];

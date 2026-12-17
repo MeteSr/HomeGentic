@@ -31,8 +31,8 @@ describe("open_app_page", () => {
   });
 
   it("OP.1 uses the first home when none is named", async () => {
-    const r = await executeTool("open_app_page", { action: "Read or edit the house guide" });
-    expect(r.data?.link).toEqual({ href: "/properties/4?tab=guide", label: "Read or edit the house guide" });
+    const r = await executeTool("open_app_page", { action: "Edit the house guide, or see its Wi-Fi and alarm codes" });
+    expect(r.data?.link).toEqual({ href: "/properties/4?tab=guide", label: "Edit the house guide, or see its Wi-Fi and alarm codes" });
   });
 
   it("OP.2 a home that isn't the user's fails plainly", async () => {
@@ -56,7 +56,7 @@ describe("open_app_page", () => {
 
   it("OP.4 a home page with no homes fails plainly", async () => {
     mockGetMyProperties.mockResolvedValue([]);
-    const r = await executeTool("open_app_page", { action: "Add or upload utility bills" });
+    const r = await executeTool("open_app_page", { action: "Upload a bill photo or PDF" });
     expect(r.success).toBe(false);
     expect(r.error).toMatch(/add a home first/i);
   });

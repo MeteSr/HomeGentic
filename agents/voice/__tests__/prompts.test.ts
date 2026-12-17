@@ -390,3 +390,18 @@ describe("PROMPT.18 — current page", () => {
     expect(prompt).toContain("The user is asking from the Dashboard page (/contractor-dashboard).");
   });
 });
+
+// ── PROMPT.19 — step 4: changes the user can just say (ease-of-use 2026-12-16) ──
+
+describe("PROMPT.19 — everyday record changes", () => {
+  it("names the step 4 tools for what the user says", () => {
+    const prompt = buildSystemPrompt(base);
+    for (const t of ["add_bill", "save_insurance_policy", "add_appliance", "complete_maintenance_task", "complete_move_in_task", "log_service_visit", "get_home_safety_info", "get_selling_status"]) {
+      expect(prompt).toContain(t);
+    }
+  });
+
+  it("says to look the record up before marking it done", () => {
+    expect(buildSystemPrompt(base)).toMatch(/look[^\n]*up with query_home_records first/i);
+  });
+});
