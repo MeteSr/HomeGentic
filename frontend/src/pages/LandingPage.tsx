@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef } from "react";
 import { rememberSignupRole } from "@/utils/signupRole";
 import { Link } from "react-router-dom";
 import { RouteHead } from "@/components/RouteHead";
-import { scrollBehavior } from "@/utils/motion";
+import { prefersReducedMotion, scrollBehavior } from "@/utils/motion";
 
 // ── Design tokens ──────────────────────────────────────────────────────────────
 const BLUE   = "#2B34FF";
@@ -231,16 +231,21 @@ const DEMO_Q  = "What maintenance is due this month?";
 const DEMO_A  = "Three things. Gutter cleaning is due in four days — Bell & Sons did it in May for $180. Your HVAC filter is due September 2nd, and the chimney inspection is annual, due the 9th. Want me to ask Bell & Sons for a quote on the gutters?";
 
 function VoiceDemo() {
+  // With "reduce motion" on, show the finished exchange and never loop:
+  // content that updates by itself must be stoppable (WCAG 2.2.2), and a
+  // still demo gives the visual snapshots one stable page height.
+  const [still] = useState(prefersReducedMotion);
   const [mode, setMode]         = useState<VoiceMode>("idle");
-  const [transcript, setTrans]  = useState("");
-  const [response, setResp]     = useState("");
-  const [proposal, setProposal] = useState<"none" | "pending" | "confirmed">("none");
+  const [transcript, setTrans]  = useState(still ? DEMO_Q : "");
+  const [response, setResp]     = useState(still ? DEMO_A : "");
+  const [proposal, setProposal] = useState<"none" | "pending" | "confirmed">(still ? "confirmed" : "none");
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   const clear = () => { timers.current.forEach(clearTimeout); timers.current = []; };
   const later = (fn: () => void, ms: number) => { timers.current.push(setTimeout(fn, ms)); };
 
   useEffect(() => {
+    if (still) return;
     function cycle() {
       clear();
       setMode("listening"); setTrans(""); setResp(""); setProposal("none");
@@ -258,7 +263,7 @@ function VoiceDemo() {
     }
     cycle();
     return clear;
-  }, []);
+  }, [still]);
 
   const stateLabel = mode === "listening" ? "LISTENING" : mode === "thinking" ? "THINKING" : mode === "speaking" ? "SPEAKING" : "READY";
   const stateColor = mode === "idle" ? INK : PAPER;

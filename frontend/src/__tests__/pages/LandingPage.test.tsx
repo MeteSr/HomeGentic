@@ -170,3 +170,41 @@ describe("LandingPage — more than a chatbot", () => {
     expect(text).not.toMatch(/you save/i);
   });
 });
+
+// The voice demo types itself out on a timer loop. With "reduce motion" on
+// (WCAG 2.2.2, and the visual snapshots) it shows the finished exchange and
+// stays still, so the page has one stable height.
+describe("LandingPage — voice demo under reduced motion", () => {
+  function stubReducedMotion(reduce: boolean) {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: reduce && query.includes("prefers-reduced-motion"),
+      media: query, onchange: null,
+      addEventListener: vi.fn(), removeEventListener: vi.fn(),
+      addListener: vi.fn(), removeListener: vi.fn(), dispatchEvent: vi.fn(),
+    }));
+  }
+
+  it("shows the finished question, answer and booking straight away and runs no timers", () => {
+    stubReducedMotion(true);
+    vi.useFakeTimers();
+    try {
+      renderPage();
+      expect(screen.getByText(/Three things\. Gutter cleaning is due in four days/)).toBeInTheDocument();
+      expect(screen.getByText("Booked for Aug 21, and logged as a verified job.")).toBeInTheDocument();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("still animates when motion is allowed", () => {
+    stubReducedMotion(false);
+    try {
+      renderPage();
+      expect(screen.queryByText(/Three things\. Gutter cleaning is due in four days/)).not.toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

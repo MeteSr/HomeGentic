@@ -33,6 +33,10 @@ export default defineConfig({
     baseURL: "http://localhost:3000",
     trace: "off",
     bypassCSP: true,
+    // Self-playing demos (the landing page's voice demo) settle on their
+    // finished state under reduced motion instead of looping, so a full-page
+    // screenshot doesn't depend on how far an animation got.
+    contextOptions: { reducedMotion: "reduce" },
   },
 
   projects: [
