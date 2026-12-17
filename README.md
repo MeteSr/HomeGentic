@@ -102,8 +102,11 @@ RESEND_API_KEY=re_...        # only needed to send email; free key at resend.com
 VARS
 ```
 
-In production these are Worker secrets (`wrangler secret put`); the full list is in
-`agents/voice/wrangler.toml` and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+In production these are Worker secrets (`wrangler secret put`); every secret and
+setting is listed in [docs/SECRETS.md](docs/SECRETS.md).
+
+**Deploying to testnet or mainnet:** follow [docs/DEPLOY_CHECKLIST.md](docs/DEPLOY_CHECKLIST.md),
+the ordered list for every release and for the first mainnet launch.
 
 ### 3. Start everything
 
@@ -258,7 +261,9 @@ homegentic/
 │   ├── API.md                    # Canister methods (signatures generated from source)
 │   ├── SYSTEMS.md                # Per-canister behaviour reference
 │   ├── FEATURES.md               # Every route, page and user action
-│   ├── DEPLOYMENT.md
+│   ├── DEPLOY_CHECKLIST.md       # Ordered steps for a release and the mainnet launch
+│   ├── DEPLOYMENT.md             # Each deployed service in depth
+│   ├── SECRETS.md                # Every secret and setting
 │   ├── SECURITY.md
 │   ├── AI_RATE_LIMITS.md
 │   ├── AI_CONNECTORS.md          # Getting users onto the ChatGPT / Claude connectors

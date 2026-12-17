@@ -15,6 +15,8 @@ make frontend     # cd frontend && npm run dev (Vite dev server at :3000)
 make check-motoko # Compile-check every canister with `icp build` (no network needed)
 ```
 
+Shipping to testnet or mainnet (and the first mainnet launch) follows `docs/DEPLOY_CHECKLIST.md`: canisters → relays → voice Worker → web app → phone app, with each manual step marked. `scripts/ops/test/deploy-docs.test.mjs` fails when a production workflow reads a setting the checklist doesn't name, or the deploy docs drift from `deploy.sh`.
+
 The canister CLI is **icp-cli** (`npm install -g @icp-sdk/icp-cli@1.11.0`; `icp.yaml` is the project config). CI, the deploy scripts and `docs/VERIFY_BUILD.md` pin icp-cli, ic-wasm, mops and moc, and `scripts/ops/test/toolchain-pins.test.mjs` fails when any pin drifts from the others (`scripts/ops/package.json` holds the icp-cli version, `mops.toml` the moc version). Since icp-cli 1.9 a build's wasm is at `.icp/cache/artifacts/.modules/<sha256>.wasm`, named by `.refs/<canister>` (`scripts/lib/module-hash.sh` reads it), and since 1.10 `--mode auto` skips a canister already running the same wasm. `dfx.json` is still present for the PocketIC upgrade tests (which build with `dfx build`), and the bash canister test suites (`backend/*/test.sh`, which call `dfx canister call`).
 
 The voice agent runs separately (Cloudflare Workers via wrangler):
@@ -109,7 +111,7 @@ bash scripts/ci/check-canister-calls.sh # Check every canister-to-canister actor
 node scripts/ci/check-build-env.mjs     # Build with made-up canister ids; fail if a process.env.X_CANISTER_ID read isn't baked into the bundle
 ```
 
-`npm run build` also writes each public page's own HTML (`scripts/prerender.mjs`: `dist/pricing.html` etc., with its title, description, canonical and share tags) and `dist/sitemap.xml`, both from `src/seo/publicRoutes.ts`. Unmatched URLs fall back to `dist/app-shell.html`. A new public page goes in that list and renders `<RouteHead path="/its-path" />`; `publicRoutes.test.ts` fails otherwise. Brand images in `public/` (share image, favicons, touch icons) come from `scripts/gen-brand-images.mjs`, run by hand.
+`npm run build` also writes each public page's own HTML (`scripts/prerender.mjs`: `dist/pricing.html` etc., with its title, description, canonical and share tags) and `dist/sitemap.xml`, both from `src/seo/publicRoutes.ts`. Unmatched URLs fall back to `dist/app-shell.html`. A new public page goes in that list and renders `<RouteHead path="/its-path" />`; `publicRoutes.test.ts` fails otherwise. Brand images in `public/` (share image, favicons, touch icons) come from `frontend/scripts/gen-brand-images.mjs`, run by hand.
 
 ## Architecture
 
@@ -129,7 +131,7 @@ packages/shared/  Dependency-free TypeScript shared by frontend, mobile, dashboa
 tests/e2e/        Playwright tests (functional, visual, a11y)
 tests/upgrade/    PocketIC upgrade-persistence tests
 scripts/          Bash deploy/upgrade/test scripts; scripts/ci/ holds CI gates
-docs/             ARCHITECTURE.md, API.md, SYSTEMS.md, FEATURES.md, DEPLOYMENT.md, SECURITY.md, AI_RATE_LIMITS.md, UNIT_ECONOMICS.md, UPGRADE_RUNBOOK.md, VERIFY_BUILD.md
+docs/             ARCHITECTURE.md, API.md, SYSTEMS.md, FEATURES.md, DEPLOY_CHECKLIST.md, DEPLOYMENT.md, SECURITY.md, AI_RATE_LIMITS.md, UNIT_ECONOMICS.md, UPGRADE_RUNBOOK.md, VERIFY_BUILD.md
 ```
 
 ### ICP Canister Map

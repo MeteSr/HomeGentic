@@ -2,8 +2,10 @@
 
 The one list of everything an operator sets to run HomeGentic: GitHub secrets and
 variables, the Cloudflare Workers' secrets and vars, the Fly.io relays' secrets,
-and the mobile app's EAS variables. [DEPLOYMENT.md](DEPLOYMENT.md) explains each
-service's setup in more depth; this file is the checklist.
+and the mobile app's EAS variables. [DEPLOY_CHECKLIST.md](DEPLOY_CHECKLIST.md)
+is the ordered list of deploy steps that uses them, and
+[DEPLOYMENT.md](DEPLOYMENT.md) explains each service's setup in more depth.
+This file is the reference for every setting.
 
 `scripts/ops/test/secrets-doc.test.mjs` keeps it complete: CI fails when code, a
 workflow, a `wrangler.toml`, a `fly.toml` or `eas.json` reads a name this file
@@ -29,11 +31,13 @@ Do it in this order the first time, per environment (`testnet` first, then
    [GitHub](#github-actions), including the principals from step 1 in
    `VOICE_WORKER_PRINCIPAL` and `PHOTO_CRON_PRINCIPAL`.
 3. **Deploy once** (Actions → Deploy Testnet / Deploy Mainnet). This creates the
-   canisters, commits `canister_ids.json`, and deploys the voice Worker and the
-   frontend: always canisters → voice Worker → frontend.
+   canisters, commits `canister_ids.json` and deploys the voice Worker, then
+   stops at the Worker's `/health` check, because the Worker has no secrets
+   yet. That first failure is expected; the frontend goes out on the next run.
+   The order is always canisters → voice Worker → frontend.
 4. **Voice Worker secrets** ([below](#voice-worker-cloudflare)), with the
    `CANISTER_ID_*` values from `canister_ids.json`. `https://<worker>/health`
-   answers 503 until the required ones are set.
+   answers 503 until the required ones are set. Then deploy again.
 5. **Fly relays** ([notification relay](#notification-relay-flyio),
    [IoT gateway](#iot-gateway-flyio)): create the apps, set their secrets,
    then set `FLY_API_TOKEN` so Deploy Relays runs. Copy the principals they log
@@ -82,7 +86,7 @@ either: the workflows read `vars.X || secrets.X`.
 | `VITE_VOICE_AGENT_URL` | both | Req | Voice Worker's `https://` URL: baked into the frontend and its CSP, and health-checked after the Worker deploy and by the watchdog | `https://homegentic-voice-agent[-testnet].<subdomain>.workers.dev` or your custom domain | `deploy.sh` refuses to build the frontend |
 | `STRIPE_SECRET_KEY` | both | Req | Pre-flight; must be `sk_live_…` on production, `sk_test_…` on testnet | Stripe → API keys | Pre-flight fails |
 | `VITE_STRIPE_PUBLISHABLE_KEY` | both | Req | Stripe.js in the frontend (`pk_live_…` / `pk_test_…`) | Stripe → API keys | Pre-flight fails |
-| `CLOUDFLARE_API_TOKEN` | both | Req | Deploys the voice and email Workers | Cloudflare → My Profile → API Tokens → "Edit Cloudflare Workers" template, scoped to your account | Worker deploy fails, so the frontend isn't deployed |
+| `CLOUDFLARE_API_TOKEN` | both | Req | Deploys the voice and email Workers; wrangler creates the Worker's KV namespaces on its first deploy | Cloudflare → My Profile → API Tokens → "Edit Cloudflare Workers" template, scoped to your account. It must keep Workers Scripts Edit, Workers KV Storage Edit and Workers R2 Storage Edit | Worker deploy fails, so the frontend isn't deployed |
 | `RESEND_API_KEY` | both | Opt | Alert emails from the Cycle Watchdog and Backup workflows | resend.com → API Keys (sending access) | Alerts only show as failed runs |
 | `VITE_NOTIFICATIONS_URL` | both | Opt | Notification relay URL for the frontend build and CSP; the watchdog checks its `/health` | The Fly app's URL | Push, email and SMS rows hidden in Settings |
 | `FLY_API_TOKEN` | both | Opt | Deploy Relays, and the relays' data in backups | `fly tokens create org` | Relay deploys are skipped |
@@ -92,7 +96,7 @@ either: the workflows read `vars.X || secrets.X`.
 
 | Name | Req | What it does | How to make it | Without it |
 |---|---|---|---|---|
-| `VOICE_WORKER_PRINCIPAL` | Req | `deploy.sh` grants it the relay roles on payment, monitoring, agent, photo, job, contractor, fee, quote and property | Principal of the Worker's `DFX_IDENTITY_PEM` | Stripe activation, photos, licence checks, invoice inbox, fees and identity results all fail |
+| `VOICE_WORKER_PRINCIPAL` | Req | `deploy.sh` grants it the relay roles on payment, monitoring, agent, photo, job, contractor, fee, quote, property and listing | Principal of the Worker's `DFX_IDENTITY_PEM` | Stripe activation, photos, licence checks, invoice inbox, fees and identity results all fail |
 | `PHOTO_CRON_PRINCIPAL` | Opt | `photo.addCronRelay` for the Worker's photo cron | Principal of the Worker's `PHOTO_CRON_IDENTITY_PEM` | Photo migration and orphan sweep don't run |
 | `NOTIFIER_PRINCIPAL` | Opt | `addNotifier` on auth, property, job, quote, listing and contractor; `addReporter` on monitoring | The relay logs `relay principal: …` at startup | Relay sends nothing |
 | `IOT_GATEWAY_PRINCIPAL` | Opt | `sensor.addGateway` | The gateway logs `gatewayPrincipal` at startup | Sensor accepts self-asserted device IDs |
@@ -184,7 +188,7 @@ tests only).
 | `RATE_LIMITER` | Durable Object for atomic counters | Created on first deploy |
 | `OAUTH_KV` | KV for ChatGPT/Claude app grants | Created on first deploy |
 | `JOBBER_KV` | KV for Jobber tokens | Created on first deploy |
-| `PHOTOS` | R2 bucket for photo bytes | `npx wrangler r2 bucket create homegentic-photos[-testnet]`, then uncomment the `[[r2_buckets]]` block. Until then `/photos/*` is 503 and photos stay on-chain |
+| `PHOTOS` | R2 bucket for photo bytes | **Not created for you.** `npx wrangler r2 bucket create homegentic-photos[-testnet]` first, then uncomment the `[[r2_buckets]]` (or `[[env.testnet.r2_buckets]]`) block in a PR: wrangler fails to deploy a binding to a missing bucket. Until then `/photos/*` is 503 and photos stay on-chain (capped at 500 MB a day); once it's bound, every deploy turns the photo canister's on-chain uploads off |
 
 ## Email relay (Cloudflare)
 
@@ -311,7 +315,7 @@ Never set these on a deployed service.
 | `ICP_ROOT_KEY`, `IC_HOST` | Agents against a local replica |
 | `IC_API_URL`, `IC_ROOT_KEY` | Admin dashboard against a local replica (`dashboard/`, not deployed) |
 | `LOG_LEVEL` | Shared logger verbosity |
-| `CHROMIUM_PATH` | `scripts/gen-brand-images.mjs` |
+| `CHROMIUM_PATH` | `frontend/scripts/gen-brand-images.mjs` |
 | `IC_ASSETS_DIST` | `frontend/scripts/gen-ic-assets.mjs` output folder |
 | `NODE_ENV` | `production` on deployed services (already in `wrangler.toml` and `fly.toml`) |
 
