@@ -47,7 +47,7 @@ if [ "${ONLY:-}" != "worker" ]; then
   done
 
   echo "▶ Deployed code answers"
-  pricing=$(icp canister call payment getAllPricing '()' -e "$ICP_ENV" 2>&1 || true)
+  pricing=$(icp canister call payment getAllPricing '()' --query -e "$ICP_ENV" 2>&1 || true)
   if [[ "$pricing" == *"tier"* ]]; then echo "  ✓ payment.getAllPricing"; else fail "payment.getAllPricing: $(printf '%s' "$pricing" | tail -1)"; fi
 
   echo "▶ Frontend serves the app"
@@ -84,7 +84,7 @@ if [ "${ONLY:-}" != "worker" ]; then
         while read -r name id; do
           want=$(canister_id "$name" "$ICP_ENV")
           if [ "$id" != "$want" ]; then fail "ic-architecture lists $name as $id, canister_ids.json has ${want:-nothing}"; continue; fi
-          doc=$(icp canister call "$name" getApiDoc '()' -e "$ICP_ENV" 2>&1 || true)
+          doc=$(icp canister call "$name" getApiDoc '()' --query -e "$ICP_ENV" 2>&1 || true)
           if [[ "$doc" == *"HomeGentic"* ]]; then echo "  ✓ $name listed, getApiDoc answers"; else fail "$name.getApiDoc: $(printf '%s' "$doc" | tail -1)"; fi
         done <<<"$listed"
       fi

@@ -46,18 +46,36 @@ accepted tradeoff: the window provides cycle-drain protection in steady
 state; the reset is bounded to the brief upgrade window and is preferable
 to unbounded stable-memory growth from accumulating stale principal entries.
 
-### Whole-table queries refused as updates (CD-19)
+### Early refusals in `inspect` (CD-19, CD-26)
 
-Any query method can also be sent as a replicated update call, which runs on
-every node and is paid from the canister's cycles. Each canister's
-`system func inspect` takes the `msg` variant and refuses update-mode calls to
-its whole-table queries (metrics, stats, `getAll`, pages, OQL `execute`,
-listing-photo batches). The list lives in
-`scripts/ops/test/inspect-heavy-queries.test.mjs` (`HEAVY`), which fails when a
-canister's refusal block drifts from it, when `inspect` misses a public
-method, or when a client declaration calls a listed method without `query`
-mode. Small per-caller queries stay callable as updates, because the agent
-session lookups rely on that.
+`system func inspect` runs before the ingress fee is charged, so a message it
+refuses costs nothing. It is not a security boundary (one replica, never for
+inter-canister calls), so every method keeps its own checks. Each canister's
+`inspect` takes the `msg` variant and:
+
+- **refuses every plain query sent as an update.** Any query method can be sent
+  as a replicated update call, which runs on every node and is paid from the
+  canister's cycles. Our clients call queries as queries. The exception is
+  auth's `resolveAgentSession` and `resolveServiceSession`, which the Worker and
+  the IoT gateway send as updates on purpose for a certified answer
+  (`packages/shared/src/sessionLookup.ts`). Composite queries can't be sent as
+  updates at all. `icp canister call` sends an update unless given `--query`,
+  so scripts and docs pass `--query` for these methods.
+- **refuses a caller that has used its per-minute update allowance**, reading
+  the same window the methods count (`RateLimit.isOver`, read-only), with the
+  same exemptions (admins, trusted canisters). A principal flooding one canister
+  stops costing ingress fees for the rest of the minute.
+- **caps each method's argument**: 8 KiB (`Inspect.MAX_SMALL_ARG_BYTES`) for
+  methods that take only IDs, numbers and plain variants, 64 KiB
+  (`MAX_ARG_BYTES`) for free text, records and lists, 2 MiB for uploads.
+
+`scripts/ci/inspect-gate.mjs` works out the lists from each canister's source
+(`node scripts/ci/inspect-gate.mjs <canister>` prints them), and
+`scripts/ops/test/inspect-gate.test.mjs` fails when an `inspect` drifts from
+them, when a client declaration or an `icp canister call` sends a refused query
+as an update, or when the limit check exempts different callers than the
+method's own. `tests/upgrade/inspect-gate.canister.test.ts` shows each rule on
+running canisters.
 
 quote also remembers, for 10 minutes, a caller that is not a linked contractor
 agent, so repeated `agent*` calls from strangers don't each cost a call to

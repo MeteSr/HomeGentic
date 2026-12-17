@@ -40,6 +40,17 @@ module {
     }
   };
 
+  /// True when `key` has already used `maxPerWindow` calls in the current
+  /// window. Reads only, so `system func inspect` can refuse the caller's next
+  /// message before the ingress fee is charged.
+  public func isOver(limits : Limits, key : Text, now : Int, maxPerWindow : Nat) : Bool {
+    if (maxPerWindow == 0) return false;
+    switch (limits.get(key)) {
+      case null false;
+      case (?(count, windowStart)) { now - windowStart < WINDOW_NS and count >= maxPerWindow };
+    }
+  };
+
   /// Removes every entry whose window has closed.
   public func sweep(limits : Limits, now : Int) {
     let stale = limits.entries()

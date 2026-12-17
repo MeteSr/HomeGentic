@@ -1031,16 +1031,54 @@ persistent actor Property {
       #verifyProperty : Any;
     };
   }) : Bool {
-    // CD-19 (cycle-drain audit 2026-12-16): these queries scan whole tables.
-    // Clients call them as queries, which cost us nothing; sent as an update
+    // CD-19 (cycle-drain audit 2026-12-16; every plain query since 2026-12-17):
+    // clients call these as queries, which cost us nothing. Sent as an update,
     // one would run on every replica at our expense, so it is refused here.
     switch msg {
-      case (#getMetrics _ or #execute _) return false;
+      case (#getPropertyLimitForTier _ or #getMyProperties _ or #getPropertiesByOwner _
+        or #getProperty _ or #getVerificationLevel _ or #getPropertyYearBuilt _
+        or #getPropertyAddress _ or #getPropertyOwner _ or #findPropertiesByAddress _
+        or #isAdminPrincipal _ or #getVerifyStatus _ or #listIdentityRelays _
+        or #getPendingTransfer _ or #getPendingTransferByToken _
+        or #getPropertyByTransferToken _ or #getOwnershipHistory _
+        or #getPendingInvitesForProperty _ or #getMyManagedProperties _
+        or #getPropertyManagers _ or #getManagerInviteByToken _
+        or #getPropertyByManagerInviteToken _ or #getOwnerNotifications _ or #getApprovals _
+        or #isAuthorized _ or #getAccessRole _ or #getAccessRoles _ or #schema _ or #execute _
+        or #getTrustedCanisters _ or #getPulseProperties _ or #getPulseInsurance _
+        or #getPulseAppliances _ or #getInsuranceClaims _ or #getInventory _
+        or #getInsurancePolicy _ or #getHouseGuide _ or #listHouseGuideLinks _
+        or #getSharedHouseGuide _ or #guideSharesPhoto _ or #getArchitecturalReviews _
+        or #getSpecialAssessments _ or #getCondoAssociationRecord _ or #getHomeWarrantyPlan _
+        or #getHomeWarrantyClaims _ or #getMortgageLoan _ or #getPulseHomeFinance _
+        or #getFloodZone _ or #relayFloodTarget _ or #getPropertyTaxYears _
+        or #getPulsePropertyTax _ or #getSuccessor _ or #getSuccessionInvite _
+        or #getOpenSuccessionClaim _ or #getMySuccessionClaims _
+        or #listSuccessionClaimsForReview _ or #getSuccessionProof _ or #getSuccessionNotice _
+        or #getNotificationEvents _ or #getSystemYears _ or #getPulseSetup _ or #getMoveInPlan _
+        or #getMetrics _ or #getRoom _ or #getRoomsByProperty _ or #getRoomMetrics _
+        or #getApiDoc _) return false;
       case _ {};
     };
+    // A caller that has used its per-minute update allowance is refused before
+    // the ingress fee is charged. The methods would refuse it anyway.
+    if (overUpdateLimit(caller)) return false;
+    // CD-26: 64 KiB for methods that take free text, records or lists, 8 KiB
+    // for the rest (scripts/ci/inspect-gate.mjs sorts them by parameter type).
     let max = switch msg {
       case (#openSuccessionClaim _) Inspect.MAX_UPLOAD_ARG_BYTES;
-      case _ Inspect.MAX_ARG_BYTES;
+      case (#registerProperty _ or #submitVerification _ or #verifyProperty _
+        or #getJobPropertyAddresses _ or #recordManagerActivity _ or #requestApproval _
+        or #setInsurancePolicy _ or #createInsuranceClaim _ or #updateInsuranceClaim _
+        or #addInsuranceClaimLog _ or #addInventoryItem _ or #updateInventoryItem _
+        or #setHouseGuide _ or #addArchitecturalReview _ or #updateArchitecturalReview _
+        or #addSpecialAssessment _ or #updateSpecialAssessment _ or #setCondoAssociationRecord _
+        or #setHomeWarrantyPlan _ or #addHomeWarrantyClaim _ or #updateHomeWarrantyClaim _
+        or #setMortgageLoan _ or #relaySetFloodZone _ or #setPropertyTaxYear _
+        or #setSuccessor _ or #reviewSuccessionClaim _ or #setSystemYears _ or #addMoveInTasks _
+        or #bulkRegisterProperties _ or #createRoom _ or #updateRoom _ or #addFixture _
+        or #updateFixture _) Inspect.MAX_ARG_BYTES;
+      case _ Inspect.MAX_SMALL_ARG_BYTES;
     };
     Inspect.accept(caller, arg, max)
   };
@@ -1048,6 +1086,13 @@ persistent actor Property {
   private func tryConsumeUpdateSlot(caller: Principal) : Bool {
     if (isAdmin(caller) or isTrustedCanister(caller)) return true;
     RateLimit.tryConsume(updateCallLimits, caller.toText(), Time.now(), maxUpdatesPerMin)
+  };
+
+  /// Read-only twin of tryConsumeUpdateSlot for `system func inspect`: true
+  /// when the caller has already used this minute's update allowance.
+  private func overUpdateLimit(caller: Principal) : Bool {
+    if (isAdmin(caller) or isTrustedCanister(caller)) return false;
+    RateLimit.isOver(updateCallLimits, caller.toText(), Time.now(), maxUpdatesPerMin)
   };
 
   private func isAdmin(caller: Principal) : Bool {

@@ -233,14 +233,28 @@ persistent actor Fee {
       #waiveReferralFee : Any;
     };
   }) : Bool {
-    // CD-19 (cycle-drain audit 2026-12-16): these queries scan whole tables.
-    // Clients call them as queries, which cost us nothing; sent as an update
+    // CD-19 (cycle-drain audit 2026-12-16; every plain query since 2026-12-17):
+    // clients call these as queries, which cost us nothing. Sent as an update,
     // one would run on every replica at our expense, so it is refused here.
     switch msg {
-      case (#metrics _) return false;
+      case (#getFeeForRequest _ or #getMyFees _ or #getAllFees _ or #getFeesDue _
+        or #relayGetPlatformFee _ or #referralBidAllowed _ or #getMyReferralCard _
+        or #getMyReferralFees _ or #getAllReferralFees _ or #metrics _) return false;
       case _ {};
     };
-    Inspect.accept(caller, arg, Inspect.MAX_ARG_BYTES)
+    // A caller that has used its per-minute update allowance is refused before
+    // the ingress fee is charged. The methods would refuse it anyway.
+    if (overUpdateLimit(caller)) return false;
+    // CD-26: 64 KiB for methods that take free text, records or lists, 8 KiB
+    // for the rest (scripts/ci/inspect-gate.mjs sorts them by parameter type).
+    let max = switch msg {
+      case (#relayMarkPlatformFeePaidBy _ or #recordReferralBid _
+        or #recordReferralJobVerified _ or #relayMarkReferralFeePaid _
+        or #relayMarkReferralFeeFailed _ or #settleReferralFeeInApp _ or #relaySetReferralCard _
+        or #waiveReferralFee _ or #initAdmins _) Inspect.MAX_ARG_BYTES;
+      case _ Inspect.MAX_SMALL_ARG_BYTES;
+    };
+    Inspect.accept(caller, arg, max)
   };
 
   private func isAdmin(caller: Principal) : Bool {
@@ -254,6 +268,13 @@ persistent actor Fee {
   private func tryConsumeUpdateSlot(caller: Principal) : Bool {
     if (isAdmin(caller)) return true;
     RateLimit.tryConsume(updateCallLimits, caller.toText(), Time.now(), maxUpdatesPerMin)
+  };
+
+  /// Read-only twin of tryConsumeUpdateSlot for `system func inspect`: true
+  /// when the caller has already used this minute's update allowance.
+  private func overUpdateLimit(caller: Principal) : Bool {
+    if (isAdmin(caller)) return false;
+    RateLimit.isOver(updateCallLimits, caller.toText(), Time.now(), maxUpdatesPerMin)
   };
 
   private func requireActive(caller: Principal) : Result.Result<(), Error> {

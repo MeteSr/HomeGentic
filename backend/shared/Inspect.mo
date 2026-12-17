@@ -7,7 +7,11 @@
 /// cycles even when the method rejects it.
 ///
 /// Every canister refuses anonymous callers, empty payloads and arguments over
-/// MAX_ARG_BYTES. The one exception is report.getReport, which signed-out
+/// a per-method cap: MAX_SMALL_ARG_BYTES for methods that take only IDs,
+/// numbers and plain variants, MAX_ARG_BYTES for free text, records and lists
+/// (cycle-drain CD-26). It also refuses every plain query sent as an update
+/// (CD-19) and a caller already over its per-minute update limit, read from
+/// the same window the methods count (RateLimit.isOver). The one exception is report.getReport, which signed-out
 /// buyers call to open a shared report link (capped at MAX_TOKEN_ARG_BYTES).
 /// Methods that really take more (photo.uploadPhoto, report.generateReport)
 /// are named in their canister's inspect with MAX_UPLOAD_ARG_BYTES.
@@ -20,7 +24,12 @@ import Blob "mo:core/Blob";
 import Principal "mo:core/Principal";
 
 module {
-  /// Largest argument for ordinary methods (64 KiB). The biggest legitimate ones (a
+  /// Largest argument for methods that take only IDs, numbers and plain
+  /// variants (8 KiB). scripts/ci/inspect-gate.mjs sorts each method into
+  /// this or MAX_ARG_BYTES from its parameter types.
+  public let MAX_SMALL_ARG_BYTES : Nat = 8_192;
+
+  /// Largest argument for methods that take free text, records or lists (64 KiB). The biggest legitimate ones (a
   /// listing with every field full, a 5,000-character job description) are a
   /// few KB.
   public let MAX_ARG_BYTES : Nat = 65_536;

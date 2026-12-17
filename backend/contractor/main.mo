@@ -347,20 +347,46 @@ persistent actor Contractor {
       #verifyContractor : Any;
     };
   }) : Bool {
-    // CD-19 (cycle-drain audit 2026-12-16): these queries scan whole tables.
-    // Clients call them as queries, which cost us nothing; sent as an update
+    // CD-19 (cycle-drain audit 2026-12-16; every plain query since 2026-12-17):
+    // clients call these as queries, which cost us nothing. Sent as an update,
     // one would run on every replica at our expense, so it is refused here.
     switch msg {
-      case (#getMetrics _ or #getAll _ or #getPage _ or #getByZip _ or #getBySpecialty _) return false;
+      case (#getContractor _ or #getMyProfile _ or #getAll _ or #getPage _
+        or #getLeadAlertTargets _ or #getLeadAlertTargetsPage _ or #getMyProfilePrivacy _
+        or #getProfilePrivacies _ or #getReviewsForContractor _ or #getContractorStats _
+        or #getCredentials _ or #getPortfolio _ or #getLicenseCheck _ or #getTrustedCanisters _
+        or #getByZip _ or #getBySpecialty _ or #getMetrics _ or #getMyAgents _
+        or #getMyPendingAgents _ or #getAgentRegistration _ or #relayListAgentEndpoints _
+        or #relayListAgentEndpointsAfter _ or #getAgentEndpoint _
+        or #getContractorAgentEndpoints _ or #getApiDoc _) return false;
       case _ {};
     };
-    Inspect.accept(caller, arg, Inspect.MAX_ARG_BYTES)
+    // A caller that has used its per-minute update allowance is refused before
+    // the ingress fee is charged. The methods would refuse it anyway.
+    if (overUpdateLimit(caller)) return false;
+    // CD-26: 64 KiB for methods that take free text, records or lists, 8 KiB
+    // for the rest (scripts/ci/inspect-gate.mjs sorts them by parameter type).
+    let max = switch msg {
+      case (#register _ or #submitReview _ or #updateProfile _ or #setProfilePrivacy _
+        or #recordJobVerified _ or #createOrLinkGuestProfile _ or #setPortfolio _
+        or #relayRecordLicenseCheck _ or #setLicenseHolder _ or #updateNotificationPrefs _
+        or #linkAgent _ or #relayRecordAgentEndpoint _) Inspect.MAX_ARG_BYTES;
+      case _ Inspect.MAX_SMALL_ARG_BYTES;
+    };
+    Inspect.accept(caller, arg, max)
   };
 
 
   private func tryConsumeUpdateSlot(caller: Principal) : Bool {
     if (isAdmin(caller) or isTrustedCanister(caller)) return true;
     RateLimit.tryConsume(updateCallLimits, caller.toText(), Time.now(), maxUpdatesPerMin)
+  };
+
+  /// Read-only twin of tryConsumeUpdateSlot for `system func inspect`: true
+  /// when the caller has already used this minute's update allowance.
+  private func overUpdateLimit(caller: Principal) : Bool {
+    if (isAdmin(caller) or isTrustedCanister(caller)) return false;
+    RateLimit.isOver(updateCallLimits, caller.toText(), Time.now(), maxUpdatesPerMin)
   };
 
   private func isAdmin(p: Principal) : Bool {
