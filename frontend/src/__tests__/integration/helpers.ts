@@ -62,7 +62,7 @@ let homeIdentity: Identity = testIdentity;
  * (cycle-drain CD-16), so the quote suite spreads its requests over several
  * homeowners, each granted ContractorPro by scripts/test-integration.sh.
  */
-export async function useIdentity(identity: Identity, services: Resettable[]): Promise<void> {
+export async function switchSuiteIdentity(identity: Identity, services: Resettable[]): Promise<void> {
   homeIdentity = identity;
   setAgentForTesting(await agentFor(identity));
   services.forEach((s) => s.reset());
@@ -70,7 +70,7 @@ export async function useIdentity(identity: Identity, services: Resettable[]): P
 
 /**
  * Runs `fn` with the service layer signed in as `identity`, then switches
- * back to the suite's identity (the default test identity unless useIdentity picked another). `services` are the singletons `fn` uses;
+ * back to the suite's identity (the default test identity unless switchSuiteIdentity picked another). `services` are the singletons `fn` uses;
  * they cache an actor bound to the agent, so they are reset both ways.
  */
 export async function asIdentity<T>(identity: Identity, services: Resettable[], fn: () => Promise<T>): Promise<T> {

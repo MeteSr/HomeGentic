@@ -24,7 +24,7 @@ import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
 import { quoteService } from "@/services/quote";
 import type { QuoteRequest, Quote } from "@/services/quote";
 import { propertyService } from "@/services/property";
-import { asIdentity, freshIdentity, registerContractor, seededIdentity, useIdentity } from "./helpers";
+import { asIdentity, freshIdentity, registerContractor, seededIdentity, switchSuiteIdentity } from "./helpers";
 import { contractorService } from "@/services/contractor";
 
 const CANISTER_ID = (process.env as any).QUOTE_CANISTER_ID || "";
@@ -43,7 +43,7 @@ const homeownerProps = new Map<number, string>();
 /** Runs the following tests as homeowner `seed`, on a property they own. */
 async function asHomeowner(seed: number): Promise<void> {
   const who = seededIdentity(seed);
-  await useIdentity(who, [quoteService, propertyService]);
+  await switchSuiteIdentity(who, [quoteService, propertyService]);
   HOMEOWNER = who.getPrincipal().toText();
   let id = homeownerProps.get(seed);
   if (!id) {
