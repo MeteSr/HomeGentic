@@ -15,6 +15,11 @@ on:
 permissions:
   contents: read
 
+# icp-cli fetches the network launcher from the GitHub API; unauthenticated, that
+# hits the shared rate limit and fails `icp network start`. It reads only this name.
+env:
+  ICP_CLI_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
 jobs:
   motoko-check:
     name: motoko-compile-check
@@ -84,8 +89,6 @@ jobs:
 
       - name: Start local network (needed for canister ID allocation)
         run: icp network start -d
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Compile all Motoko canisters
         # Build every canister except the frontend asset canister.
