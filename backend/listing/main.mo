@@ -481,19 +481,45 @@ persistent actor Listing {
       #withdrawProposal : Any;
     };
   }) : Bool {
-    // CD-19 (cycle-drain audit 2026-12-16): these queries scan whole tables.
-    // Clients call them as queries, which cost us nothing; sent as an update
+    // CD-19 (cycle-drain audit 2026-12-16; every plain query since 2026-12-17):
+    // clients call these as queries, which cost us nothing. Sent as an update,
     // one would run on every replica at our expense, so it is refused here.
     switch msg {
-      case (#metrics _ or #listActiveFsboListings _ or #listActiveFsboListingsPage _ or #getOpenBidRequestsPage _) return false;
+      case (#getMyBidRequests _ or #getBidRequest _ or #getOpenBidRequests _
+        or #getOpenBidRequestsPage _ or #getPhotoReviewState _ or #getProposalsForRequest _
+        or #getBidProgress _ or #getMyProposals _ or #getReviewEligibility _ or #getThread _
+        or #getCompsMedian _ or #getPlatformFee _ or #getListingPhotos _ or #getPanoramas _
+        or #listActiveFsboListings _ or #listActiveFsboListingsPage _ or #getFsboListing _
+        or #getFsboPriceHistory _ or #getFsboDraft _ or #isFsboScoreHidden _
+        or #getShowingRequests _ or #getFsboOffers _ or #getNotificationEvents _ or #metrics _) return false;
       case _ {};
     };
-    Inspect.accept(caller, arg, Inspect.MAX_ARG_BYTES)
+    // A caller that has used its per-minute update allowance is refused before
+    // the ingress fee is charged. The methods would refuse it anyway.
+    if (overUpdateLimit(caller)) return false;
+    // CD-26: 64 KiB for methods that take free text, records or lists, 8 KiB
+    // for the rest (scripts/ci/inspect-gate.mjs sorts them by parameter type).
+    let max = switch msg {
+      case (#createBidRequest _ or #submitProposal _ or #postMessage _
+        or #reorderListingPhotos _ or #addPanorama _ or #removePanorama _
+        or #activateFsboListing _ or #saveFsboDraft _ or #requestShowing _
+        or #relayRequestShowing _ or #respondToShowing _ or #logFsboOffer _
+        or #counterFsboOffer _) Inspect.MAX_ARG_BYTES;
+      case _ Inspect.MAX_SMALL_ARG_BYTES;
+    };
+    Inspect.accept(caller, arg, max)
   };
 
   private func tryConsumeUpdateSlot(caller: Principal) : Bool {
     if (isAdmin(caller)) return true;
     RateLimit.tryConsume(updateCallLimits, caller.toText(), Time.now(), maxUpdatesPerMin)
+  };
+
+  /// Read-only twin of tryConsumeUpdateSlot for `system func inspect`: true
+  /// when the caller has already used this minute's update allowance.
+  private func overUpdateLimit(caller: Principal) : Bool {
+    if (isAdmin(caller)) return false;
+    RateLimit.isOver(updateCallLimits, caller.toText(), Time.now(), maxUpdatesPerMin)
   };
 
   private func isAdmin(caller: Principal) : Bool {

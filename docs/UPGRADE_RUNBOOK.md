@@ -44,7 +44,7 @@ All commands use icp-cli; swap `-e ic` for `-e testnet` / `-e local` as needed.
 
 ```bash
 make status                                     # canister IDs and cycle balances
-icp canister call report getMetrics -e ic       # record current report/link counts
+icp canister call report getMetrics --query -e ic       # record current report/link counts
 ```
 
 ### Step 2 — Confirm the change is stable-compatible
@@ -83,7 +83,7 @@ The runtime swaps the Wasm and keeps the existing stable memory. If the types ar
 ### Step 5 — Verify post-upgrade
 
 ```bash
-icp canister call report getMetrics -e ic
+icp canister call report getMetrics --query -e ic
 # Confirm report/link counts match pre-upgrade values
 icp canister call report getReport '("<a known token>")' -e ic
 # Confirm an existing report still returns correctly
@@ -165,7 +165,7 @@ icp canister stop photo -e ic
 icp canister snapshot create photo --replace "$(icp canister snapshot list photo -q -e ic | head -1)" -e ic
 icp canister start photo -e ic
 icp canister call photo setOffChainMigrationEnabled '(true)' -e ic
-icp canister call photo getOffChainMigrationStatus -e ic       # onChainPhotos falls each hour
+icp canister call photo getOffChainMigrationStatus --query -e ic       # onChainPhotos falls each hour
 ```
 
 Each run moves about 60 MB. The Worker logs `photo-migration` with `moved`, `failed` and `rehashed` counts. `rehashed` counts photos whose recorded hash didn't match their bytes. Those were uploaded on-chain, where the hash was never checked, and they now carry their real hash. A `failed` photo stays on-chain and is tried again on the next run. When `onChainPhotos` reaches 0, turn the migration off:

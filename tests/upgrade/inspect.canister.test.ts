@@ -1,8 +1,10 @@
 /**
  * Ingress size caps in `system func inspect` (cycle-drain audit CD-5,
  * 2026-10-31). The ingress fee is charged once a message is accepted, so
- * oversized junk is refused there: 64 KiB for ordinary methods, 2 MiB for
- * photo.uploadPhoto and report.generateReport. Anonymous callers are refused
+ * oversized junk is refused there: 64 KiB at most for ordinary methods (8 KiB
+ * for those that take only IDs and numbers, CD-26, see
+ * inspect-gate.canister.test.ts), 2 MiB for photo.uploadPhoto and
+ * report.generateReport. Anonymous callers are refused
  * everywhere except report.getReport (shared links open signed out).
  *
  * Run: cd tests/upgrade && npx vitest run inspect.canister.test.ts
@@ -65,7 +67,7 @@ describe("inspect: argument size caps", () => {
   });
 
   it("still lets a method just under the cap through to its own checks", async () => {
-    const r = await report.revokeShareLink("t".repeat(60 * KIB));
+    const r = await report.revokeShareLink("t".repeat(7 * KIB)); // an ID-only method: 8 KiB cap
     expect(r).toHaveProperty("err");
   });
 

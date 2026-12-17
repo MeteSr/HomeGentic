@@ -377,7 +377,7 @@ icp canister call job verifyJob '("JOB_1")' -e local
 
 ```bash
 # Contractor view of open requests
-icp canister call quote getOpenRequests -e local
+icp canister call quote getOpenRequests --query -e local
 
 # Accept a quote (as homeowner)
 icp canister call quote acceptQuote '("QUOTE_1")' -e local

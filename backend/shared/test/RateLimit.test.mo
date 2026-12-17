@@ -43,3 +43,19 @@ do {
   assert l.size() == 1;
   assert not RateLimit.tryConsume(l, "new", MIN, 1); // still counted
 };
+
+// isOver reads the same window without counting: true only once the caller
+// has used every call, and false again when the window closes
+do {
+  let l : RateLimit.Limits = Map.empty();
+  assert not RateLimit.isOver(l, "a", 0, 2);          // never called
+  ignore RateLimit.tryConsume(l, "a", 0, 2);
+  assert not RateLimit.isOver(l, "a", 1, 2);
+  ignore RateLimit.tryConsume(l, "a", 1, 2);
+  assert RateLimit.isOver(l, "a", 2, 2);
+  assert RateLimit.isOver(l, "a", MIN - 1, 2);
+  assert not RateLimit.isOver(l, "a", MIN, 2);        // window closed
+  assert not RateLimit.isOver(l, "b", 2, 2);          // other callers unaffected
+  assert not RateLimit.isOver(l, "a", 2, 0);          // 0 means unlimited
+  assert l.size() == 1;                               // nothing was written
+};

@@ -92,3 +92,28 @@ describe("unwrap", () => {
     expect(() => unwrap({ err: { Paused: null } }, copy)).toThrow(/down for maintenance/);
   });
 });
+
+// A canister's inspect refuses a caller that has used its per-minute update
+// allowance before the method runs, so the client sees an agent reject, not
+// #RateLimited. For our own clients that is the only inspect refusal they can
+// hit, so it reads and retries like #RateLimited.
+describe("inspect refusals", () => {
+  const refusals = [
+    new Error("Canister called `ic0.trap` with message: 'canister_inspect_message explicitly refused message'."),
+    new Error("Call failed: Reject code: 5, IC0516: Canister rejected the message"),
+  ];
+
+  it("reads as rate limited", () => {
+    for (const e of refusals) expect(errorMessage(e)).toMatch(/too quickly/);
+  });
+
+  it("is retryable", () => {
+    for (const e of refusals) expect(isRetryable(e)).toBe(true);
+  });
+
+  it("leaves other agent rejects alone", () => {
+    const other = new Error("Call failed: Reject code: 5, IC0503: Canister trapped");
+    expect(errorMessage(other)).toBe("Something went wrong. Please try again.");
+    expect(isRetryable(other)).toBe(false);
+  });
+});

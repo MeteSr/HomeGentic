@@ -12,7 +12,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { PocketIc, createIdentity } from "@dfinity/pic";
 import { createPic, wasmPath, withMethods } from "./__helpers__/setup";
 import { idlFactory as sensorIdl } from "../../packages/shared/src/declarations/sensor";
-import { canisterError } from "../../packages/shared/src/canisterError";
+import { canisterError, errorMessage, isRetryable } from "../../packages/shared/src/canisterError";
 
 type R = { ok: unknown } | { err: Record<string, unknown> };
 const errKey = (r: R) => ("err" in r ? Object.keys(r.err)[0] : "ok");
@@ -65,15 +65,22 @@ describe("shared error cases", () => {
     expect(errKey(await register(2))).not.toBe("Paused");
   });
 
-  it("answers #RateLimited once a caller is over the per-minute limit", async () => {
+  it("refuses a caller over the per-minute limit, which reads and retries as rate limited", async () => {
     sensor.setIdentity(admin);
     await sensor.setUpdateRateLimit(1n);
     await pic.advanceTime(61_000);
     await pic.tick();
     expect(errKey(await register(3))).not.toBe("RateLimited");
-    const r = await register(4);
-    expect(errKey(r)).toBe("RateLimited");
-    expect(canisterError((r as { err: object }).err).retry).toBe("afterAMinute");
+    // inspect refuses the caller before the method runs (2026-12-17), so the
+    // client sees a reject; the shared error helpers treat it as #RateLimited.
+    const e = await register(4).then(
+      () => null,
+      (err: unknown) => err,
+    );
+    expect(e).toBeInstanceOf(Error);
+    expect(isRetryable(e)).toBe(true);
+    expect(errorMessage(e)).toMatch(/too quickly/);
+    expect(canisterError({ RateLimited: null }).retry).toBe("afterAMinute");
     // The window resets after a minute.
     await pic.advanceTime(61_000);
     await pic.tick();

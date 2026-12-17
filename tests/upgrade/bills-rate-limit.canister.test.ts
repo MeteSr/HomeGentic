@@ -4,7 +4,8 @@
  * reachable through the ChatGPT and Claude connectors (ICP MCP), so a script
  * or a looping assistant must not be able to call it without bound.
  *
- *  BRL.1 the default limit is 30 calls a minute; the 31st answers #RateLimited
+ *  BRL.1 the default limit is 30 calls a minute; the 31st is refused (inspect
+ *        refuses a caller over its limit before the ingress fee, 2026-12-17)
  *  BRL.2 the window resets after a minute
  *  BRL.3 an admin can change the limit with setUpdateRateLimit; 0 turns it off
  *  BRL.4 only an admin can call setUpdateRateLimit, and admins aren't counted
@@ -21,6 +22,8 @@ import { idlFactory as billsIdl } from "../../packages/shared/src/declarations/b
 
 type R = { ok: unknown } | { err: Record<string, unknown> };
 const errKey = (r: R) => ("err" in r ? Object.keys(r.err)[0] : "ok");
+// Over the limit, inspect refuses the message before the method runs.
+const refused = /canister_inspect_message|IC0516|rejected the message/i;
 
 const idl = withMethods(billsIdl as any, (I) => {
   const Unit = I.Variant({ ok: I.Null, err: I.Reserved });
@@ -63,9 +66,9 @@ describe("bills per-minute rate limit", () => {
     await pic?.tearDown();
   });
 
-  it("BRL.1 allows 30 update calls a minute, then answers #RateLimited", async () => {
+  it("BRL.1 allows 30 update calls a minute, then refuses the caller", async () => {
     for (let i = 0; i < 30; i++) expect(errKey(await del())).toBe("NotFound");
-    expect(errKey(await del())).toBe("RateLimited");
+    await expect(del()).rejects.toThrow(refused);
   });
 
   it("BRL.2 resets the window after a minute", async () => {
@@ -79,7 +82,7 @@ describe("bills per-minute rate limit", () => {
     await nextWindow();
     expect(errKey(await del())).toBe("NotFound");
     expect(errKey(await del())).toBe("NotFound");
-    expect(errKey(await del())).toBe("RateLimited");
+    await expect(del()).rejects.toThrow(refused);
 
     bills.setIdentity(admin);
     await bills.setUpdateRateLimit(0n);
@@ -102,6 +105,6 @@ describe("bills per-minute rate limit", () => {
     await pic.upgradeCanister({ canisterId, wasm: wasmPath("bills") });
     await nextWindow();
     expect(errKey(await del())).toBe("NotFound");
-    expect(errKey(await del())).toBe("RateLimited");
+    await expect(del()).rejects.toThrow(refused);
   });
 });

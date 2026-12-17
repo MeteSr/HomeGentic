@@ -352,6 +352,11 @@ persistent actor Quote {
   private transient let REVEAL_DAY_NS : Int = 86_400_000_000_000;
   /// M2: an IBE ciphertext of a 4-byte amount is ~150 bytes.
   private transient let MAX_CIPHERTEXT_BYTES : Nat = 1024;
+  /// Longest timeline a quote or sealed bid may give (3 years). The argument is
+  /// an unbounded Nat and is stored, so it is capped (cycle-drain advice review
+  /// 2026-12-17).
+  private transient let MAX_TIMELINE_DAYS : Nat = 1_095;
+  private transient let TIMELINE_TOO_LONG : Text = "Timeline can be at most 1,095 days";
 
   type VetKdCurve              = { #bls12_381_g2 };
   type VetKdKeyId              = { curve: VetKdCurve; name: Text };
@@ -458,20 +463,46 @@ persistent actor Quote {
       #unpause : Any;
     };
   }) : Bool {
-    // CD-19 (cycle-drain audit 2026-12-16): these queries scan whole tables.
-    // Clients call them as queries, which cost us nothing; sent as an update
+    // CD-19 (cycle-drain audit 2026-12-16; every plain query since 2026-12-17):
+    // clients call these as queries, which cost us nothing. Sent as an update,
     // one would run on every replica at our expense, so it is refused here.
     switch msg {
-      case (#getMetrics _) return false;
+      case (#getQuoteRequest _ or #getOpenRequests _ or #getOpenRequestsPage _
+        or #getMyQuoteRequests _ or #getLocalPriceStats _ or #getMyQuotes _
+        or #getQuotesForRequest _ or #getMyBid _ or #getRevealedBids _
+        or #getQuoteRequestSubtypes _ or #getVisitBookings _ or #getAgentActivity _
+        or #getAgentOffersAllowed _ or #cardPriceFor _ or #getMyPayoutAccount _
+        or #relayGetPayoutAccount _ or #getPayoutReady _ or #getJobPayments _
+        or #getVetkdKeyName _ or #getNotificationEvents _ or #hasBidFrom _ or #getMetrics _
+        or #getApiDoc _) return false;
       case _ {};
     };
-    Inspect.accept(caller, arg, Inspect.MAX_ARG_BYTES)
+    // A caller that has used its per-minute update allowance is refused before
+    // the ingress fee is charged. The methods would refuse it anyway.
+    if (overUpdateLimit(caller)) return false;
+    // CD-26: 64 KiB for methods that take free text, records or lists, 8 KiB
+    // for the rest (scripts/ci/inspect-gate.mjs sorts them by parameter type).
+    let max = switch msg {
+      case (#createQuoteRequest _ or #createSealedBidRequest _ or #submitSealedBid _
+        or #revealBidsEncrypted _ or #attachUsageSummary _ or #setQuoteRequestSubtype _
+        or #offerVisitTimes _ or #agentOfferVisitTimes _ or #relaySetPayoutAccount _
+        or #relayRecordJobPayment _ or #relayUpdateJobPayment _) Inspect.MAX_ARG_BYTES;
+      case _ Inspect.MAX_SMALL_ARG_BYTES;
+    };
+    Inspect.accept(caller, arg, max)
   };
 
 
   private func tryConsumeUpdateSlot(caller: Principal) : Bool {
     if (isAdmin(caller)) return true;
     RateLimit.tryConsume(updateCallLimits, caller.toText(), Time.now(), maxUpdatesPerMin)
+  };
+
+  /// Read-only twin of tryConsumeUpdateSlot for `system func inspect`: true
+  /// when the caller has already used this minute's update allowance.
+  private func overUpdateLimit(caller: Principal) : Bool {
+    if (isAdmin(caller)) return false;
+    RateLimit.isOver(updateCallLimits, caller.toText(), Time.now(), maxUpdatesPerMin)
   };
 
   private func isAdmin(caller: Principal) : Bool {
@@ -967,6 +998,7 @@ persistent actor Quote {
         // ICPSwap audit F1: a bid drives the referral fee charged to a saved card.
         if (not Money.validBid(amount)) return #err(#InvalidInput("Amount can be at most $1,000,000"));
         if (timeline == 0)  return #err(#InvalidInput("Timeline must be greater than 0"));
+        if (timeline > MAX_TIMELINE_DAYS) return #err(#InvalidInput(TIMELINE_TOO_LONG));
         if (validUntil <= Time.now()) return #err(#InvalidInput("validUntil must be in the future"));
 
         // Enforce maxBids cap
@@ -1335,6 +1367,7 @@ persistent actor Quote {
     switch (requireActive(msg.caller)) { case (#err(e)) return #err(e); case _ {} };
     if (ciphertext.size() > MAX_CIPHERTEXT_BYTES)
       return #err(#InvalidInput("ciphertext too large"));
+    if (timelineDays > MAX_TIMELINE_DAYS) return #err(#InvalidInput(TIMELINE_TOO_LONG));
 
     // M2: registered contractor the request is visible to (never the homeowner).
     switch (requests.get(requestId)) {
