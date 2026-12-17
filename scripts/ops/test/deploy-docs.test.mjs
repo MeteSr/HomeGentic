@@ -47,9 +47,11 @@ test("the checklist names every secret and variable the production workflows rea
   const files = ["deploy-mainnet.yml", "deploy-relays.yml", "mobile-release.yml", "cycle-watchdog.yml", "backup.yml"];
   // Testnet-only names: the checklist names the production ones.
   const testnetOnly = new Set(["DFX_IDENTITY_PEM", "DFX_WALLET_ID"]);
+  // GitHub provides GITHUB_TOKEN to every run; nobody sets it.
+  const builtIn = new Set(["GITHUB_TOKEN"]);
   const missing = files.flatMap((f) =>
     workflowReads(f)
-      .filter((n) => !testnetOnly.has(n) && !doc.includes(`\`${n}\``))
+      .filter((n) => !testnetOnly.has(n) && !builtIn.has(n) && !doc.includes(`\`${n}\``))
       .map((n) => `${n} (${f})`),
   );
   assert.deepEqual(missing, [], `name these in ${CHECKLIST}`);

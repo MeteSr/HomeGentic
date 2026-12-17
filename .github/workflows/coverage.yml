@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# icp-cli fetches the network launcher from the GitHub API; unauthenticated, that
+# hits the shared rate limit and fails `icp network start`. It reads only this name.
+env:
+  ICP_CLI_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
 jobs:
   coverage-frontend:
     runs-on: ubuntu-latest
