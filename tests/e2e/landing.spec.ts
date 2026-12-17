@@ -49,6 +49,15 @@ test.describe("LandingPage — /", () => {
     await expect(page.locator("h1").first()).toBeVisible();
   });
 
+  // ── More than a chatbot ───────────────────────────────────────────────────
+
+  test("shows the more-than-a-chatbot section with its three cards", async ({ page }) => {
+    await expect(page.getByText("A chatbot remembers. HomeGentic proves it.")).toBeVisible();
+    for (const title of ["Signed by both sides", "Hands over at closing", "Speaks up first"]) {
+      await expect(page.getByText(title, { exact: true })).toBeVisible();
+    }
+  });
+
   // ── Pricing section ───────────────────────────────────────────────────────
 
   test("shows Pricing section", async ({ page }) => {

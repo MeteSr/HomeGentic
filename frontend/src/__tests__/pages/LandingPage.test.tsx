@@ -138,3 +138,35 @@ describe("LandingPage — footer", () => {
     expect(screen.queryByText(/Nashville/)).not.toBeInTheDocument();
   });
 });
+
+// Positioning against "just use a general AI" (2026-12-17). Copy must match
+// what the app does: signed jobs, the closing handoff, the Monday email, and
+// quotes → booking → payment.
+describe("LandingPage — more than a chatbot", () => {
+  it("shows the section with its headline and three cards", () => {
+    renderPage();
+    expect(screen.getByText("MORE THAN A CHATBOT")).toBeInTheDocument();
+    expect(screen.getByText("A chatbot remembers. HomeGentic proves it.")).toBeInTheDocument();
+    expect(screen.getByText(/Any AI can read your receipts back to you/)).toBeInTheDocument();
+    for (const title of ["Signed by both sides", "Hands over at closing", "Speaks up first"]) {
+      expect(screen.getByText(title)).toBeInTheDocument();
+    }
+    expect(screen.getByText(/Your buyer claims it into their own account/)).toBeInTheDocument();
+    expect(screen.getByText(/request quotes, book the visit and pay/)).toBeInTheDocument();
+  });
+
+  it("hero says jobs lock once both sign and can go to the buyer", () => {
+    renderPage();
+    expect(
+      screen.getByText(/signed by the contractor who did the work, locked once you both sign, and ready to hand to your buyer/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/stored where nobody can edit it/)).not.toBeInTheDocument();
+  });
+
+  it("never claims to beat ChatGPT or promises savings", () => {
+    const { container } = renderPage();
+    const text = container.textContent ?? "";
+    expect(text).not.toMatch(/smarter than/i);
+    expect(text).not.toMatch(/you save/i);
+  });
+});

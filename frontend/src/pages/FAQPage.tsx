@@ -15,7 +15,7 @@ const FAQS: FaqItem[] = [
   },
   {
     q: "What are home maintenance records and why do they matter for sale?",
-    a: "Home maintenance records are documented proof of repairs and system upkeep. Homes with verified maintenance history sell faster and command higher prices because buyers can confirm the property's condition.",
+    a: "Home maintenance records are documented proof of repairs and system upkeep. When you sell, they let a buyer, their inspector and their lender see what was done to the house, when, and by whom, instead of taking your word for it.",
   },
   {
     q: "How does verified contractor work history work?",
@@ -31,7 +31,7 @@ const FAQS: FaqItem[] = [
   },
   {
     q: "Is my maintenance data private?",
-    a: "Your data lives on the Internet Computer blockchain under your control. You choose what to share and with whom. Reports are only accessible to people you give the link to.",
+    a: "Your records are stored on the Internet Computer, and only you and the people you share them with can see them. You choose what to share and with whom. Reports are only accessible to people you give the link to.",
   },
   {
     q: "What happens to my data if HomeGentic shuts down?",
@@ -39,7 +39,11 @@ const FAQS: FaqItem[] = [
   },
   {
     q: "How is HomeGentic different from a spreadsheet or Google Drive folder?",
-    a: "Spreadsheets are self-reported and editable — buyers can't verify them. HomeGentic records are dual-signed by homeowner and contractor, timestamped on-chain, and linked to contractor credentials. That's what makes them verifiable.",
+    a: "Spreadsheets are self-reported and editable — buyers can't verify them. HomeGentic records are dual-signed by homeowner and contractor, timestamped on-chain, and come with a Florida licence check for the contractor where it applies. That's what makes them verifiable.",
+  },
+  {
+    q: "Why not just upload my receipts to ChatGPT or Claude and ask it questions?",
+    a: "For finding an old receipt or answering \"when did we replace the furnace?\", a general AI with a folder of PDFs works well. The difference shows up when someone other than you needs to rely on the record. A chat only knows what you typed or uploaded, and you can edit it, so a buyer or insurer has no reason to trust it. On HomeGentic the contractor signs the job too, the job is locked once you both sign, and anyone can check that a shared report hasn't been changed since we issued it. A chat also belongs to your login. When you sell, you can hand the HomeGentic record to your buyer at closing, and it becomes theirs. And a chatbot only answers when asked. HomeGentic emails you on Mondays with what your house needs: jobs waiting on your signature, possible recalls on appliances you've saved, insurance and warranty renewals, and systems past their rated life. When something needs doing, you can request quotes, book the visit and pay the contractor in the same place. HomeGentic also has its own assistant that answers from your record by voice or text.",
   },
   {
     q: "Can I get a job verified if my contractor isn't on HomeGentic?",
