@@ -956,6 +956,24 @@ if [ -n "${VOICE_WORKER_PRINCIPAL:-}" ]; then
   grant property addIdentityRelay "$VOICE_WORKER_PRINCIPAL" "Letting the voice Worker record Stripe Identity results"
   grant listing addShowingRelay "$VOICE_WORKER_PRINCIPAL" "Letting the voice Worker file buyers' FSBO showing requests"
 fi
+# CD-23 (cycle-drain audit 2026-12-16): once the Worker has its R2 photo
+# bucket, the apps upload off-chain, so turn on-chain uploads (bytes in the
+# photo canister's heap) off on every deploy; a reinstall can't then leave
+# them on. Until the bucket is bound the apps still need them. On the first
+# release that binds the bucket, uploads fail for the few minutes between
+# this step and the Worker deploy.
+source "$(dirname "${BASH_SOURCE[0]}")/lib/photos-bucket.sh"
+if photos_bucket_bound "$ENV"; then
+  echo "  photo: R2 bucket bound, turning on-chain uploads off..."
+  if out=$(icp canister call photo setOnChainUploadsEnabled '(false)' -e "$ENV" 2>&1) \
+      && [[ "$(tr -s '[:space:]' ' ' <<<"$out")" == *"variant { ok"* ]]; then
+    echo "    ✓ photo.setOnChainUploadsEnabled(false)"
+  else
+    echo "    ⚠️  photo.setOnChainUploadsEnabled(false) failed: $out"
+  fi
+elif [ "$ENV" != "local" ]; then
+  echo "  ⚠️  No R2 photo bucket bound for $ENV in agents/voice/wrangler.toml: photos stay on-chain (500 MB a day cap)"
+fi
 if [ -n "${PHOTO_CRON_PRINCIPAL:-}" ]; then
   # X-1 (security review 2026-11-11): the photo migration and orphan sweep can
   # empty on-chain bytes and drop records, so they run under their own key

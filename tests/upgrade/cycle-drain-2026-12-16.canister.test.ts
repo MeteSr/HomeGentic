@@ -17,6 +17,9 @@
  * nothing in query code is rate-limited. inspect now refuses that for the
  * queries that scan whole tables; as queries they still answer.
  *
+ * CD-20: a home could take 2,000 jobs in one go (each with photos stored for
+ * good). job now takes 50 new jobs per home per rolling day.
+ *
  * CD-25: quote's agent methods asked contractor about any caller before any
  * local check, so every call cost an inter-canister call. A "not an agent"
  * answer is now remembered for 10 minutes.
@@ -233,6 +236,26 @@ describe("cycle-drain 2026-12-16", () => {
       ok(await as("job", owner).verifyJob(job.id));
       ok(await as("job", owner).linkContractor(job.id, contractor.getPrincipal()));
       expect(await awaitingNotices(before)).toBe(4);
+    });
+  });
+
+  describe("CD-20: daily cap on new jobs per home", () => {
+    it("a home takes 50 new jobs a day", async () => {
+      const owner = createIdentity("cd20-jobs");
+      const pid = await home(owner, "Free");
+      const completed = (await nowNs()) - 86_400_000_000_000n;
+      const create = (n: number) =>
+        as("job", owner).createJob(pid, `Fix ${n}`, { Plumbing: null }, "Fixed", [], 0n, completed, [], [], true, []);
+      for (let n = 1; n <= 50; n++) {
+        if (n % 25 === 0) await pic.advanceTime(61_000); // stay under 30 updates a minute
+        ok(await create(n));
+      }
+      await pic.advanceTime(61_000);
+      expect(errText(await create(51))).toMatch(/50 new jobs a day/);
+
+      await pic.advanceTime(DAY_MS);
+      await pic.tick();
+      ok(await create(52));
     });
   });
 
