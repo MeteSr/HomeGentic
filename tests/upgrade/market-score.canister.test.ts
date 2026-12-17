@@ -3,6 +3,7 @@
  * CD-10, 2026-10-31). market scores a home from the property and job
  * canisters' own records, only for a caller who can edit the home, and caps
  * the paid vetKD derive behind getMyScoreEncrypted per caller and per day.
+ * Since the 2026-12-16 audit (CD-18) the derive also needs a verified home.
  * property, job and market are wired as deploy.sh wires them; the II subnet
  * provides test_key_1.
  *
@@ -129,6 +130,14 @@ describe("market: neighbourhood scores", () => {
     expect(stored.zipCode).toBe("32801");
     const computed = await as("market", admin).computePropertyScore(propertyId);
     expect(Number(stored.score)).toBe(Number(computed[0]));
+  });
+
+  it("only derives for a caller whose scored home is verified (CD-18, 2026-12-16)", async () => {
+    // Scored, but the home is unverified: refused before any cycles are spent,
+    // so throwaway accounts with an unverified home can't use up the budget.
+    expect(errText(await derive(owner))).toMatch(/verified home/);
+    ok(await as("property", admin).verifyProperty(propertyId, { Basic: null }, []));
+    ok(await as("market", owner).submitScore(propertyId));
   });
 
   it("only derives for a caller with a score, 3 times a day", async () => {

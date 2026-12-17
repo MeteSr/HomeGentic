@@ -295,7 +295,7 @@ Fee canister methods the quote canister calls (quote canister or admin only): `h
 | Method | Type | Signature | Description |
 |---|---|---|---|
 | `getIbePublicKey` | update | `()` | Returns the canister's BLS12-381 IBE public key for the sealed-bid context. |
-| `revealBidsEncrypted` | update | `(requestId: Text, transportPublicKey: Blob)` | Derive the homeowner's IBE private key (encrypted to their transport public key) and return it together with all sealed bids for a request. 5 per request a day, 500 a day canister-wide, refused when cycles are low. |
+| `revealBidsEncrypted` | update | `(requestId: Text, transportPublicKey: Blob)` | Derive the homeowner's IBE private key (encrypted to their transport public key) and return it together with all sealed bids for a request. A request with no bids returns an empty list and an empty key, with no derive. 5 per request and 10 per homeowner a day, 100 a day canister-wide, refused when cycles are low. |
 
 **Admin / Lifecycle:** `setVetkdKeyName(name: Text)` · `getVetkdKeyName()` · `setPaymentCanisterId(id: Principal)` · `setContractorCanisterId(id: Principal)` · `setPropertyCanisterId(id: Principal)` · `setUpdateRateLimit(n: Nat)` · `setBootstrapNonce(nonce: Text)` · `addAdmin(newAdmin: Principal, nonce: Text)` · `removeAdmin(target: Principal)` · `pause(durationSeconds: ?Nat)` · `unpause()` · `getMetrics()`
 
@@ -406,7 +406,7 @@ no subscription record is `#Free`. Other canisters read tiers from here via
 |---|---|---|---|
 | `computePropertyScore` | update | `(propertyId: Text)` | Compute the composite HomeGentic score (0-100) for a property by fetching its job history and yearBuilt cross-canister, then applying the same maintenance/moder |
 | `submitScore` | update | `(propertyId: Text)` | Scores one of the caller's homes from the property and job canisters' own records (year built, zip, jobs). Needs edit access to the home and at least one job. |
-| `getMyScoreEncrypted` | update | `(transportPublicKey: Blob)` | Returns the caller's stored score encrypted to their transport public key via vetKeys key derivation. 3 per caller a day, 200 a day canister-wide, refused when cycles are low. |
+| `getMyScoreEncrypted` | update | `(transportPublicKey: Blob)` | Returns the caller's stored score encrypted to their transport public key via vetKeys key derivation. Only for a caller whose last `submitScore` was for a verified (Basic or Premium) home. 3 per caller a day, 50 a day canister-wide, refused when cycles are low. |
 | `getNeighborhoodPublicKey` | update | `()` | Returns the canister's vetKeys public key for the neighbourhood score context. |
 | `getZipStats` | query | `(zipCode: Text)` | Public zip-level aggregate statistics. |
 

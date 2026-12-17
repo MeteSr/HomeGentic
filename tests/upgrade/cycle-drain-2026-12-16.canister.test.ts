@@ -8,13 +8,19 @@
  * day, and job notifies a contractor about one homeowner's jobs at most a few
  * times a day.
  *
+ * CD-17: one Pro account could use the whole canister-wide bid-reveal
+ * budget (a vetKD derive per reveal) every day. A request with no bids now
+ * derives nothing, a homeowner may reveal 10 times a day across all their
+ * requests, and open 5 sealed-bid requests a day.
+ *
  * Run: cd tests/upgrade && npx vitest run cycle-drain-2026-12-16.canister.test.ts
  * (needs .dfx/local/canisters/{quote,payment,property,contractor,job}/*.wasm)
  */
 
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { PocketIc, createIdentity } from "@dfinity/pic";
+import { PocketIc, createIdentity, SubnetStateType } from "@dfinity/pic";
 import { IDL } from "@icp-sdk/core/candid";
+import { TransportSecretKey } from "@icp-sdk/vetkeys";
 import type { Identity } from "@icp-sdk/core/agent";
 import { createPic, wasmPath, CONTROLLER } from "./__helpers__/setup";
 import { serviceFromWasm } from "./__helpers__/candid";
@@ -92,7 +98,11 @@ describe("cycle-drain 2026-12-16", () => {
     );
 
   beforeAll(async () => {
-    pic = await createPic();
+    // An II subnet provides test_key_1 for the vetKD derive behind bid reveals.
+    pic = await createPic({
+      ii: { state: { type: SubnetStateType.New } },
+      application: [{ state: { type: SubnetStateType.New } }],
+    });
     for (const name of CANISTERS) {
       const { idlFactory, initArgs } = serviceFromWasm(wasmPath(name));
       svcs[name] = idlFactory({ IDL });
@@ -215,6 +225,72 @@ describe("cycle-drain 2026-12-16", () => {
       ok(await as("job", owner).verifyJob(job.id));
       ok(await as("job", owner).linkContractor(job.id, contractor.getPrincipal()));
       expect(await awaitingNotices(before)).toBe(4);
+    });
+  });
+
+  describe("CD-17: bid reveals", () => {
+    const nextMinute = async () => {
+      await pic.advanceTime(61_000);
+      await pic.tick();
+    };
+    const tpk = () => TransportSecretKey.random().publicKeyBytes();
+    const closeAll = async () => {
+      await pic.advanceTime(2 * HOUR_MS + 1_000);
+      await pic.tick();
+    };
+
+    it("a request with no bids reveals an empty list and derives no key", async () => {
+      const owner = createIdentity("cd17-empty");
+      const pid = await home(owner, "Pro");
+      const req = ok<any>(await sealed(owner, pid, 1));
+      await closeAll();
+      for (let i = 0; i < 7; i++) {
+        // more than the 5 derives a request gets a day
+        const r = ok<any>(await as("quote", owner).revealBidsEncrypted(req.id, tpk()));
+        expect(r.bids).toHaveLength(0);
+        expect(r.encryptedKey).toHaveLength(0);
+      }
+    });
+
+    it("a homeowner may reveal 10 times a day across all their requests", async () => {
+      const owner = createIdentity("cd17-reveals");
+      const pid = await home(owner, "Pro");
+      const reqs: string[] = [];
+      for (let n = 1; n <= 3; n++) {
+        const req = ok<any>(await sealed(owner, pid, n));
+        ok(
+          await as("quote", contractor).submitSealedBid(
+            req.id,
+            Array.from({ length: 120 }, (_, i) => i % 256),
+            14n,
+          ),
+        );
+        reqs.push(req.id);
+      }
+      await closeAll();
+      let revealed = 0;
+      for (const id of reqs) {
+        for (let i = 0; i < 4 && revealed < 10; i++, revealed++) {
+          const r = ok<any>(await as("quote", owner).revealBidsEncrypted(id, tpk()));
+          expect(r.encryptedKey.length).toBeGreaterThan(0);
+        }
+      }
+      await nextMinute();
+      expect(errText(await as("quote", owner).revealBidsEncrypted(reqs[2], tpk()))).toMatch(
+        /opened bids 10 times today/,
+      );
+
+      await pic.advanceTime(DAY_MS + 1_000);
+      await pic.tick();
+      ok(await as("quote", owner).revealBidsEncrypted(reqs[2], tpk()));
+    });
+
+    it("a homeowner may open 5 sealed-bid requests a day", async () => {
+      const owner = createIdentity("cd17-sealed");
+      const pid = await home(owner, "Pro");
+      for (let n = 1; n <= 5; n++) ok(await sealed(owner, pid, n));
+      expect(errText(await sealed(owner, pid, 6))).toMatch(/5 sealed-bid requests a day/);
+      ok(await request(owner, pid, 7)); // ordinary requests still have their own room
     });
   });
 });

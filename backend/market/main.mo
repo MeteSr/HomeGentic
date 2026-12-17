@@ -193,7 +193,10 @@ persistent actor MarketIntelligence {
   /// score; the canister-wide budget below is what bounds spend, since
   /// principals are free.
   transient let MAX_DERIVES_PER_DAY : Nat = 3;
-  transient let MAX_DERIVES_PER_DAY_TOTAL : Nat = 200;
+  /// CD-18 (cycle-drain audit 2026-12-16): 200 a day (~$7) could be used up
+  /// by ~67 throwaway accounts with an unverified home. Derives now need a
+  /// verified home (verifiedScorers) and the total is 50 (~$1.75/day).
+  transient let MAX_DERIVES_PER_DAY_TOTAL : Nat = 50;
   transient let deriveBudget = ThresholdCost.newBudget();
   transient let ONE_DAY_NS : Int = 86_400_000_000_000;
   /// M12: zip aggregates are suppressed below this many submitters, so a
@@ -224,6 +227,10 @@ persistent actor MarketIntelligence {
   // All let/var declarations in a persistent actor are automatically stable —
   // no upgrade hooks needed per stable-memory skill guidance.
   private let scoreStore : Map.Map<Principal, StoredScore>;
+  /// CD-18: callers whose last submitScore was for a verified (Basic or
+  /// Premium) home. Only they may use getMyScoreEncrypted's paid derive.
+  /// From migration 20261217_000000.
+  private let verifiedScorers : Map.Map<Principal, ()>;
   /// Legacy zip → [principals] index. postupgrade moves it into zipMembers and
   /// empties it; kept declared because dropping a stable variable is a
   /// stable-memory break (CLAUDE.md).
@@ -656,12 +663,17 @@ persistent actor MarketIntelligence {
     let propActor = actor(propCanisterId) : actor {
       getPropertyYearBuilt : query (Text) -> async ?Nat;
       getPropertyAddress   : query (Text) -> async ?Text;
+      getVerificationLevel : query (Text) -> async ?Text;
     };
     let jobActor = actor(jobCanisterId) : actor {
       getJobSnapshotsForProperty : query (Text) -> async [JobSummary];
     };
-    let (yearBuiltOpt, addressOpt) = try {
-      (await propActor.getPropertyYearBuilt(propertyId), await propActor.getPropertyAddress(propertyId))
+    let (yearBuiltOpt, addressOpt, levelOpt) = try {
+      (
+        await propActor.getPropertyYearBuilt(propertyId),
+        await propActor.getPropertyAddress(propertyId),
+        await propActor.getVerificationLevel(propertyId),
+      )
     } catch (_) { return #err(#Unavailable(Canisters.unavailable("property"))) };
     let yearBuilt = switch (yearBuiltOpt) {
       case null { return #err(#NotFound) };
@@ -696,6 +708,11 @@ persistent actor MarketIntelligence {
 
     let stored : StoredScore = { score; zipCode; updatedAt = Time.now() };
     scoreStore.add(caller, stored);
+    // CD-18: allow-list the verified levels (reviewing-motoko T1).
+    switch (levelOpt) {
+      case (?"Basic" or ?"Premium") { verifiedScorers.add(caller, ()) };
+      case _ { verifiedScorers.remove(caller) };
+    };
 
     joinZip(zipCode, caller);
 
@@ -773,6 +790,8 @@ persistent actor MarketIntelligence {
       case null    { return #err(#NotFound) };
       case (?s)    { s };
     };
+    if (not isAdmin(caller) and verifiedScorers.get(caller) == null)
+      return #err(#InvalidInput("Encrypted scores need a verified home. Verify your home, then score it again."));
 
     // CD-2: never attach more cycles than the canister can spare.
     if (not ThresholdCost.affordable(Cycles.balance(), vetkdDeriveCycles()))
@@ -827,6 +846,7 @@ persistent actor MarketIntelligence {
     switch (scoreStore.get(caller)) {
       case (?s) {
         scoreStore.remove(caller);
+        verifiedScorers.remove(caller);
         leaveZip(s.zipCode, caller);
         #ok(1)
       };

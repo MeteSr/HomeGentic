@@ -335,8 +335,16 @@ persistent actor Quote {
   /// budget bounds spend across every account. Transient: these counts reset
   /// on upgrade (reviewing-motoko S2), and they change no stable type.
   private transient let MAX_REVEALS_PER_REQUEST_PER_DAY : Nat = 5;
-  private transient let MAX_REVEALS_PER_DAY_TOTAL : Nat = 500;
+  /// CD-17/CD-18 (cycle-drain audit 2026-12-16): Pro has unlimited open
+  /// requests, so the per-request cap let one account use the whole
+  /// canister-wide budget (then 500, ~$17.6/day) every day. Now a homeowner
+  /// gets 10 reveals a day across all their requests, may open 5 sealed-bid
+  /// requests a day, and the canister-wide total is 100 (~$3.5/day at most).
+  private transient let MAX_REVEALS_PER_HOMEOWNER_PER_DAY : Nat = 10;
+  private transient let MAX_SEALED_REQUESTS_PER_DAY : Nat = 5;
+  private transient let MAX_REVEALS_PER_DAY_TOTAL : Nat = 100;
   private transient let revealsByRequest = Map.empty<Text, (Nat, Int)>();
+  private transient let revealsByHomeowner = Map.empty<Principal, (Nat, Int)>();
   private transient let revealBudget = ThresholdCost.newBudget();
   /// CD-3: a sealed-bid window shorter than this only served to reach the
   /// reveal step (and its vetKD derive) sooner.
@@ -577,6 +585,14 @@ persistent actor Quote {
     var n = 0;
     for (r in Index.records(requestsByHomeowner, homeowner.toText(), requests)) {
       if (now - r.createdAt < NEW_REQUEST_WINDOW_NS) { n += 1 };
+    };
+    n
+  };
+
+  private func sealedRequestsCreatedToday(homeowner: Principal, now: Int) : Nat {
+    var n = 0;
+    for (r in Index.records(requestsByHomeowner, homeowner.toText(), requests)) {
+      if (r.closeAt != null and now - r.createdAt < NEW_REQUEST_WINDOW_NS) { n += 1 };
     };
     n
   };
@@ -1196,6 +1212,9 @@ persistent actor Quote {
     };
     if (callerTier == #Free) return #err(#InvalidInput("Quote requests require an active subscription."));
     switch (dailyRequestCapError(msg.caller, newRequestDailyLimit(callerTier))) { case (?e) return #err(e); case null {} };
+    // CD-17: each sealed request can lead to paid reveals.
+    if (sealedRequestsCreatedToday(msg.caller, Time.now()) >= MAX_SEALED_REQUESTS_PER_DAY)
+      return #err(#InvalidInput("You can open " # MAX_SEALED_REQUESTS_PER_DAY.toText() # " sealed-bid requests a day. Please try again tomorrow."));
     let limit = tierOpenLimit(callerTier);
     if (countOpenRequests(msg.caller) >= limit)
       return #err(#InvalidInput("Open request limit reached for your plan"));
@@ -1481,6 +1500,14 @@ persistent actor Quote {
           };
         };
 
+        // CD-17: no bids, nothing to open, so no key (and no fee). The
+        // frontend opens no key when there are no bids.
+        let bidIds = switch (sealedBidsByRequest.get(requestId)) {
+          case null  { [] };
+          case (?xs) { xs };
+        };
+        if (bidIds.size() == 0) return #ok({ encryptedKey = ""; bids = [] });
+
         // CD-3: cycles floor, then the per-request and canister-wide caps.
         // Checked after the auth await, so a stranger can't use up a
         // homeowner's reveals; nothing below awaits before the derive.
@@ -1497,9 +1524,22 @@ persistent actor Quote {
           };
           case null { (1, now) };
         };
+        // CD-17: per homeowner (the request's, so a manager's reveals count
+        // against the home's account).
+        let nextOwnerCount : (Nat, Int) = switch (revealsByHomeowner.get(req.homeowner)) {
+          case (?(n, start)) {
+            if (now - start < REVEAL_DAY_NS) {
+              if (n >= MAX_REVEALS_PER_HOMEOWNER_PER_DAY)
+                return #err(#InvalidInput("You've opened bids " # n.toText() # " times today. Please try again tomorrow."));
+              (n + 1, start)
+            } else { (1, now) }
+          };
+          case null { (1, now) };
+        };
         if (not ThresholdCost.take(revealBudget, now, MAX_REVEALS_PER_DAY_TOTAL))
           return #err(#InvalidInput("Revealing bids is busy today. Please try again tomorrow."));
         revealsByRequest.add(requestId, nextCount);
+        revealsByHomeowner.add(req.homeowner, nextOwnerCount);
 
         // Derive the homeowner's IBE private key encrypted to their transport key.
         // L1: derive for the request's identity, not the caller's principal —
@@ -1512,11 +1552,8 @@ persistent actor Quote {
           key_id               = { curve = #bls12_381_g2; name = vetkdKeyName };
         });
 
-        // Collect all sealed bids for this request
-        let bidIds = switch (sealedBidsByRequest.get(requestId)) {
-          case null  { [] };
-          case (?xs) { xs };
-        };
+        // Collect all sealed bids for this request (bidIds read above; no
+        // bid can arrive after closeAt).
         var bidList: [SealedBid] = [];
         for (bidId in bidIds.values()) {
           switch (sealedBids.get(bidId)) {

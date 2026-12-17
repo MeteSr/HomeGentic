@@ -159,4 +159,32 @@ describe("report: signed score certificates", () => {
     const next = ok<string>(await as("report", owner).issueCert(propertyId, ""));
     expect((await as("report", owner).getCertAttestation(next)).length).toBe(1);
   });
+
+  it("signs at most 100 records a day across the canister (cycle-drain CD-18, 2026-12-16)", async () => {
+    // A new UTC day, so earlier tests' signatures don't count.
+    await pic.advanceTime(24 * 60 * 60 * 1000 + 1000);
+    await pic.tick();
+    const reportFor = (who: Identity, pid: string) =>
+      as("report", who).generateReport(
+        pid,
+        { address: "ignored", city: "", state: "", zipCode: "", propertyType: "", yearBuilt: 0n, squareFeet: 0n, verificationLevel: "Basic" },
+        [], [], [], { Public: null }, [], [], [], [], [], [],
+      );
+    let signed = 0;
+    let made = 0;
+    for (let o = 0; o < 11; o++) {
+      const who = createIdentity(`rc-budget-${o}`);
+      const pid = ok<any>(await as("property", who).registerProperty({
+        address: `${o} Budget Way`, city: "Orlando", state: "FL", zipCode: "32801",
+        propertyType: { SingleFamily: null }, yearBuilt: 2005n, squareFeet: 1900n, tier: { Free: null },
+      })).id;
+      ok(await as("property", admin).verifyProperty(pid, { Basic: null }, []));
+      for (let i = 0; i < 10 && made < 105; i++, made++) {
+        const link = ok<any>(await reportFor(who, pid));
+        if ((await as("report", who).getReportAttestation(link.token)).length > 0) signed++;
+      }
+    }
+    expect(made).toBe(105);
+    expect(signed).toBe(100);
+  }, 300_000);
 });

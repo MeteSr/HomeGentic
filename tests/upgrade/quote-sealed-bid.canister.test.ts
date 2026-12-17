@@ -196,6 +196,10 @@ describe("quote: sealed bids with real vetKD", () => {
   });
 
   it("caps reveals per request per day, without letting a stranger use them up", async () => {
+    // A fresh day: the owner opened 5 sealed requests above, the daily most
+    // (cycle-drain CD-17; cycle-drain-2026-12-16.canister.test.ts covers it).
+    await pic.advanceTime(24 * HOUR_MS);
+    await pic.tick();
     const req = await openRequest("Roof F");
     ok(await bid(c1, req, 6_000_00));
     await pic.advanceTime(WINDOW_MS + 1000);

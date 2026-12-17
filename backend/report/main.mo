@@ -723,7 +723,10 @@ persistent actor Report {
   /// day (~26B cycles each on key_1), so a crowd of throwaway accounts can't
   /// drain cycles. Past it, records are kept unsigned, as when signing is down.
   /// Transient: a counter that resets on upgrade (reviewing-motoko S2).
-  private transient let MAX_ATTESTS_PER_DAY : Nat = 500;
+  /// CD-18 (cycle-drain audit 2026-12-16): 500 (~$17.6/day at most) is now
+  /// 100, so the three threshold-key budgets (quote 100, market 50, report
+  /// 100) together stay under ~$9/day.
+  private transient let MAX_ATTESTS_PER_DAY : Nat = 100;
   private transient var attestDay   : Int = 0;
   private transient var attestsToday : Nat = 0;
 
