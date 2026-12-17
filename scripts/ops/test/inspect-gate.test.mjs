@@ -57,11 +57,11 @@ for (const c of canisters()) {
     { skip: !limited && "no update limiter" },
     () => {
       const consume = a.src.match(
-        /private func tryConsumeUpdateSlot\(caller: Principal\) : Bool \{\s*if \(([^)]*(?:\([^)]*\)[^)]*)*)\) return true;/,
+        /private func tryConsumeUpdateSlot\(caller: Principal\) : Bool \{\s*if \(([^\n]*)\) return true;/,
       );
       assert.ok(consume, "tryConsumeUpdateSlot has an unexpected shape");
       const over = a.src.match(
-        /private func overUpdateLimit\(caller: Principal\) : Bool \{\s*if \(([^)]*(?:\([^)]*\)[^)]*)*)\) return false;\s*RateLimit\.isOver\(updateCallLimits, caller\.toText\(\), Time\.now\(\), maxUpdatesPerMin\)/,
+        /private func overUpdateLimit\(caller: Principal\) : Bool \{\s*if \(([^\n]*)\) return false;\s*RateLimit\.isOver\(updateCallLimits, caller\.toText\(\), Time\.now\(\), maxUpdatesPerMin\)/,
       );
       assert.ok(over, "no overUpdateLimit reading updateCallLimits with RateLimit.isOver");
       assert.equal(over[1], consume[1], "overUpdateLimit must exempt the same callers as tryConsumeUpdateSlot");
