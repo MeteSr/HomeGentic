@@ -54,6 +54,9 @@ jobs:
       - name: Swap in base-commit canister source for the base leg
         if: matrix.leg == 'base'
         run: |
+          # Remove the head's copies first: `git checkout <sha> -- dir` doesn't delete files the
+          # PR added, and a new migration file left beside the base's main.mo fails to compile.
+          rm -rf backend/ did/
           git checkout "${{ github.event.pull_request.base.sha }}" -- backend/ dfx.json mops.toml did/
 
       - uses: actions/setup-node@v7

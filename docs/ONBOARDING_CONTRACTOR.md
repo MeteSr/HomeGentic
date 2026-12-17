@@ -39,7 +39,7 @@ Homeowners post quote requests for specific jobs. You'll be notified when one ma
 3. Click **Submit Bid** to respond with your price and estimated start date.
 4. The homeowner selects a contractor — you'll be notified if chosen.
 
-**ContractorFree** allows unlimited quote requests. **ContractorPro** ($40/mo) adds 50 photos per job and priority placement, and drops the 3% referral fee.
+**ContractorFree** allows up to 20 new quote requests a day. **ContractorPro** ($40/mo) adds 50 photos per job and priority placement, and drops the 3% referral fee.
 
 ---
 

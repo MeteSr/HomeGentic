@@ -187,13 +187,13 @@ a Free user is unlimited questions, which the in-app assistant caps at 3 chats a
   (1) is refused or the generic connector proves too clumsy.
 - **Moving paid features onto the connector or giving Pro "connector extras".** The connector can't tell
   tiers apart beyond what the canisters already enforce, and Pro's value (20 homes, bill tracking, 30 photos
-  a job, 250 documents, unlimited quotes) already holds whatever channel the user asks through.
+  a job, 250 documents, 20 quote requests a day) already holds whatever channel the user asks through.
 
 ## Keeping Pro worth buying
 
 The in-app assistant is part of Pro's pitch (10 agent calls a day, 200 chats). If free users get unlimited
 questions elsewhere, that part of the pitch weakens. Keep the upgrade prompt where it is, lead Pro's copy
-with what only Pro unlocks (more homes, bill tracking, storage, unlimited quotes, the voice ask bar), and
+with what only Pro unlocks (more homes, bill tracking, storage, 20 quote requests a day, the voice ask bar), and
 watch Free-to-Pro conversion for the first month after the setup page ships. If it drops noticeably, drop the
 fallback link at the chat cap (5) before doing anything else.
 

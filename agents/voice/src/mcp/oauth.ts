@@ -71,6 +71,9 @@ interface UpstreamData {
   clientName: string;
 }
 
+/** CD-22: how long a dynamically registered client is kept (seconds). */
+export const CLIENT_REGISTRATION_TTL_S = 30 * 24 * 3600;
+
 const PATHS = new Set([
   "/.well-known/oauth-authorization-server",
   "/.well-known/oauth-protected-resource/mcp",
@@ -93,6 +96,9 @@ function servers(env: McpEnv, deps: McpRouteDeps) {
     scopesSupported: [SCOPE],
     accessTokenTTL: ACCESS_TOKEN_S,
     refreshTokenTTL: MAX_GRANT_MS / 1000,
+    // CD-22 (cycle-drain audit 2026-12-16): a registered client's KV record
+    // expires after 30 days, so anonymous registrations can't pile up.
+    clientRegistrationTTL: CLIENT_REGISTRATION_TTL_S,
     clientIdMetadataDocumentEnabled: true,
     // A grant never outlives its delegation.
     tokenExchangeCallback: async ({ grantType, props }) => {

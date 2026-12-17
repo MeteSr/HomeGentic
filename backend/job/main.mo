@@ -250,6 +250,23 @@ persistent actor Job {
   /// Maximum job amount in cents ($1,000,000). Prevents runaway values in stable storage.
   private transient let MAX_JOB_AMOUNT_CENTS : Nat = 100_000_000;
 
+  /// CD-20 (cycle-drain audit 2026-12-16): new jobs per home per rolling day
+  /// through createJob, so a home can't fill its 2,000 records (each with
+  /// photos kept for good) in one sitting. Counted from the stored jobs, so
+  /// it needs no new state. Admins and createSensorJob aren't held to it.
+  private transient let MAX_NEW_JOBS_PER_DAY : Nat = 50;
+  private transient let NEW_JOB_WINDOW_NS : Int = 86_400_000_000_000;
+  private func jobsCreatedToday(propertyId : Text, now : Int) : Nat {
+    var n = 0;
+    for (j in Index.records(jobsByProperty, propertyId, jobs)) {
+      if (now - j.createdAt < NEW_JOB_WINDOW_NS) { n += 1 };
+    };
+    n
+  };
+  private func dailyJobCapError() : Error {
+    #InvalidInput("A home can take " # MAX_NEW_JOBS_PER_DAY.toText() # " new jobs a day. Please add the rest tomorrow.")
+  };
+
   /// M-1: hard cap on job records per property (storage-exhaustion guard).
   private transient let MAX_JOBS_PER_PROPERTY : Nat = 2_000;
   /// Most properties one getJobsForProperties call reads (property answers up to 100).
@@ -286,7 +303,97 @@ persistent actor Job {
   /// Reject anonymous callers and zero-byte payloads before execution.
   /// Empty payload cannot be valid Candid for any method that takes a struct
   /// argument — these are probe / garbage calls that waste cycles.
-  system func inspect({ caller : Principal; arg : Blob }) : Bool {
+  system func inspect({
+    caller : Principal;
+    arg : Blob;
+    msg : {
+      #addAdmin : Any;
+      #addInboxRelay : Any;
+      #addJobPaper : Any;
+      #addNotifier : Any;
+      #addSensorCanister : Any;
+      #addTrustedCanister : Any;
+      #approveJobProposal : Any;
+      #builderImportJob : Any;
+      #createInviteToken : Any;
+      #createJob : Any;
+      #createJobProposal : Any;
+      #createSensorJob : Any;
+      #deleteMyData : Any;
+      #disableMyCalendarFeed : Any;
+      #dismissEmailDraft : Any;
+      #enableMyCalendarFeed : Any;
+      #execute : Any;
+      #getApiDoc : Any;
+      #getCalendarFeed : Any;
+      #getCertificationData : Any;
+      #getCloseoutsForProperty : Any;
+      #getInboxActivity : Any;
+      #getJob : Any;
+      #getJobByInviteToken : Any;
+      #getJobCloseouts : Any;
+      #getJobCostCategories : Any;
+      #getJobSnapshotsForProperty : Any;
+      #getJobsByOwner : Any;
+      #getJobsForProperties : Any;
+      #getJobsForProperty : Any;
+      #getJobsPendingMySignature : Any;
+      #getMetrics : Any;
+      #getMyCalendarFeed : Any;
+      #getMyCostSharing : Any;
+      #getMyEmailDrafts : Any;
+      #getMyInboxToken : Any;
+      #getMyReferralJobs : Any;
+      #getNotificationEvents : Any;
+      #getPendingProposals : Any;
+      #getReferralJobs : Any;
+      #getTrustedCanisters : Any;
+      #getUnattestedJobIds : Any;
+      #getVerifiedLocalCosts : Any;
+      #hasJobWithContractor : Any;
+      #linkContractor : Any;
+      #paperDocumentDeleted : Any;
+      #pause : Any;
+      #propertyTransferred : Any;
+      #publishMyCalendarEvents : Any;
+      #redeemInviteToken : Any;
+      #refreshContractorAttestation : Any;
+      #rejectJobProposal : Any;
+      #relayAddEmailDraft : Any;
+      #relayCheckInboxToken : Any;
+      #removeAdmin : Any;
+      #removeInboxRelay : Any;
+      #removeJobPaper : Any;
+      #removeNotifier : Any;
+      #removeTrustedCanister : Any;
+      #resetMyCalendarFeed : Any;
+      #resetMyInboxToken : Any;
+      #schema : Any;
+      #setBootstrapNonce : Any;
+      #setContractorCanisterId : Any;
+      #setCostSharing : Any;
+      #setFeeCanisterId : Any;
+      #setJobCostCategory : Any;
+      #setPaymentCanisterId : Any;
+      #setPermitStatus : Any;
+      #setPhotoCanisterId : Any;
+      #setPropertyCanisterId : Any;
+      #setReadRateLimit : Any;
+      #setUpdateRateLimit : Any;
+      #unpause : Any;
+      #updateJob : Any;
+      #updateJobStatus : Any;
+      #verifyJob : Any;
+      #waiverUploadTarget : Any;
+    };
+  }) : Bool {
+    // CD-19 (cycle-drain audit 2026-12-16): these queries scan whole tables.
+    // Clients call them as queries, which cost us nothing; sent as an update
+    // one would run on every replica at our expense, so it is refused here.
+    switch msg {
+      case (#getMetrics _) return false;
+      case _ {};
+    };
     Inspect.accept(caller, arg, Inspect.MAX_ARG_BYTES)
   };
 
@@ -343,8 +450,38 @@ persistent actor Job {
     );
   };
 
+  /// CD-16 (cycle-drain audit 2026-12-16): the relay texts and emails this
+  /// notice, and any homeowner can link any contractor to a job, so one
+  /// homeowner's jobs notify one contractor at most this many times a rolling
+  /// day. Later jobs still wait for the contractor in the app. Transient: a
+  /// count that resets on upgrade (reviewing-motoko S2).
+  private transient let MAX_CONTRACTOR_NOTICES_PER_DAY : Nat = 3;
+  private transient let CONTRACTOR_NOTICE_WINDOW_NS : Int = 86_400_000_000_000;
+  private transient let contractorNotices = Map.empty<Text, (Nat, Int)>();
+
+  private func takeContractorNotice(homeowner: Principal, contractor: Principal, now: Int) : Bool {
+    let key = homeowner.toText() # "|" # contractor.toText();
+    let next : (Nat, Int) = switch (contractorNotices.get(key)) {
+      case (?(n, start)) {
+        if (now - start < CONTRACTOR_NOTICE_WINDOW_NS) {
+          if (n >= MAX_CONTRACTOR_NOTICES_PER_DAY) return false;
+          (n + 1, start)
+        } else { (1, now) }
+      };
+      case null { (1, now) };
+    };
+    if (contractorNotices.size() >= 10_000 and contractorNotices.get(key) == null) {
+      for ((k, (_, start)) in contractorNotices.entries().toArray().values()) {
+        if (now - start >= CONTRACTOR_NOTICE_WINDOW_NS) contractorNotices.remove(k);
+      };
+    };
+    contractorNotices.add(key, next);
+    true
+  };
+
   /// Tell the linked contractor the homeowner has signed and is waiting on them.
   private func notifyAwaitingContractorSignature(job: Job, contractor: Principal) {
+    if (not takeContractorNotice(job.homeowner, contractor, Time.now())) return;
     notifyLatestSeq := Notify.record(
       notifyLog, notifyLatestSeq, "job_awaiting_contractor_signature", ?contractor, job.id, job.title
     );
@@ -521,6 +658,10 @@ persistent actor Job {
     if (optTooLong(permitNumber, MAX_PERMIT_CHARS)) return #err(#InvalidInput("permitNumber exceeds 100 characters"));
     if (optTooLong(sourceQuoteId, 100))            return #err(#InvalidInput("sourceQuoteId exceeds 100 characters"));
 
+    // CD-20: a cheap local check before the calls below; checked again after them.
+    if (not isAdmin(msg.caller) and jobsCreatedToday(propertyId, Time.now()) >= MAX_NEW_JOBS_PER_DAY)
+      return #err(dailyJobCapError());
+
     // M-1: caller must have write access (owner / co-owner / manager) to the
     // property. authorize falls back to "allowed" only when the
     // property canister is not wired (local dev / isolated tests).
@@ -534,6 +675,8 @@ persistent actor Job {
     // State checks after the awaits above (TOCTOU).
     if (Index.count(jobsByProperty, propertyId) >= MAX_JOBS_PER_PROPERTY)
       return #err(#TierLimitReached("This property has reached the maximum number of job records"));
+    if (not isAdmin(msg.caller) and jobsCreatedToday(propertyId, now) >= MAX_NEW_JOBS_PER_DAY)
+      return #err(dailyJobCapError());
     if (jobs.get(id) != null) return #err(#InvalidInput("ID collision, retry"));
 
     let job: Job = {

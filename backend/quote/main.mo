@@ -335,8 +335,16 @@ persistent actor Quote {
   /// budget bounds spend across every account. Transient: these counts reset
   /// on upgrade (reviewing-motoko S2), and they change no stable type.
   private transient let MAX_REVEALS_PER_REQUEST_PER_DAY : Nat = 5;
-  private transient let MAX_REVEALS_PER_DAY_TOTAL : Nat = 500;
+  /// CD-17/CD-18 (cycle-drain audit 2026-12-16): Pro has unlimited open
+  /// requests, so the per-request cap let one account use the whole
+  /// canister-wide budget (then 500, ~$17.6/day) every day. Now a homeowner
+  /// gets 10 reveals a day across all their requests, may open 5 sealed-bid
+  /// requests a day, and the canister-wide total is 100 (~$3.5/day at most).
+  private transient let MAX_REVEALS_PER_HOMEOWNER_PER_DAY : Nat = 10;
+  private transient let MAX_SEALED_REQUESTS_PER_DAY : Nat = 5;
+  private transient let MAX_REVEALS_PER_DAY_TOTAL : Nat = 100;
   private transient let revealsByRequest = Map.empty<Text, (Nat, Int)>();
+  private transient let revealsByHomeowner = Map.empty<Principal, (Nat, Int)>();
   private transient let revealBudget = ThresholdCost.newBudget();
   /// CD-3: a sealed-bid window shorter than this only served to reach the
   /// reveal step (and its vetKD derive) sooner.
@@ -376,7 +384,87 @@ persistent actor Quote {
   /// Reject anonymous callers and zero-byte payloads before execution.
   /// Empty payload cannot be valid Candid for any method that takes a struct
   /// argument — these are probe / garbage calls that waste cycles.
-  system func inspect({ caller : Principal; arg : Blob }) : Bool {
+  system func inspect({
+    caller : Principal;
+    arg : Blob;
+    msg : {
+      #acceptQuote : Any;
+      #addAdmin : Any;
+      #addNotifier : Any;
+      #addPaymentRelay : Any;
+      #agentGetMyQuotes : Any;
+      #agentGetOpenRequests : Any;
+      #agentOfferVisitTimes : Any;
+      #agentSubmitQuote : Any;
+      #askForNewVisitTimes : Any;
+      #attachUsageSummary : Any;
+      #bookVisitTime : Any;
+      #cancelQuoteRequest : Any;
+      #cancelVisit : Any;
+      #cardPriceFor : Any;
+      #closeQuoteRequest : Any;
+      #createQuoteRequest : Any;
+      #createSealedBidRequest : Any;
+      #deleteMyData : Any;
+      #getAgentActivity : Any;
+      #getAgentOffersAllowed : Any;
+      #getApiDoc : Any;
+      #getIbePublicKey : Any;
+      #getJobPayments : Any;
+      #getLocalPriceStats : Any;
+      #getMetrics : Any;
+      #getMyBid : Any;
+      #getMyPayoutAccount : Any;
+      #getMyQuoteRequests : Any;
+      #getMyQuotes : Any;
+      #getNotificationEvents : Any;
+      #getOpenRequests : Any;
+      #getOpenRequestsForMe : Any;
+      #getOpenRequestsPage : Any;
+      #getPayoutReady : Any;
+      #getQuoteRequest : Any;
+      #getQuoteRequestSubtypes : Any;
+      #getQuotesForRequest : Any;
+      #getRevealedBids : Any;
+      #getUsageSummary : Any;
+      #getVetkdKeyName : Any;
+      #getVisitBookings : Any;
+      #hasBidFrom : Any;
+      #offerVisitTimes : Any;
+      #pause : Any;
+      #propertyTransferred : Any;
+      #relayGetPayoutAccount : Any;
+      #relayPrepareJobPayment : Any;
+      #relayRecordJobPayment : Any;
+      #relaySetPayoutAccount : Any;
+      #relayUpdateJobPayment : Any;
+      #removeAdmin : Any;
+      #removeNotifier : Any;
+      #removePaymentRelay : Any;
+      #removeUsageSummary : Any;
+      #revealBids : Any;
+      #revealBidsEncrypted : Any;
+      #setAgentOffersAllowed : Any;
+      #setBootstrapNonce : Any;
+      #setContractorCanisterId : Any;
+      #setFeeCanisterId : Any;
+      #setPaymentCanisterId : Any;
+      #setPropertyCanisterId : Any;
+      #setQuoteRequestSubtype : Any;
+      #setUpdateRateLimit : Any;
+      #setVetkdKeyName : Any;
+      #submitQuote : Any;
+      #submitSealedBid : Any;
+      #unpause : Any;
+    };
+  }) : Bool {
+    // CD-19 (cycle-drain audit 2026-12-16): these queries scan whole tables.
+    // Clients call them as queries, which cost us nothing; sent as an update
+    // one would run on every replica at our expense, so it is refused here.
+    switch msg {
+      case (#getMetrics _) return false;
+      case _ {};
+    };
     Inspect.accept(caller, arg, Inspect.MAX_ARG_BYTES)
   };
 
@@ -559,6 +647,42 @@ persistent actor Quote {
     n
   };
 
+  /// CD-16 (cycle-drain audit 2026-12-16): every new request alerts each
+  /// matching contractor (push and email), and cancelling frees the open slot,
+  /// so the open-request limit alone let one account create and cancel
+  /// requests all day. This caps requests created per homeowner per rolling
+  /// day, cancelled and sealed ones included. Counted from the stored
+  /// requests, so it needs no new state.
+  private transient let MAX_NEW_REQUESTS_PER_DAY_FREE : Nat = 5;
+  private transient let MAX_NEW_REQUESTS_PER_DAY_PAID : Nat = 20;
+  private transient let NEW_REQUEST_WINDOW_NS : Int = 86_400_000_000_000;
+
+  private func newRequestDailyLimit(tier: SubscriptionTier) : Nat {
+    if (tier == #Free) MAX_NEW_REQUESTS_PER_DAY_FREE else MAX_NEW_REQUESTS_PER_DAY_PAID
+  };
+
+  private func requestsCreatedToday(homeowner: Principal, now: Int) : Nat {
+    var n = 0;
+    for (r in Index.records(requestsByHomeowner, homeowner.toText(), requests)) {
+      if (now - r.createdAt < NEW_REQUEST_WINDOW_NS) { n += 1 };
+    };
+    n
+  };
+
+  private func sealedRequestsCreatedToday(homeowner: Principal, now: Int) : Nat {
+    var n = 0;
+    for (r in Index.records(requestsByHomeowner, homeowner.toText(), requests)) {
+      if (r.closeAt != null and now - r.createdAt < NEW_REQUEST_WINDOW_NS) { n += 1 };
+    };
+    n
+  };
+
+  /// The refusal for a homeowner at `limit` new requests today, or null.
+  private func dailyRequestCapError(homeowner: Principal, limit: Nat) : ?Error {
+    if (requestsCreatedToday(homeowner, Time.now()) < limit) return null;
+    ?#InvalidInput("You can open " # limit.toText() # " new quote requests a day. Please try again tomorrow.")
+  };
+
   /// Max concurrent open requests for a tier. 0 = blocked/unlimited sentinel — see callers.
   /// #Pro is the single homeowner plan ($59/year), with unlimited requests.
   private func tierOpenLimit(tier: SubscriptionTier) : Nat {
@@ -619,6 +743,10 @@ persistent actor Quote {
     if (Text.size(propertyId) > 200)   return #err(#InvalidInput("propertyId too long"));
     switch (zipCode) { case (?z) { if (Text.size(z) > 20) return #err(#InvalidInput("zipCode too long")) }; case null {} };
 
+    // CD-16: cheap check before the inter-canister calls, with the highest
+    // limit; the caller's own limit is checked once the tier is known.
+    switch (dailyRequestCapError(msg.caller, MAX_NEW_REQUESTS_PER_DAY_PAID)) { case (?e) return #err(e); case null {} };
+
     // M1: caller must own or manage the property — no requests (and no lead
     // notifications) against other people's homes, no borrowing their tier.
     switch (await* canCreateFor(propertyId, msg.caller)) { case (#err(e)) return #err(e); case (#ok(_)) {} };
@@ -632,6 +760,7 @@ persistent actor Quote {
       case (#err(e)) { return #err(e) };
       case (#ok(t))  { t };
     };
+    switch (dailyRequestCapError(msg.caller, newRequestDailyLimit(callerTier))) { case (?e) return #err(e); case null {} };
     let limit = tierOpenLimit(callerTier);
     if (countOpenRequests(msg.caller) >= limit) {
       // Only Free has an upgrade path: Pro is the single $59/year plan.
@@ -1152,6 +1281,8 @@ persistent actor Quote {
     if (Text.size(propertyId) > 200)   return #err(#InvalidInput("propertyId too long"));
     switch (zipCode) { case (?z) { if (Text.size(z) > 20) return #err(#InvalidInput("zipCode too long")) }; case null {} };
 
+    switch (dailyRequestCapError(msg.caller, MAX_NEW_REQUESTS_PER_DAY_PAID)) { case (?e) return #err(e); case null {} };
+
     // M1: caller must own or manage the property.
     switch (await* canCreateFor(propertyId, msg.caller)) { case (#err(e)) return #err(e); case (#ok(_)) {} };
 
@@ -1160,6 +1291,10 @@ persistent actor Quote {
       case (#ok(t))  { t };
     };
     if (callerTier == #Free) return #err(#InvalidInput("Quote requests require an active subscription."));
+    switch (dailyRequestCapError(msg.caller, newRequestDailyLimit(callerTier))) { case (?e) return #err(e); case null {} };
+    // CD-17: each sealed request can lead to paid reveals.
+    if (sealedRequestsCreatedToday(msg.caller, Time.now()) >= MAX_SEALED_REQUESTS_PER_DAY)
+      return #err(#InvalidInput("You can open " # MAX_SEALED_REQUESTS_PER_DAY.toText() # " sealed-bid requests a day. Please try again tomorrow."));
     let limit = tierOpenLimit(callerTier);
     if (countOpenRequests(msg.caller) >= limit)
       return #err(#InvalidInput("Open request limit reached for your plan"));
@@ -1445,6 +1580,14 @@ persistent actor Quote {
           };
         };
 
+        // CD-17: no bids, nothing to open, so no key (and no fee). The
+        // frontend opens no key when there are no bids.
+        let bidIds = switch (sealedBidsByRequest.get(requestId)) {
+          case null  { [] };
+          case (?xs) { xs };
+        };
+        if (bidIds.size() == 0) return #ok({ encryptedKey = ""; bids = [] });
+
         // CD-3: cycles floor, then the per-request and canister-wide caps.
         // Checked after the auth await, so a stranger can't use up a
         // homeowner's reveals; nothing below awaits before the derive.
@@ -1461,9 +1604,22 @@ persistent actor Quote {
           };
           case null { (1, now) };
         };
+        // CD-17: per homeowner (the request's, so a manager's reveals count
+        // against the home's account).
+        let nextOwnerCount : (Nat, Int) = switch (revealsByHomeowner.get(req.homeowner)) {
+          case (?(n, start)) {
+            if (now - start < REVEAL_DAY_NS) {
+              if (n >= MAX_REVEALS_PER_HOMEOWNER_PER_DAY)
+                return #err(#InvalidInput("You've opened bids " # n.toText() # " times today. Please try again tomorrow."));
+              (n + 1, start)
+            } else { (1, now) }
+          };
+          case null { (1, now) };
+        };
         if (not ThresholdCost.take(revealBudget, now, MAX_REVEALS_PER_DAY_TOTAL))
           return #err(#InvalidInput("Revealing bids is busy today. Please try again tomorrow."));
         revealsByRequest.add(requestId, nextCount);
+        revealsByHomeowner.add(req.homeowner, nextOwnerCount);
 
         // Derive the homeowner's IBE private key encrypted to their transport key.
         // L1: derive for the request's identity, not the caller's principal —
@@ -1476,11 +1632,8 @@ persistent actor Quote {
           key_id               = { curve = #bls12_381_g2; name = vetkdKeyName };
         });
 
-        // Collect all sealed bids for this request
-        let bidIds = switch (sealedBidsByRequest.get(requestId)) {
-          case null  { [] };
-          case (?xs) { xs };
-        };
+        // Collect all sealed bids for this request (bidIds read above; no
+        // bid can arrive after closeAt).
         var bidList: [SealedBid] = [];
         for (bidId in bidIds.values()) {
           switch (sealedBids.get(bidId)) {
@@ -1787,10 +1940,33 @@ persistent actor Quote {
   /// on every call, so a revoked or expired key stops at once. Agent calls
   /// also use up the contractor's own per-minute allowance, so several agents
   /// can't multiply it.
+  /// CD-25 (cycle-drain audit 2026-12-16): any principal could make every
+  /// agent* call cost an inter-canister call to contractor. A "not an agent"
+  /// answer is remembered for 10 minutes, so a newly linked agent may wait
+  /// that long. Transient: resets on upgrade (reviewing-motoko S2).
+  private transient let NOT_AGENT_TTL_NS : Int = 600_000_000_000;
+  private transient let MAX_NOT_AGENT_ENTRIES : Nat = 10_000;
+  private transient let notAgents = Map.empty<Principal, Int>();
+
+  private func knownNotAgent(p: Principal, now: Int) : Bool {
+    switch (notAgents.get(p)) { case (?at) now - at < NOT_AGENT_TTL_NS; case null false }
+  };
+
+  private func rememberNotAgent(p: Principal, now: Int) {
+    if (notAgents.size() >= MAX_NOT_AGENT_ENTRIES) {
+      for ((k, at) in notAgents.entries().toArray().values()) {
+        if (now - at >= NOT_AGENT_TTL_NS) notAgents.remove(k);
+      };
+      if (notAgents.size() >= MAX_NOT_AGENT_ENTRIES) notAgents.clear();
+    };
+    notAgents.add(p, now);
+  };
+
   private func asAgent(agent: Principal, scope: AgentScope) : async* Result.Result<ActingAgent, Error> {
+    if (knownNotAgent(agent, Time.now())) return #err(#NotAuthorized);
     let reg = switch (await* agentRegistration(agent)) { case (#err(e)) return #err(e); case (#ok(r)) r };
     switch (reg) {
-      case null { #err(#NotAuthorized) };
+      case null { rememberNotAgent(agent, Time.now()); #err(#NotAuthorized) };
       case (?r) {
         if (not AgentKeys.hasScope(r.scopes, scope)) return #err(#NotAuthorized);
         if (not tryConsumeUpdateSlot(r.contractor)) return #err(#RateLimited);

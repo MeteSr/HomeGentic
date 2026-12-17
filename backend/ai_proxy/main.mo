@@ -115,7 +115,48 @@ persistent actor AiProxy {
   /// Reject anonymous callers and zero-byte payloads before execution.
   /// Empty payload cannot be valid Candid for any method that takes a struct
   /// argument — these are probe / garbage calls that waste cycles.
-  system func inspect({ caller : Principal; arg : Blob }) : Bool {
+  system func inspect({
+    caller : Principal;
+    arg : Blob;
+    msg : {
+      #addAdmin : Any;
+      #addTrustedCanister : Any;
+      #checkReport : Any;
+      #emailUsage : Any;
+      #getKeyStatus : Any;
+      #getMetrics : Any;
+      #getPriceBenchmark : Any;
+      #getTrustedCanisters : Any;
+      #health : Any;
+      #importPermits : Any;
+      #instantForecast : Any;
+      #lookupPropertyDetails : Any;
+      #lookupYearBuilt : Any;
+      #pause : Any;
+      #removeAdmin : Any;
+      #removeTrustedCanister : Any;
+      #requestReport : Any;
+      #sendEmail : Any;
+      #sendInviteEmail : Any;
+      #sendJobMatchEmail : Any;
+      #setAttomApiKey : Any;
+      #setBootstrapNonce : Any;
+      #setOpenPermitApiKey : Any;
+      #setOutcallBudgets : Any;
+      #setResendApiKey : Any;
+      #setResendFromAddress : Any;
+      #setUpdateRateLimit : Any;
+      #transformResponse : Any;
+      #unpause : Any;
+    };
+  }) : Bool {
+    // CD-19 (cycle-drain audit 2026-12-16): these queries scan whole tables.
+    // Clients call them as queries, which cost us nothing; sent as an update
+    // one would run on every replica at our expense, so it is refused here.
+    switch msg {
+      case (#getMetrics _) return false;
+      case _ {};
+    };
     Inspect.accept(caller, arg, Inspect.MAX_ARG_BYTES)
   };
   // ── Rate limiting helpers ──────────────────────────────────────────────────

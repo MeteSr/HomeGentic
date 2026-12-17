@@ -292,6 +292,7 @@ Multi-tab page — the main workspace for a property.
 - Description + optional budget range
 - Price benchmark widget (shows typical range for service in this zip)
 - Tier limit on open requests: Free=3, Pro=Unlimited
+- Daily limit on new requests (cancelled and sealed-bid ones included): Free=5, Pro=20 (cycle-drain audit 2026-12-16, CD-16)
 
 **View bids (`/quotes/:id`)**
 - Request details

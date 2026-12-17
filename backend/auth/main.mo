@@ -149,7 +149,44 @@ persistent actor class Auth(initDeployer : Principal) {
 
   /// Refuse anonymous, empty and oversized ingress before it is charged
   /// (shared/Inspect.mo, cycle-drain CD-5). Each method keeps its own checks.
-  system func inspect({ caller : Principal; arg : Blob }) : Bool {
+  system func inspect({
+    caller : Principal;
+    arg : Blob;
+    msg : {
+      #addAdmin : Any;
+      #addNotifier : Any;
+      #completeOnboarding : Any;
+      #deleteMyData : Any;
+      #getMetrics : Any;
+      #getNotificationContact : Any;
+      #getProfile : Any;
+      #getPulseRecipients : Any;
+      #getUserStats : Any;
+      #hasRole : Any;
+      #isAdminPrincipal : Any;
+      #issueAgentSession : Any;
+      #issueServiceSession : Any;
+      #pause : Any;
+      #recordLogin : Any;
+      #register : Any;
+      #removeAdmin : Any;
+      #removeNotifier : Any;
+      #resolveAgentSession : Any;
+      #resolveServiceSession : Any;
+      #revokeAgentSession : Any;
+      #setAuditCanisterId : Any;
+      #setUpdateRateLimit : Any;
+      #unpause : Any;
+      #updateProfile : Any;
+    };
+  }) : Bool {
+    // CD-19 (cycle-drain audit 2026-12-16): these queries scan whole tables.
+    // Clients call them as queries, which cost us nothing; sent as an update
+    // one would run on every replica at our expense, so it is refused here.
+    switch msg {
+      case (#getMetrics _ or #getUserStats _) return false;
+      case _ {};
+    };
     Inspect.accept(caller, arg, Inspect.MAX_ARG_BYTES)
   };
 

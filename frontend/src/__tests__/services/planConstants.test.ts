@@ -20,7 +20,7 @@ describe("PLANS", () => {
     expect(free.quoteRequests).toBe(3);
   });
 
-  it("prices Pro at $59/year with unlimited quote requests", () => {
+  it("prices Pro at $59/year with unlimited open quote requests", () => {
     const pro = PLANS.find((p) => p.tier === "Pro")!;
     expect(pro.price).toBe(59);
     expect(pro.period).toBe("year");

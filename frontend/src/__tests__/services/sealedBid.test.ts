@@ -92,6 +92,15 @@ describe("ibeDecryptBids", () => {
     }
   });
 
+  it("returns no bids without opening a key when there were none (cycle-drain CD-17)", async () => {
+    // The canister sends an empty key for a request with no bids: deriving
+    // one would cost a vetKD fee for nothing.
+    const { EncryptedVetKey } = await import("@icp-sdk/vetkeys");
+    vi.mocked(EncryptedVetKey.deserialize).mockClear();
+    expect(await reveal([])).toEqual([]);
+    expect(EncryptedVetKey.deserialize).not.toHaveBeenCalled();
+  });
+
   it("names no winner when no bid can be read", async () => {
     const out = await reveal([bid("garbage", [0xff]), bid("empty", [])]);
     expect(out.some((b) => b.isWinner)).toBe(false);

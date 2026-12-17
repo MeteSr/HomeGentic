@@ -108,7 +108,29 @@ persistent actor Audit {
   /// Reject anonymous callers and zero-byte payloads before execution.
   /// Empty payload cannot be valid Candid for any method that takes a struct
   /// argument — these are probe / garbage calls that waste cycles.
-  system func inspect({ caller : Principal; arg : Blob }) : Bool {
+  system func inspect({
+    caller : Principal;
+    arg : Blob;
+    msg : {
+      #addAdmin : Any;
+      #addTrustedCanister : Any;
+      #getEntries : Any;
+      #getEntriesByCallerAndAction : Any;
+      #log : Any;
+      #metrics : Any;
+      #removeAdmin : Any;
+      #removeTrustedCanister : Any;
+      #setBootstrapNonce : Any;
+      #setTrustedCanisterName : Any;
+    };
+  }) : Bool {
+    // CD-19 (cycle-drain audit 2026-12-16): these queries scan whole tables.
+    // Clients call them as queries, which cost us nothing; sent as an update
+    // one would run on every replica at our expense, so it is refused here.
+    switch msg {
+      case (#metrics _) return false;
+      case _ {};
+    };
     Inspect.accept(caller, arg, Inspect.MAX_ARG_BYTES)
   };
 

@@ -28,6 +28,7 @@ import type {
   VisitBookingInfo,
 } from "./types";
 import { reportFailure, errorCode } from "./opsReport";
+import { allowSend } from "./sendCaps";
 
 const POLL_INTERVAL_MS = Number(process.env.POLL_INTERVAL_MS) || 30_000;
 const PAGE_SIZE = 200; // the canister's MAX_PAGE
@@ -135,7 +136,8 @@ async function deliver(
   if (deps.emailEnabled() && deps.wantsEmail(n.principal, n.type)) {
     try {
       const to = await emailFor(n.principal);
-      if (to) {
+      // CD-16: past the daily cap the email is skipped, not retried.
+      if (to && allowSend("email", n.principal, n.type)) {
         await deps.sendEmail(to, n.payload, `${eventKey}:${n.principal}`);
         count += 1;
       }
@@ -145,7 +147,7 @@ async function deliver(
     }
   }
   const phone = deps.smsEnabled() ? deps.smsPhoneFor(n.principal, n.type) : null;
-  if (phone) {
+  if (phone && allowSend("sms", n.principal, n.type)) {
     try {
       await deps.sendSms(phone, n.payload);
       count += 1;

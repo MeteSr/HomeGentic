@@ -60,3 +60,6 @@ agents/voice/coverage/
 agents/notifications/coverage/
 agents/iot-gateway/coverage/
 mobile/coverage/
+
+# Cycle Watchdog history (restored from the Actions cache)
+.cycle-watchdog/

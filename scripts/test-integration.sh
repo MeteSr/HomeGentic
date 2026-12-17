@@ -137,7 +137,7 @@ if command -v dfx >/dev/null 2>&1 && [ -n "${CANISTER_ID_PAYMENT:-}" ]; then
   echo "▶ Computing workflow identity principals…"
   _WF_PRINCIPALS=$(cd "$FRONTEND_DIR" && node --input-type=module 2>/dev/null <<'__JSEOF__'
 import { Ed25519KeyIdentity } from '@icp-sdk/core/identity';
-for (const s of [160, 201, 202, 203, 204]) {
+for (const s of [160, 201, 202, 203, 204, 211, 212, 213]) {
   const b = new Uint8Array(32);
   b[0] = s;
   process.stdout.write('SEED_' + s + '=' + Ed25519KeyIdentity.generate(b).getPrincipal().toText() + '\n');
@@ -187,6 +187,17 @@ __JSEOF__
       dfx canister call payment grantSubscription "(principal \"$SEED_204\", variant { Free })" 2>/dev/null \
         && echo "  ✓ Free           → WF_QUOTA      (seed=204)" \
         || echo "  ⚠  Could not grant Free to WF_QUOTA"
+
+    # Quote homeowners (seeds 211-213, quote.integration.test.ts): quote takes
+    # 20 new requests a day from one homeowner (cycle-drain CD-16), so the
+    # quote suite spreads its ~35 requests over three of them.
+    for _s in 211 212 213; do
+      _p_var="SEED_$_s"; _p="${!_p_var:-}"
+      [ -n "$_p" ] && \
+        dfx canister call payment grantSubscription "(principal \"$_p\", variant { ContractorPro })" 2>/dev/null \
+          && echo "  ✓ ContractorPro  → QUOTE_HO      (seed=$_s)" \
+          || echo "  ⚠  Could not grant ContractorPro to seed $_s"
+    done
   fi
 else
   echo "  ⚠  dfx not found or payment canister not deployed — skipping grants"

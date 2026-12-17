@@ -296,6 +296,15 @@ jobs:
           # Pro caps at 20 properties and integration tests register more than 20 across all suites.
           dfx canister call payment grantSubscription "(principal \"$INTEG_PRINCIPAL\", variant { ContractorPro })"
 
+          # Quote homeowners (seeds[0]=211-213, quote.integration.test.ts): quote takes
+          # 20 new requests a day from one homeowner (cycle-drain CD-16), so the quote
+          # suite spreads its ~35 requests over three ContractorPro homeowners.
+          for QUOTE_HO in qqreh-342do-he2se-z7tsu-jocsw-5y6ra-7nmsu-sqtrb-ooqen-vnrx7-yqe \
+                          bcvui-y55pr-csu5m-obka4-xbax5-pmd4l-mojca-6jwk2-yk3fg-pthmi-xqe \
+                          dal56-2rw55-ysv6b-h4qxw-eayax-tezhh-m2dex-mesgs-w4bz5-jlomb-nae; do
+            dfx canister call payment grantSubscription "(principal \"$QUOTE_HO\", variant { ContractorPro })"
+          done
+
           # TEST_ADMIN (seed[0]=160, ADMIN_SEED in integration/helpers.ts): admin on
           # property, contractor, monitoring and sensor, for the steps a real admin (or
           # the IoT gateway) performs in the suites: verifying a property before

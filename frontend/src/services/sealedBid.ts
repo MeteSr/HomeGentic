@@ -108,6 +108,9 @@ export async function ibeDecryptBids(
     submittedAt:  bigint;
   }>,
 ): Promise<RevealedBid[]> {
+  // No bids: the canister derives no key (cycle-drain CD-17), so there is
+  // nothing to open.
+  if (rawBids.length === 0) return [];
   const { DerivedPublicKey, EncryptedVetKey, IbeCiphertext } =
     await import("@icp-sdk/vetkeys");
 

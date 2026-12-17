@@ -108,6 +108,13 @@ persistent actor Referrals {
       #useReferralCode : Any;
     };
   }) : Bool {
+    // CD-19 (cycle-drain audit 2026-12-16): these queries scan whole tables.
+    // Clients call them as queries, which cost us nothing; sent as an update
+    // one would run on every replica at our expense, so it is refused here.
+    switch msg {
+      case (#metrics _) return false;
+      case _ {};
+    };
     if (not Inspect.accept(caller, arg, Inspect.MAX_ARG_BYTES)) return false;
     switch (msg) {
       case (#addAdmin _) true;

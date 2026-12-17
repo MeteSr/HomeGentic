@@ -1031,6 +1031,13 @@ persistent actor Property {
       #verifyProperty : Any;
     };
   }) : Bool {
+    // CD-19 (cycle-drain audit 2026-12-16): these queries scan whole tables.
+    // Clients call them as queries, which cost us nothing; sent as an update
+    // one would run on every replica at our expense, so it is refused here.
+    switch msg {
+      case (#getMetrics _ or #execute _) return false;
+      case _ {};
+    };
     let max = switch msg {
       case (#openSuccessionClaim _) Inspect.MAX_UPLOAD_ARG_BYTES;
       case _ Inspect.MAX_ARG_BYTES;

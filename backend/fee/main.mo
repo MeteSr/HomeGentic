@@ -188,7 +188,58 @@ persistent actor Fee {
 
   // ─── Private Helpers ─────────────────────────────────────────────────────────
 
-  system func inspect({ caller : Principal; arg : Blob }) : Bool {
+  system func inspect({
+    caller : Principal;
+    arg : Blob;
+    msg : {
+      #addAdmin : Any;
+      #addReferralRelay : Any;
+      #getAllFees : Any;
+      #getAllReferralFees : Any;
+      #getFeeForRequest : Any;
+      #getFeesDue : Any;
+      #getMyFees : Any;
+      #getMyReferralCard : Any;
+      #getMyReferralFees : Any;
+      #holdReferralFeeInApp : Any;
+      #initAdmins : Any;
+      #markFeeInvoiced : Any;
+      #markFeePaid : Any;
+      #metrics : Any;
+      #pause : Any;
+      #recordFeeOwed : Any;
+      #recordReferralAccepted : Any;
+      #recordReferralBid : Any;
+      #recordReferralJobVerified : Any;
+      #referralBidAllowed : Any;
+      #relayGetPlatformFee : Any;
+      #relayMarkPlatformFeePaid : Any;
+      #relayMarkPlatformFeePaidBy : Any;
+      #relayMarkReferralFeeFailed : Any;
+      #relayMarkReferralFeePaid : Any;
+      #relaySetReferralCard : Any;
+      #releaseReferralFeeInApp : Any;
+      #removeAdmin : Any;
+      #removeReferralRelay : Any;
+      #setBootstrapNonce : Any;
+      #setJobCanisterId : Any;
+      #setListingCanisterId : Any;
+      #setQuoteCanisterId : Any;
+      #setUpdateRateLimit : Any;
+      #settleReferralFeeInApp : Any;
+      #takeDueReferralFees : Any;
+      #unpause : Any;
+      #waiveFee : Any;
+      #waiveReferralFee : Any;
+    };
+  }) : Bool {
+    // CD-19 (cycle-drain audit 2026-12-16): these queries scan whole tables.
+    // Clients call them as queries, which cost us nothing; sent as an update
+    // one would run on every replica at our expense, so it is refused here.
+    switch msg {
+      case (#metrics _) return false;
+      case _ {};
+    };
     Inspect.accept(caller, arg, Inspect.MAX_ARG_BYTES)
   };
 

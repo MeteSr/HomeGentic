@@ -956,6 +956,24 @@ if [ -n "${VOICE_WORKER_PRINCIPAL:-}" ]; then
   grant property addIdentityRelay "$VOICE_WORKER_PRINCIPAL" "Letting the voice Worker record Stripe Identity results"
   grant listing addShowingRelay "$VOICE_WORKER_PRINCIPAL" "Letting the voice Worker file buyers' FSBO showing requests"
 fi
+# CD-23 (cycle-drain audit 2026-12-16): once the Worker has its R2 photo
+# bucket, the apps upload off-chain, so turn on-chain uploads (bytes in the
+# photo canister's heap) off on every deploy; a reinstall can't then leave
+# them on. Until the bucket is bound the apps still need them. On the first
+# release that binds the bucket, uploads fail for the few minutes between
+# this step and the Worker deploy.
+source "$(dirname "${BASH_SOURCE[0]}")/lib/photos-bucket.sh"
+if photos_bucket_bound "$ENV"; then
+  echo "  photo: R2 bucket bound, turning on-chain uploads off..."
+  if out=$(icp canister call photo setOnChainUploadsEnabled '(false)' -e "$ENV" 2>&1) \
+      && [[ "$(tr -s '[:space:]' ' ' <<<"$out")" == *"variant { ok"* ]]; then
+    echo "    ✓ photo.setOnChainUploadsEnabled(false)"
+  else
+    echo "    ⚠️  photo.setOnChainUploadsEnabled(false) failed: $out"
+  fi
+elif [ "$ENV" != "local" ]; then
+  echo "  ⚠️  No R2 photo bucket bound for $ENV in agents/voice/wrangler.toml: photos stay on-chain (500 MB a day cap)"
+fi
 if [ -n "${PHOTO_CRON_PRINCIPAL:-}" ]; then
   # X-1 (security review 2026-11-11): the photo migration and orphan sweep can
   # empty on-chain bytes and drop records, so they run under their own key
@@ -1346,7 +1364,7 @@ else
   exit 1
 fi
 
-# ── Canister settings: backup controller + freezing threshold ───────────────
+# ── Canister settings: backup controller, freezing threshold, memory limit ──
 # Runs after the frontend deploy so the frontend canister gets them too. Both
 # used to call an `update-settings` subcommand that icp-cli doesn't have, and
 # counted the error as "skipped", so neither was ever applied (testnet log,
@@ -1364,7 +1382,10 @@ if [ "$ENV" != "local" ]; then
   SETTINGS_FAILED=()
   for canister in "${CANISTERS[@]}" frontend; do
     echo -n "  $canister... "
-    _args=(--freezing-threshold 90d)
+    # CD-21: an explicit Wasm memory limit (the IC's default for new canisters,
+    # written down so it can't drift): a heap that grows past it fails the
+    # call that grows it instead of billing more storage.
+    _args=(--freezing-threshold 90d --wasm-memory-limit 3gib)
     if [ -n "${BACKUP_CONTROLLER_PRINCIPAL:-}" ] \
        && ! icp canister settings show "$canister" -e "$ENV" 2>/dev/null | grep -q "$BACKUP_CONTROLLER_PRINCIPAL"; then
       _args+=(--add-controller "$BACKUP_CONTROLLER_PRINCIPAL")

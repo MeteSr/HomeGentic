@@ -171,7 +171,47 @@ persistent actor Sensor {
 
   /// Refuse anonymous, empty and oversized ingress before it is charged
   /// (shared/Inspect.mo, cycle-drain CD-5). Each method keeps its own checks.
-  system func inspect({ caller : Principal; arg : Blob }) : Bool {
+  system func inspect({
+    caller : Principal;
+    arg : Blob;
+    msg : {
+      #addAdmin : Any;
+      #addGateway : Any;
+      #addTrustedReader : Any;
+      #deactivateDevice : Any;
+      #deleteMyData : Any;
+      #execute : Any;
+      #getApiDoc : Any;
+      #getDevicesForProperty : Any;
+      #getDevicesForReader : Any;
+      #getEventsForProperty : Any;
+      #getMetrics : Any;
+      #getPendingAlerts : Any;
+      #getVerifiedOnlySources : Any;
+      #pause : Any;
+      #recordEvent : Any;
+      #recordEventFor : Any;
+      #registerDevice : Any;
+      #registerVerifiedDevice : Any;
+      #removeAdmin : Any;
+      #removeGateway : Any;
+      #removeTrustedReader : Any;
+      #schema : Any;
+      #setBootstrapNonce : Any;
+      #setJobCanisterId : Any;
+      #setPropertyCanisterId : Any;
+      #setUpdateRateLimit : Any;
+      #setVerifiedOnlySources : Any;
+      #unpause : Any;
+    };
+  }) : Bool {
+    // CD-19 (cycle-drain audit 2026-12-16): these queries scan whole tables.
+    // Clients call them as queries, which cost us nothing; sent as an update
+    // one would run on every replica at our expense, so it is refused here.
+    switch msg {
+      case (#getMetrics _) return false;
+      case _ {};
+    };
     Inspect.accept(caller, arg, Inspect.MAX_ARG_BYTES)
   };
 

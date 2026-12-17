@@ -768,7 +768,7 @@ Individual scores are stored encrypted and never returned in plaintext:
 
 ```
 submitScore(propertyId)                   → reads the home's jobs, year built and zip from property/job, stores composite score, adds principal to zipIndex
-getMyScoreEncrypted(transportPublicKey)   → vetKeys encryption (~26B cycles on key_1; 3/caller/day, 200/day total); returns ScoreEnvelope
+getMyScoreEncrypted(transportPublicKey)   → vetKeys encryption (~26B cycles on key_1; verified home only; 3/caller/day, 50/day total); returns ScoreEnvelope
 getZipStats(zipCode)                      → public aggregate: mean, median, sampleSize, grade
 ```
 

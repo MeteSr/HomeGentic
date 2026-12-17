@@ -358,15 +358,15 @@ persistent actor Photo {
       #beginWaiverUpload : Any;
       #confirmOffChain : Any;
       #deleteMyData : Any;
-      #dropUnuploadedPhotos : Any;
       #deletePhoto : Any;
+      #dropUnuploadedPhotos : Any;
       #getGuidePhotoData : Any;
       #getListingPhotoDataBatch : Any;
       #getMetrics : Any;
       #getMyOffChainPhotoIds : Any;
       #getOffChainMigrationStatus : Any;
-      #getPaperDocument : Any;
       #getOnChainUploadsEnabled : Any;
+      #getPaperDocument : Any;
       #getPhoto : Any;
       #getPhotoData : Any;
       #getPhotoDataBatch : Any;
@@ -400,6 +400,13 @@ persistent actor Photo {
       #verifyPhoto : Any;
     };
   }) : Bool {
+    // CD-19 (cycle-drain audit 2026-12-16): these queries scan whole tables.
+    // Clients call them as queries, which cost us nothing; sent as an update
+    // one would run on every replica at our expense, so it is refused here.
+    switch msg {
+      case (#getMetrics _ or #getListingPhotoDataBatch _) return false;
+      case _ {};
+    };
     let max = switch msg {
       case (#uploadPhoto _) Inspect.MAX_UPLOAD_ARG_BYTES;
       case (#uploadWaiver _) Inspect.MAX_UPLOAD_ARG_BYTES;

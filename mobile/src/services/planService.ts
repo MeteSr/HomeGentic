@@ -39,7 +39,7 @@ export const CONTRACTOR_PRO_PRICE_LABEL = "$40 a month";
 export const PRO_FEATURES = [
   "20 properties",
   "30 photos per job",
-  "Unlimited quote requests",
+  "20 quote requests a day",
   "10 AI calls a day",
   "Shared property access",
   "PDF export",

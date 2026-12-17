@@ -53,9 +53,24 @@ export const ADMIN_SEED = 160;
 
 type Resettable = { reset(): void };
 
+/** The identity asIdentity switches back to: the default test identity unless a suite picked another. */
+let homeIdentity: Identity = testIdentity;
+
+/**
+ * Signs the service layer in as `identity` for the rest of the suite (asIdentity
+ * then switches back to it). quote caps new requests per homeowner per day
+ * (cycle-drain CD-16), so the quote suite spreads its requests over several
+ * homeowners, each granted ContractorPro by scripts/test-integration.sh.
+ */
+export async function switchSuiteIdentity(identity: Identity, services: Resettable[]): Promise<void> {
+  homeIdentity = identity;
+  setAgentForTesting(await agentFor(identity));
+  services.forEach((s) => s.reset());
+}
+
 /**
  * Runs `fn` with the service layer signed in as `identity`, then switches
- * back to the default test identity. `services` are the singletons `fn` uses;
+ * back to the suite's identity (the default test identity unless switchSuiteIdentity picked another). `services` are the singletons `fn` uses;
  * they cache an actor bound to the agent, so they are reset both ways.
  */
 export async function asIdentity<T>(identity: Identity, services: Resettable[], fn: () => Promise<T>): Promise<T> {
@@ -64,7 +79,7 @@ export async function asIdentity<T>(identity: Identity, services: Resettable[], 
   try {
     return await fn();
   } finally {
-    setAgentForTesting(await agentFor(testIdentity));
+    setAgentForTesting(await agentFor(homeIdentity));
     services.forEach((s) => s.reset());
   }
 }

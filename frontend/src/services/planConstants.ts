@@ -78,7 +78,7 @@ export const PLANS: Plan[] = [
       "20 properties",
       "30 photos per job",
       "250 documents per home",
-      "Unlimited quote requests",
+      "20 quote requests a day",
       "10 AI agent calls/day",
       "Blockchain-backed maintenance record",
       "Public HomeGentic report",
