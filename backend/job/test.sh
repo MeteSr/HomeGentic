@@ -528,6 +528,11 @@ dfx canister call $CANISTER addAdmin "(principal \"$(dfx identity get-principal)
 dfx canister call $CANISTER setUpdateRateLimit "(3 : nat)"
 
 echo ""
+# A fresh identity: contractor-test has already made calls this minute, and
+# inspect refuses a caller over its limit before the method runs.
+if ! dfx identity list 2>/dev/null | grep -q "^ratelimit-test$"; then
+  dfx identity new ratelimit-test --disable-encryption 2>/dev/null || true
+fi
 echo "── [26] 3 update calls succeed under the limit ─────────────────────────"
 dfx canister call $CANISTER createJob '(
   "PROP_RL_1",
@@ -541,7 +546,7 @@ dfx canister call $CANISTER createJob '(
   null,
   true,
   null
-)' --identity contractor-test
+)' --identity ratelimit-test
 dfx canister call $CANISTER createJob '(
   "PROP_RL_2",
   "Rate Limit Test Job 2",
@@ -554,7 +559,7 @@ dfx canister call $CANISTER createJob '(
   null,
   true,
   null
-)' --identity contractor-test
+)' --identity ratelimit-test
 dfx canister call $CANISTER createJob '(
   "PROP_RL_3",
   "Rate Limit Test Job 3",
@@ -567,7 +572,7 @@ dfx canister call $CANISTER createJob '(
   null,
   true,
   null
-)' --identity contractor-test
+)' --identity ratelimit-test
 echo "  ↳ 3 calls succeeded — ✓"
 
 echo ""
@@ -584,7 +589,7 @@ dfx canister call $CANISTER createJob '(
   null,
   true,
   null
-)' --identity contractor-test \
+)' --identity ratelimit-test \
   && echo "  ↳ ❌ Expected rate limit error — call should have failed" \
   || echo "  ↳ Rate limit correctly rejected 4th call — ✓"
 
