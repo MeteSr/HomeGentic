@@ -41,7 +41,7 @@ const PLAN_DEFS: PlanDef[] = [
   {
     tier:        "Pro",
     label:       "Pro",
-    sub:         "Twenty properties, sensors, advanced reports, unlimited quotes.",
+    sub:         "Twenty properties, sensors, advanced reports, 20 quote requests a day.",
     monthly:     59,
     yearly:      59,
     recommended: true,
@@ -49,7 +49,7 @@ const PLAN_DEFS: PlanDef[] = [
 ];
 
 const PLAN_FEATURES: Record<string, string[]> = {
-  Pro: ["20 properties", "30 photos per job", "Unlimited quote requests", "Verified badge", "Blockchain-backed records", "PDF export"],
+  Pro: ["20 properties", "30 photos per job", "20 quote requests a day", "Verified badge", "Blockchain-backed records", "PDF export"],
 };
 
 // ── Back link ─────────────────────────────────────────────────────────────────

@@ -95,7 +95,7 @@ const PLAN_META: Record<string, { label: string; monthly: number; yearly: number
     features: [
       "20 properties",
       "30 photos per job",
-      "Unlimited quote requests",
+      "20 quote requests a day",
       "Voice assistant with 10 agent calls a day",
     ],
   },

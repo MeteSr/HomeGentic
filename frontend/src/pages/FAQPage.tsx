@@ -51,7 +51,7 @@ const FAQS: FaqItem[] = [
   },
   {
     q: "What subscription tier do I need?",
-    a: "HomeGentic has one paid plan: Pro, $59/year. It covers up to 20 properties, 30 photos per job, and unlimited quote requests. See the full feature list on our Pricing page.",
+    a: "HomeGentic has one paid plan: Pro, $59/year. It covers up to 20 properties, 30 photos per job, and up to 20 new quote requests a day. See the full feature list on our Pricing page.",
   },
 ];
 

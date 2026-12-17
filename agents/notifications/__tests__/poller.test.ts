@@ -207,6 +207,30 @@ describe("email and SMS", () => {
     expect(d.getEmail).toHaveBeenCalledTimes(1);
   });
 
+  it("CD-16: stops emailing and texting one recipient past the daily cap for that kind", async () => {
+    const p = freshPoller();
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const caps = require("../sendCaps") as typeof import("../sendCaps");
+    await primed(p, "job-id");
+    const n = caps.EMAIL_PER_RECIPIENT_KIND + 3;
+    const events = Array.from({ length: n }, (_, i) =>
+      ev(i + 1, { kind: "job_awaiting_contractor_signature", recipient: "c-1", summary: "Spam job" }));
+    const d = deps({
+      readOutbox:   outbox(events),
+      wantsPush:    jest.fn(() => true),
+      emailEnabled: jest.fn(() => true),
+      wantsEmail:   jest.fn(() => true),
+      getEmail:     jest.fn(async () => "c1@example.com"),
+      smsEnabled:   jest.fn(() => true),
+      smsPhoneFor:  jest.fn(() => "+15125550142"),
+    });
+    await p.pollCanister("job-id", d);
+    expect(d.sendEmail).toHaveBeenCalledTimes(caps.EMAIL_PER_RECIPIENT_KIND);
+    expect(d.sendSms).toHaveBeenCalledTimes(caps.SMS_PER_RECIPIENT_KIND);
+    expect(d.dispatch).toHaveBeenCalledTimes(n);   // push costs nothing and isn't capped here
+    expect(p.getCursor("job-id")).toBe(n);         // capped sends are skipped, not retried
+  });
+
   it("a failed email or text doesn't stop the push or the cursor", async () => {
     jest.spyOn(console, "error").mockImplementation(() => {});
     const p = freshPoller();

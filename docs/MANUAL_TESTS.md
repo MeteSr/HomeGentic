@@ -122,7 +122,7 @@ it on next load, and that tier-gated features unlock immediately.
 photos/job, and 3 open quote requests (same as the old retired Basic
 tier), plus job logging and Bid to List access. Homeowner paid pricing
 is a single plan, **Pro at $59/year**, which raises those caps to 20
-properties / 30 photos / unlimited quotes, raises the AI allowance, and
+properties / 30 photos / 20 quote requests a day, raises the AI allowance, and
 unlocks the two Pro-only pages, Insurance Defense and Resale Ready. Market
 Intelligence, Maintenance, Warranty Wallet and Recurring Services are open
 on Free too.

@@ -80,8 +80,8 @@ const SECTIONS: Section[] = [
       <>
         <p>HomeGentic offers the following subscription tiers:</p>
         <ul>
-          <li><strong>Pro</strong> — 20 properties, 30 photos per job, unlimited quote requests. $59/year.</li>
-          <li><strong>ContractorPro</strong> — Unlimited properties, 50 photos per job, unlimited quote requests. $40/month.</li>
+          <li><strong>Pro</strong> — 20 properties, 30 photos per job, up to 20 new quote requests a day. $59/year.</li>
+          <li><strong>ContractorPro</strong> — Unlimited properties, 50 photos per job, up to 20 new quote requests a day. $40/month.</li>
         </ul>
         <p><strong>Auto-renewal.</strong> Paid subscriptions renew automatically at the end of each billing period (monthly or annual, depending on plan) unless cancelled before the renewal date.</p>
         <p><strong>Cancellation.</strong> You may cancel at any time from your Settings page. Cancellation takes effect at the end of the current paid period. Access to paid features continues through that date.</p>

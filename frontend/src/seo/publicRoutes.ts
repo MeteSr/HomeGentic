@@ -35,7 +35,7 @@ export const PUBLIC_ROUTES: PublicRoute[] = [
     path: "/pricing",
     title: "Pricing — HomeGentic",
     description:
-      "HomeGentic is free for one home. Pro is $59 a year for up to 20 homes, more photos and documents, and unlimited quote requests. Plans for contractors too.",
+      "HomeGentic is free for one home. Pro is $59 a year for up to 20 homes, more photos and documents, and up to 20 new quote requests a day. Plans for contractors too.",
   },
   {
     path: "/for-pros",

@@ -559,6 +559,34 @@ persistent actor Quote {
     n
   };
 
+  /// CD-16 (cycle-drain audit 2026-12-16): every new request alerts each
+  /// matching contractor (push and email), and cancelling frees the open slot,
+  /// so the open-request limit alone let one account create and cancel
+  /// requests all day. This caps requests created per homeowner per rolling
+  /// day, cancelled and sealed ones included. Counted from the stored
+  /// requests, so it needs no new state.
+  private transient let MAX_NEW_REQUESTS_PER_DAY_FREE : Nat = 5;
+  private transient let MAX_NEW_REQUESTS_PER_DAY_PAID : Nat = 20;
+  private transient let NEW_REQUEST_WINDOW_NS : Int = 86_400_000_000_000;
+
+  private func newRequestDailyLimit(tier: SubscriptionTier) : Nat {
+    if (tier == #Free) MAX_NEW_REQUESTS_PER_DAY_FREE else MAX_NEW_REQUESTS_PER_DAY_PAID
+  };
+
+  private func requestsCreatedToday(homeowner: Principal, now: Int) : Nat {
+    var n = 0;
+    for (r in Index.records(requestsByHomeowner, homeowner.toText(), requests)) {
+      if (now - r.createdAt < NEW_REQUEST_WINDOW_NS) { n += 1 };
+    };
+    n
+  };
+
+  /// The refusal for a homeowner at `limit` new requests today, or null.
+  private func dailyRequestCapError(homeowner: Principal, limit: Nat) : ?Error {
+    if (requestsCreatedToday(homeowner, Time.now()) < limit) return null;
+    ?#InvalidInput("You can open " # limit.toText() # " new quote requests a day. Please try again tomorrow.")
+  };
+
   /// Max concurrent open requests for a tier. 0 = blocked/unlimited sentinel — see callers.
   /// #Pro is the single homeowner plan ($59/year), with unlimited requests.
   private func tierOpenLimit(tier: SubscriptionTier) : Nat {
@@ -619,6 +647,10 @@ persistent actor Quote {
     if (Text.size(propertyId) > 200)   return #err(#InvalidInput("propertyId too long"));
     switch (zipCode) { case (?z) { if (Text.size(z) > 20) return #err(#InvalidInput("zipCode too long")) }; case null {} };
 
+    // CD-16: cheap check before the inter-canister calls, with the highest
+    // limit; the caller's own limit is checked once the tier is known.
+    switch (dailyRequestCapError(msg.caller, MAX_NEW_REQUESTS_PER_DAY_PAID)) { case (?e) return #err(e); case null {} };
+
     // M1: caller must own or manage the property — no requests (and no lead
     // notifications) against other people's homes, no borrowing their tier.
     switch (await* canCreateFor(propertyId, msg.caller)) { case (#err(e)) return #err(e); case (#ok(_)) {} };
@@ -632,6 +664,7 @@ persistent actor Quote {
       case (#err(e)) { return #err(e) };
       case (#ok(t))  { t };
     };
+    switch (dailyRequestCapError(msg.caller, newRequestDailyLimit(callerTier))) { case (?e) return #err(e); case null {} };
     let limit = tierOpenLimit(callerTier);
     if (countOpenRequests(msg.caller) >= limit) {
       // Only Free has an upgrade path: Pro is the single $59/year plan.
@@ -1152,6 +1185,8 @@ persistent actor Quote {
     if (Text.size(propertyId) > 200)   return #err(#InvalidInput("propertyId too long"));
     switch (zipCode) { case (?z) { if (Text.size(z) > 20) return #err(#InvalidInput("zipCode too long")) }; case null {} };
 
+    switch (dailyRequestCapError(msg.caller, MAX_NEW_REQUESTS_PER_DAY_PAID)) { case (?e) return #err(e); case null {} };
+
     // M1: caller must own or manage the property.
     switch (await* canCreateFor(propertyId, msg.caller)) { case (#err(e)) return #err(e); case (#ok(_)) {} };
 
@@ -1160,6 +1195,7 @@ persistent actor Quote {
       case (#ok(t))  { t };
     };
     if (callerTier == #Free) return #err(#InvalidInput("Quote requests require an active subscription."));
+    switch (dailyRequestCapError(msg.caller, newRequestDailyLimit(callerTier))) { case (?e) return #err(e); case null {} };
     let limit = tierOpenLimit(callerTier);
     if (countOpenRequests(msg.caller) >= limit)
       return #err(#InvalidInput("Open request limit reached for your plan"));

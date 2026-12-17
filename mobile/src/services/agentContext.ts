@@ -18,7 +18,7 @@ const DAY_MS = 86_400_000;
 export function planSummary(tier: PlanTier, limits: PlanLimits): string {
   switch (tier) {
     case "Free":           return `Free covers ${limits.propertyLimit} property, ${limits.photosPerJob} photos per job and 3 open quote requests. Pro is $59 a year for 20 properties, shared access and PDF export, bought on homegentic.app.`;
-    case "Pro":            return "Pro ($59 a year) covers 20 properties, shared access, PDF export and unlimited quote requests. Billing is managed on homegentic.app.";
+    case "Pro":            return "Pro ($59 a year) covers 20 properties, shared access, PDF export and up to 20 new quote requests a day. Billing is managed on homegentic.app.";
     case "ContractorFree": return "Contractor Free pays a 3% referral fee on each winning bid, $20 minimum. Contractor Pro is $40 a month with no referral fees, bought on homegentic.app.";
     case "ContractorPro":  return "Contractor Pro ($40 a month) pays no referral fees. Billing is managed on homegentic.app.";
   }

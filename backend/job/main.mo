@@ -343,8 +343,38 @@ persistent actor Job {
     );
   };
 
+  /// CD-16 (cycle-drain audit 2026-12-16): the relay texts and emails this
+  /// notice, and any homeowner can link any contractor to a job, so one
+  /// homeowner's jobs notify one contractor at most this many times a rolling
+  /// day. Later jobs still wait for the contractor in the app. Transient: a
+  /// count that resets on upgrade (reviewing-motoko S2).
+  private transient let MAX_CONTRACTOR_NOTICES_PER_DAY : Nat = 3;
+  private transient let CONTRACTOR_NOTICE_WINDOW_NS : Int = 86_400_000_000_000;
+  private transient let contractorNotices = Map.empty<Text, (Nat, Int)>();
+
+  private func takeContractorNotice(homeowner: Principal, contractor: Principal, now: Int) : Bool {
+    let key = homeowner.toText() # "|" # contractor.toText();
+    let next : (Nat, Int) = switch (contractorNotices.get(key)) {
+      case (?(n, start)) {
+        if (now - start < CONTRACTOR_NOTICE_WINDOW_NS) {
+          if (n >= MAX_CONTRACTOR_NOTICES_PER_DAY) return false;
+          (n + 1, start)
+        } else { (1, now) }
+      };
+      case null { (1, now) };
+    };
+    if (contractorNotices.size() >= 10_000 and contractorNotices.get(key) == null) {
+      for ((k, (_, start)) in contractorNotices.entries().toArray().values()) {
+        if (now - start >= CONTRACTOR_NOTICE_WINDOW_NS) contractorNotices.remove(k);
+      };
+    };
+    contractorNotices.add(key, next);
+    true
+  };
+
   /// Tell the linked contractor the homeowner has signed and is waiting on them.
   private func notifyAwaitingContractorSignature(job: Job, contractor: Principal) {
+    if (not takeContractorNotice(job.homeowner, contractor, Time.now())) return;
     notifyLatestSeq := Notify.record(
       notifyLog, notifyLatestSeq, "job_awaiting_contractor_signature", ?contractor, job.id, job.title
     );

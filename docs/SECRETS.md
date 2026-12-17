@@ -227,6 +227,7 @@ already in `fly.toml`.
 | `UNSUBSCRIBE_SECRET` | Opt | Signs unsubscribe links (default `INTERNAL_API_KEY`); changing it breaks sent links | `openssl rand -hex 32` | Uses `INTERNAL_API_KEY` |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SERVICE_SID`, and `TWILIO_MESSAGING_SERVICE_SID` or `TWILIO_FROM_NUMBER` | Opt | SMS alerts and confirmation codes (needs A2P 10DLC for US long codes) | Twilio console | No SMS |
 | `SMS_GLOBAL_HOURLY_LIMIT`, `SMS_GLOBAL_DAILY_LIMIT`, `SMS_ALLOWED_COUNTRY_CODES` | Opt | SMS caps (50/hour, 300/day) and extra calling codes | | Defaults; US and Canada only |
+| `NOTIFY_EMAIL_DAILY_LIMIT`, `NOTIFY_SMS_DAILY_LIMIT` | Opt | Relay-wide daily caps on notification emails (5,000) and texts (300); per-recipient caps are fixed in `sendCaps.ts` | | Defaults |
 | `POLL_INTERVAL_MS`, `PULSE_HOUR_UTC`, `PULSE_SEND_INTERVAL_MS`, `REPORT_ALERT_INTERVAL_MS` | Opt | Timing overrides | | Defaults |
 | `IC_HOST`, `ICP_ROOT_KEY` | Opt | IC host (default `https://icp-api.io`); root key for a local replica only, never on testnet or mainnet | | Defaults |
 
