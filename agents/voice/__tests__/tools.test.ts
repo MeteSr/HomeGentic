@@ -9,9 +9,9 @@
  * have been updated from .input_schema → .parameters.
  */
 
-import { HOMEGENTIC_TOOLS } from "../tools";
+import { HOMEGENTIC_TOOLS, toolsFor } from "../tools";
 import { SERVICE_SUBTYPES } from "../../../packages/shared/src/serviceTypes";
-import { ASSISTANT_TOOL_SCOPES, appOnlyActions } from "../../../packages/shared/src/capabilities";
+import { ASSISTANT_TOOL_SCOPES, MOBILE_ASSISTANT_TOOLS, appOnlyActions } from "../../../packages/shared/src/capabilities";
 import type { ToolDefinition } from "../provider";
 
 function getTool(name: string): ToolDefinition {
@@ -462,5 +462,19 @@ describe("step 4 record tools", () => {
     expect(getRequired("get_selling_status")).toEqual(["property_id"]);
     expect(getTool("get_selling_status").description).toMatch(/open_app_page/);
     expect(ASSISTANT_TOOL_SCOPES.get_selling_status).toBe("read");
+  });
+});
+
+// ── Step 5: the phone app gets only the tools it runs ─────────────────────────
+
+describe("toolsFor", () => {
+  it("offers every tool on the web", () => {
+    expect(toolsFor(undefined)).toBe(HOMEGENTIC_TOOLS);
+  });
+
+  it("offers only the mobile app's tools on the phone", () => {
+    const names = toolsFor("mobile").map((t) => t.name).sort();
+    expect(names).toEqual([...MOBILE_ASSISTANT_TOOLS].sort());
+    expect(names).not.toContain("accept_bid");
   });
 });

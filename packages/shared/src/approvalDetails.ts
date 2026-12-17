@@ -1,11 +1,11 @@
 /**
  * What the approval card says about a change the assistant wants to make
- * (ease-of-use audit 2026-12-16, E3). It replaces the browser pop-up, which
- * showed the raw tool input, with a title, a note on what will happen, and
- * labelled fields in plain words.
+ * (ease-of-use audit 2026-12-16, E3), on the web and in the mobile app. It
+ * replaces the browser pop-up, which showed the raw tool input, with a title,
+ * a note on what will happen, and labelled fields in plain words.
  */
-import { VOICE_APPROVABLE_TOOLS } from "@homegentic/shared/capabilities";
-import { formatCentsExact, formatDollars, formatIsoDate } from "@/utils/format";
+import { VOICE_APPROVABLE_TOOLS } from "./capabilities";
+import { formatCentsExact, formatDollars, formatIsoDate } from "./format";
 
 interface ApprovalField {
   label: string;

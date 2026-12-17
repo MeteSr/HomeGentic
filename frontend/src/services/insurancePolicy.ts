@@ -11,11 +11,12 @@ import type { _SERVICE as PropertyCanister } from "@homegentic/shared/types/prop
 import type * as PropertyTypes from "@homegentic/shared/types/property";
 import { canisterError } from "./candid";
 import { e2eMock } from "@/utils/e2eMock";
+import { isoDateMs } from "@homegentic/shared/format";
 
 const PROPERTY_CANISTER_ID = process.env.PROPERTY_CANISTER_ID || "";
 const getActor = lazyActor<PropertyCanister>(idlFactory, PROPERTY_CANISTER_ID);
 
-export type HurricaneDeductible = { kind: "percent"; percent: number } | { kind: "amount"; dollars: number };
+type HurricaneDeductible = { kind: "percent"; percent: number } | { kind: "amount"; dollars: number };
 
 export interface InsurancePolicy {
   carrier: string;
@@ -92,13 +93,7 @@ export const insurancePolicyService = {
   },
 };
 
-/** UTC midnight of a real "YYYY-MM-DD" date, or null. */
-export function isoDateMs(date: string): number | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  if (!m) return null;
-  const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  return new Date(ms).toISOString().startsWith(date) ? ms : null;
-}
+export { isoDateMs };
 
 export interface RenewalStatus {
   /** Whole days from today to the renewal date; negative once it has passed. */

@@ -3,9 +3,10 @@
  * identity so the canisters' own access checks decide what comes back. The
  * shaping and limits are the web app's (packages/shared).
  *
- * Only these run here. Every tool that changes something (logging a job,
- * accepting a bid, sharing a report) and the checks that need the website's
- * forecast are answered with "not available from the mobile app yet".
+ * The changes the phone makes (logging a job, saving a bill, ...) are in
+ * assistantChanges.ts. Money, bids, signatures, sharing and the checks that
+ * need the website's forecast are answered with "not available from the
+ * mobile app yet".
  */
 import { queryHomeRecords, type HomeRecordSource, type OqlActor } from "@homegentic/shared/homeRecords";
 import { listDocuments } from "@homegentic/shared/documentVault";
@@ -20,7 +21,9 @@ import { idlFactory as sensorIdl } from "@homegentic/shared/declarations/sensor"
 import { idlFactory as photoIdl } from "@homegentic/shared/declarations/photo";
 import type { _SERVICE as JobCanister } from "@homegentic/shared/types/job";
 import type { _SERVICE as PhotoCanister } from "@homegentic/shared/types/photo";
+import { MOBILE_ASSISTANT_TOOLS } from "@homegentic/shared/capabilities";
 import { actorFor, nsToMs } from "./canister";
+import { runChangeTool } from "./assistantChanges";
 
 export interface AssistantToolResult {
   success: boolean;
@@ -28,12 +31,6 @@ export interface AssistantToolResult {
   error?: string;
 }
 
-/** The tools the mobile app runs; all read-only. */
-export const MOBILE_ASSISTANT_TOOLS: ReadonlySet<string> = new Set([
-  "query_home_records",
-  "get_home_checkup",
-  "get_price_benchmark",
-]);
 
 // Written out in full: Expo inlines EXPO_PUBLIC_* only when named literally.
 const JOB_CANISTER_ID = process.env.EXPO_PUBLIC_JOB_CANISTER_ID ?? "";
@@ -119,12 +116,18 @@ async function priceBenchmark(input: Record<string, unknown>): Promise<Assistant
   };
 }
 
-/** Runs a read-only lookup, or returns null for a tool the mobile app doesn't run. */
+/**
+ * Runs one of the phone's tools (MOBILE_ASSISTANT_TOOLS in the capability
+ * catalogue), or returns null for one it doesn't run. Changes run only after
+ * the approval card in useAssistant.
+ */
 export async function runAssistantTool(
   name: string,
   input: Record<string, unknown>,
 ): Promise<AssistantToolResult | null> {
   if (!MOBILE_ASSISTANT_TOOLS.has(name)) return null;
+  const change = runChangeTool(name, input);
+  if (change) return change;
   if (name === "query_home_records") {
     const source = SOURCES[input.source as HomeRecordSource];
     if (source && !source.id)

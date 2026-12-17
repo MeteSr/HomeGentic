@@ -1,22 +1,10 @@
 /**
  * Display formatting shared by pages and components — no side effects.
  * Amounts are whole US dollars; canisters store money as integer cents.
+ * The money and date formats live in @homegentic/shared/format, so the
+ * mobile app and the assistant tools say amounts the same way.
  */
-
-/** 1234.4 → "$1,234" */
-export function formatDollars(dollars: number): string {
-  return "$" + Math.round(dollars).toLocaleString("en-US");
-}
-
-/** 123_456 cents → "$1,235" */
-export function formatCents(cents: number): string {
-  return formatDollars(cents / 100);
-}
-
-/** 123_456 cents → "$1,234.56" (bills, fees, payments: amounts shown to the cent) */
-export function formatCentsExact(cents: number): string {
-  return "$" + (cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
+export { formatDollars, formatCents, formatCentsExact, formatIsoDate } from "@homegentic/shared/format";
 
 /** How long ago `ms` was: "Just now", "5m ago", "3h ago", "2d ago", "2mo ago". */
 export function relativeTime(ms: number, now: number = Date.now()): string {
@@ -30,11 +18,3 @@ export function relativeTime(ms: number, now: number = Date.now()): string {
   return `${Math.floor(days / 30)}mo ago`;
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** "2024-06-01" → "Jun 1, 2024". Parsed as text, so no timezone shift. "" → "". */
-export function formatIsoDate(iso: string): string {
-  if (!iso) return "";
-  const [y, m, d] = iso.split("-");
-  return `${MONTHS[parseInt(m, 10) - 1]} ${parseInt(d, 10)}, ${y}`;
-}

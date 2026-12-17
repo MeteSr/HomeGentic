@@ -18,7 +18,7 @@ import { readFileSync, readdirSync } from "fs";
 import { resolve } from "path";
 import {
   CAPABILITIES, ASSISTANT_TOOL_SCOPES, toolsWithScope, appOnlyActions, appOnlyPath, VOICE_APPROVABLE_TOOLS,
-  assistantExamples, assistantHints,
+  assistantExamples, assistantHints, MOBILE_ASSISTANT_TOOLS,
 } from "@homegentic/shared/capabilities";
 import { HOME_RECORD_SOURCES } from "@homegentic/shared/homeRecords";
 import { READ_ONLY_TOOLS } from "@/hooks/useVoiceAgent";
@@ -318,5 +318,28 @@ describe("CAP.8 — the step 4 tools sit in their areas", () => {
     expect(all).toMatch(/shutoff/i);
     expect(all).toMatch(/bill for/i);
     expect(all).toMatch(/Bid to List/);
+  });
+});
+
+// ── CAP.9 — step 5: what the mobile app's assistant runs ──
+
+describe("CAP.9 — the mobile app's tools", () => {
+  it("names only scoped tools, and includes the everyday changes", () => {
+    for (const t of MOBILE_ASSISTANT_TOOLS) expect(ASSISTANT_TOOL_SCOPES[t], t).toBeDefined();
+    for (const t of ["create_maintenance_job", "add_bill", "log_service_visit", "complete_maintenance_task", "get_home_safety_info"]) {
+      expect(MOBILE_ASSISTANT_TOOLS.has(t), t).toBe(true);
+    }
+  });
+
+  it("leaves money, bids, signatures, sharing and plans to the website", () => {
+    for (const t of ["accept_bid", "submit_bid", "sign_job_verification", "share_report", "revoke_report_link", "propose_plan", "ask_contractor_agent_estimate"]) {
+      expect(MOBILE_ASSISTANT_TOOLS.has(t), t).toBe(false);
+    }
+  });
+
+  it("asks first on the phone for every change it runs there", () => {
+    const writes = [...MOBILE_ASSISTANT_TOOLS].filter((t) => ASSISTANT_TOOL_SCOPES[t] !== "read");
+    expect(writes.length).toBeGreaterThan(5);
+    for (const t of writes) expect(["ask", "plan"], t).toContain(ASSISTANT_TOOL_SCOPES[t]);
   });
 });

@@ -66,6 +66,8 @@ export interface AgentContext {
   plan?:                  { tier: string; propertyLimit: number; summary: string };
   contractorSignatures?:  { serviceType: string; address: string; amountDollars: number; awaiting: "contractor" | "homeowner" }[];
   contractorEarnings?:    { month: string; jobs: { label: string; amountDollars: number; feeDollars: number }[]; feeTotalDollars: number; feeRule: string };
+  /** Always "mobile" from this app: the Worker then offers only the tools the phone runs. */
+  surface?:               "mobile";
 }
 
 /** Header the voice Worker reads to identify the caller (see auth.issueAgentSession). */

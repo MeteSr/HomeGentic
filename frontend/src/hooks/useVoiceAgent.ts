@@ -17,7 +17,7 @@ import { contractorService } from "../services/contractor";
 import { fetchWithAgentSession, aiRefusalMessage } from "../services/agentSession";
 import { toolsWithScope } from "@homegentic/shared/capabilities";
 import { validatePlan, runPlan, taskRequest, TASK_LABELS, type AssistantPlan, type TaskKind } from "../services/assistantPlan";
-import { describeApproval, approvalReply, type ApprovalDetails, type ApprovalHome } from "../services/approvalDetails";
+import { describeApproval, approvalReply, type ApprovalDetails, type ApprovalHome } from "@homegentic/shared/approvalDetails";
 
 // ── Minimal message types (mirrors Anthropic SDK without importing it) ─────────
 

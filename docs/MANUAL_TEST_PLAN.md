@@ -742,8 +742,15 @@ Run MT-06 with a real microphone.
 | # | Step | Expected |
 |---|---|---|
 | 1 | Open the assistant sheet as a homeowner, tap a suggested question (for example "What's dragging my score down?") | Answer from the real record |
-| 2 | Ask it to log a job | Says that isn't available from the mobile app yet; nothing changes |
-| 3 | As a contractor, try "What's waiting on my signature?" | Lists the jobs, with a button to sign |
+| 2 | Type "Log a gutter cleaning I did yesterday for $150" | An approval card shows the home, the job and $150; nothing is saved yet |
+| 3 | Tap Cancel | The assistant says it left it; no job appears in Jobs |
+| 4 | Ask again, then type "yes" | The job is saved and shows in Jobs |
+| 5 | Ask "My insurance renews June 30, save it", then say or type "yes" | The card stays up and says it needs a tap on Approve; tap Approve and the renewal date is saved |
+| 6 | Tap the mic the first time | The phone asks for microphone and speech recognition permission |
+| 7 | Allow, then say "Where's my water shutoff?" | Your words show as you speak; the answer appears and is read aloud |
+| 8 | Deny the permission instead | The sheet says to turn on the microphone and speech recognition in Settings; typing still works |
+| 9 | Ask it to pay a contractor | Says that's on homegentic.app, with a button that opens the right page |
+| 10 | As a contractor, try "What's waiting on my signature?" | Lists the jobs, with a button to sign |
 
 ### AI-06 — ChatGPT and Claude connectors · P2 · Web + external
 **Preconditions:** `VITE_AI_CONNECTORS=1`; ICP MCP manifest live on the environment.

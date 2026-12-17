@@ -9,7 +9,10 @@
 //       (the other checks stay on the website, and say so)
 //  MT.3 get_price_benchmark returns verified local costs, else the typical
 //       U.S. range labelled national (subtypes of Other too)
-//  MT.4 anything else (every tool that changes something) is not run
+//  MT.4 anything outside the catalogue's MOBILE_ASSISTANT_TOOLS is not run
+//       (the changes the phone makes are tested in assistantChanges.test.ts)
+import { MOBILE_ASSISTANT_TOOLS } from "@homegentic/shared/capabilities";
+
 const mockActors: Record<string, any> = {};
 const mockActorFor = jest.fn((_idl: unknown, id: string) => mockActors[id]);
 jest.mock("../../services/canister", () => {
@@ -160,21 +163,19 @@ describe("MT.3 get_price_benchmark", () => {
 });
 
 describe("MT.4 everything else", () => {
-  it.each(["accept_bid", "create_maintenance_job", "share_report", "propose_plan", "some_future_tool"])(
+  it.each(["accept_bid", "share_report", "propose_plan", "some_future_tool"])(
     "doesn't run %s",
     async (name) => {
-      const { runAssistantTool, MOBILE_ASSISTANT_TOOLS } = load();
+      const { runAssistantTool } = load();
       expect(MOBILE_ASSISTANT_TOOLS.has(name)).toBe(false);
       expect(await runAssistantTool(name, {})).toBeNull();
       expect(mockActorFor).not.toHaveBeenCalled();
     },
   );
 
-  it("runs only the three read-only lookups", () => {
-    expect([...load().MOBILE_ASSISTANT_TOOLS].sort()).toEqual([
-      "get_home_checkup",
-      "get_price_benchmark",
-      "query_home_records",
-    ]);
+  it("runs the catalogue's mobile tools: the lookups and, after the approval card, the everyday changes", () => {
+    for (const t of ["get_home_checkup", "get_price_benchmark", "query_home_records", "create_maintenance_job", "add_bill"]) {
+      expect(MOBILE_ASSISTANT_TOOLS.has(t)).toBe(true);
+    }
   });
 });
