@@ -112,6 +112,7 @@ export function canisterErrorMessage(err: object): string {
  */
 export function errorMessage(e: unknown, fallback = "Something went wrong. Please try again."): string {
   if (e instanceof CanisterError) return e.message;
+  if (inspectRefused(e)) return COPY.RateLimited ?? fallback;
   if (e instanceof Error && e.message && !looksTechnical(e.message)) return e.message;
   return fallback;
 }
@@ -123,7 +124,17 @@ export function hasErrorCode(e: unknown, code: string): boolean {
 
 /** True when the failure is worth retrying later (paused, rate limited, unavailable). */
 export function isRetryable(e: unknown): boolean {
-  return e instanceof CanisterError && e.retry !== "never";
+  return (e instanceof CanisterError && e.retry !== "never") || inspectRefused(e);
+}
+
+/**
+ * A canister's `inspect` refused the message before it ran. For our own
+ * clients the only refusal they can hit is the per-minute update limit (the
+ * others are anonymous callers, oversized arguments and queries sent as
+ * updates), so it reads and retries like #RateLimited.
+ */
+function inspectRefused(e: unknown): boolean {
+  return e instanceof Error && /canister_inspect_message|IC0516/.test(e.message);
 }
 
 /** Agent reject text, traps and raw tags aren't for people. */
