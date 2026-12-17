@@ -5,7 +5,8 @@ name: Cycle Watchdog
 # errors (Stripe webhook, email, 5xx, relay sends) and new frontend errors,
 # checks the Fly relays' /health (scripts/ops/check-ops-alerts.mjs), reads
 # every canister's cycle balance, tops up the ones near their freezing
-# threshold, and emails OPS_ALERT_EMAIL when anything is wrong.
+# threshold (at most 5T per canister a day), alerts when a canister burns
+# cycles too fast, and emails OPS_ALERT_EMAIL when anything is wrong.
 # Thresholds live in scripts/lib/cycles.sh. Issue #55.
 #
 # Scheduled runs check mainnet (`ic`). Run it by hand with env=testnet to
@@ -133,6 +134,17 @@ jobs:
           set -o pipefail   # without it, tee's exit status hides a failed check
           bash scripts/check-cycle-health.sh 2>&1 | tee cycle-health.log
 
+      # CD-21 (cycle-drain audit 2026-12-16): balance and top-up history for
+      # the daily top-up cap and the burn-rate alert (scripts/lib/cycle-history.sh).
+      # A cache key is written once, so each run saves under its own key and
+      # the next run restores the newest one by prefix.
+      - name: Restore cycle history
+        uses: actions/cache/restore@v6
+        with:
+          path: .cycle-watchdog
+          key: cycle-history-${{ env.ICP_ENV }}-${{ github.run_id }}
+          restore-keys: cycle-history-${{ env.ICP_ENV }}-
+
       - name: Top up low canisters
         id: topup
         continue-on-error: true
@@ -143,6 +155,13 @@ jobs:
           bash scripts/top-up-canisters.sh $DRY_FLAG 2>&1 | tee top-up.log
         env:
           DFX_WALLET_ID: ${{ inputs.env == 'testnet' && secrets.DFX_WALLET_ID || secrets.MAINNET_WALLET_ID }}
+
+      - name: Save cycle history
+        if: always() && inputs.dry_run != true
+        uses: actions/cache/save@v6
+        with:
+          path: .cycle-watchdog
+          key: cycle-history-${{ env.ICP_ENV }}-${{ github.run_id }}
 
       - name: Upload report
         if: always()

@@ -57,7 +57,7 @@ Stop the damage first, fix second.
 | A canister | `icp canister call <canister> pause '(opt 3600)' -e ic` stops writes for an hour (`'(null)'` for no expiry); `unpause '()'` when fixed. Reads keep working |
 | Voice Worker | `cd agents/voice && npx wrangler rollback` (previous version), or `npx wrangler deployments list` then `npx wrangler rollback <id>` |
 | A leaked secret | Rotate it at the provider first, then `wrangler secret put` / `fly secrets set` / the GitHub environment secret. See "Key compromise" |
-| Abuse draining cycles or paid APIs | Pause the canister or route; the Worker's budgets are in `src/aiGuard.ts` |
+| Abuse draining cycles or paid APIs | Pause the canister or route; the Worker's budgets are in `src/aiGuard.ts`. The watchdog tops a canister up by at most 5T a day and alerts when it burns over 1T a day or 3x its weekly average (`scripts/lib/cycle-history.sh`, CD-21). Find the cause before topping up past the cap by hand (`ICP_ENV=ic bash scripts/top-up-canisters.sh` won't; use `icp canister top-up`) |
 | A Fly relay sending wrong messages | `fly scale count 0 --app homegentic-notifications` stops it. Each canister's outbox keeps its newest 1,000 events, so events aren't lost while it's off for a short time; start it again with `fly scale count 1` |
 | The mobile app | Roll back the backend change that broke it, if there was one; a fix build takes a store review (see "Mobile" below) |
 

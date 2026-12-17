@@ -1364,7 +1364,7 @@ else
   exit 1
 fi
 
-# ── Canister settings: backup controller + freezing threshold ───────────────
+# ── Canister settings: backup controller, freezing threshold, memory limit ──
 # Runs after the frontend deploy so the frontend canister gets them too. Both
 # used to call an `update-settings` subcommand that icp-cli doesn't have, and
 # counted the error as "skipped", so neither was ever applied (testnet log,
@@ -1382,7 +1382,10 @@ if [ "$ENV" != "local" ]; then
   SETTINGS_FAILED=()
   for canister in "${CANISTERS[@]}" frontend; do
     echo -n "  $canister... "
-    _args=(--freezing-threshold 90d)
+    # CD-21: an explicit Wasm memory limit (the IC's default for new canisters,
+    # written down so it can't drift): a heap that grows past it fails the
+    # call that grows it instead of billing more storage.
+    _args=(--freezing-threshold 90d --wasm-memory-limit 3gib)
     if [ -n "${BACKUP_CONTROLLER_PRINCIPAL:-}" ] \
        && ! icp canister settings show "$canister" -e "$ENV" 2>/dev/null | grep -q "$BACKUP_CONTROLLER_PRINCIPAL"; then
       _args+=(--add-controller "$BACKUP_CONTROLLER_PRINCIPAL")
