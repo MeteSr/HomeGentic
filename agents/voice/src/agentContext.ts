@@ -80,6 +80,7 @@ export function sanitiseContext(ctx: any, principal: string): any {
     recentJobs,
     openQuoteRequests,
     page,
+    surface: ctx.surface === "mobile" ? ("mobile" as const) : undefined,
     expiringWarranties: clampArr(ctx.expiringWarranties, 50),
     pendingSignatureJobIds: clampArr(ctx.pendingSignatureJobIds, 100),
     openQuoteCount: clampNum(ctx.openQuoteCount, 10_000),

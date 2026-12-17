@@ -53,9 +53,14 @@ OQL on bills and property, and the in-app read tool (2026-11-10):
   pages already work out for one home: the document vault's file names, kinds and dates (never contents or
   links), Florida 4-point and wind mitigation readiness, the reserve target, and possible CPSC recalls. Each
   uses the page's own function and caveat.
-- The mobile assistant runs the read-only lookups only: `query_home_records`, `get_home_checkup` for documents,
-  and `get_price_benchmark` (verified local costs, else the typical U.S. range labelled national). Every other tool is answered as "not available from the
-  mobile app yet", so nothing that changes the record runs from the phone's assistant.
+- The mobile assistant runs the tools in `MOBILE_ASSISTANT_TOOLS` (`packages/shared/src/capabilities.ts`): the
+  lookups, plus everyday changes (log a job, open a quote request, schedule a task, add a room, bill, appliance or
+  recurring service, mark a task done, log a service visit, save the insurance policy). The phone sends
+  `context.surface = "mobile"` and the Worker offers it only those tools (`toolsFor` in `agents/voice/tools.ts`).
+  Every change waits on the phone's approval card, the same details as the web card
+  (`packages/shared/src/approvalDetails.ts`); a typed or spoken yes approves only an everyday change. Payments, bids,
+  signing, sharing and multi-step plans stay on homegentic.app; the assistant says so. Spoken questions use the
+  phone's own speech recognizer (`expo-speech-recognition`) and their answers are read aloud (`expo-speech`).
 - Multi-step tasks (storm prep, insurance claim packet, closing handoff check) use plan, review, run: the
   assistant reads with `prepare_home_task` (read-only, `frontend/src/services/assistantTasks.ts`), then calls
   `propose_plan` once with every write. The browser checks the plan against `PLAN_STEP_TOOLS`

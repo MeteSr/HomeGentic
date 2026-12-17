@@ -12,7 +12,7 @@
  * AD.7 step 4 changes read plainly: bill, policy, appliance, done tasks, visits; record ids stay off the card
  */
 import { describe, it, expect } from "vitest";
-import { describeApproval, approvalReply } from "@/services/approvalDetails";
+import { describeApproval, approvalReply } from "@homegentic/shared/approvalDetails";
 
 const homes = [{ id: "1", address: "12 Oak St" }];
 

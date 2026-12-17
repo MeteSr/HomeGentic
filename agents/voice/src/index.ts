@@ -18,7 +18,7 @@ import { sanitiseContext } from "./agentContext";
 import { handleMcpRoutes, listMcpGrants, revokeMcpGrant } from "./mcp/oauth";
 import { handleJobberRoutes } from "./jobber";
 import { grantActors } from "./mcp/actors";
-import { HOMEGENTIC_TOOLS } from "../tools";
+import { toolsFor } from "../tools";
 import { resolveModel, PROVIDER_JSON_ERROR } from "../provider";
 import { AnthropicProvider } from "../anthropicProvider";
 import {
@@ -758,9 +758,10 @@ async function route(
       principal, tier, count: limit.count, limit: limit.limit, allowed: limit.allowed, laterTurn,
     }));
 
+    const safeContext = sanitiseContext(context, principal);
     const result = await provider.completeWithTools({
-      system:    buildSystemPrompt(sanitiseContext(context, principal)),
-      tools:     HOMEGENTIC_TOOLS,
+      system:    buildSystemPrompt(safeContext),
+      tools:     toolsFor(safeContext.surface),
       messages,
       maxTokens: 1024,
     });

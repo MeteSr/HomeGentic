@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Pressable, Text, TextInput, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
+import * as WebBrowser from "expo-web-browser";
 import { useAppData } from "../context/AppData";
 import { useAssistant } from "../hooks/useAssistant";
+import { useSpeechInput } from "../hooks/useSpeechInput";
+import { ApprovalCard } from "./ApprovalCard";
 import { loadContractorContext, loadHomeownerContext } from "../services/agentContext";
 import { usageMeterLabel } from "../services/agentService";
 import { Icon } from "./Icon";
@@ -83,18 +86,35 @@ export function AssistantSheet() {
     [app.contractor, app.tier, app.limits, app.activeProperty],
   );
   const assistant = useAssistant(buildContext, app.refreshUsage);
+  const { ask: askAssistant } = assistant;
+  // Spoken questions (and a spoken yes or no on the approval card) are answered aloud.
+  const speech = useSpeechInput(useCallback((spoken: string) => {
+    setText("");
+    askAssistant(spoken, { spoken: true });
+  }, [askAssistant]));
 
   useEffect(() => { if (app.askOpen) app.refreshUsage(); }, [app.askOpen]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const close = () => { app.closeAsk(); assistant.reset(); setAsked(null); setText(""); };
+  const close = () => { if (speech.listening) speech.stop(); app.closeAsk(); assistant.reset(); setAsked(null); setText(""); };
   const prompts = promptsFor(app.contractor, app.pro);
   const noAgent = app.limits.agentCalls === 0;   // Contractor Free has no assistant calls
   const outOfCalls = !!app.usage && app.usage.limit > 0 && app.usage.used >= app.usage.limit;
 
+  // While the approval card is up, typing answers it (yes or no) and asks nothing new.
+  const awaitingApproval = !!assistant.approval;
+  const busy = assistant.status === "thinking" && !awaitingApproval;
+
   function ask(q: string, prompt: Prompt | null) {
-    setAsked(prompt);
+    if (!awaitingApproval) setAsked(prompt);
     setText("");
     assistant.ask(q);
+  }
+
+  function onMainButton() {
+    if (text.trim()) ask(text, null);
+    else if (speech.listening) speech.stop();
+    else if (speech.available) void speech.start();
+    else inputRef.current?.focus();
   }
 
   function act() {
@@ -163,16 +183,23 @@ export function AssistantSheet() {
           <Text style={{ fontFamily: family.display, fontSize: 21, lineHeight: 25.2, letterSpacing: -0.63, color: v3.ink, marginTop: 18 }}>
             {assistant.question}
           </Text>
-          <Waveform live={assistant.status === "thinking"} />
+          <Waveform live={busy || speech.listening} />
           <View style={[{ backgroundColor: v3.surface, borderWidth: 1, borderColor: v3.line, borderRadius: 20, padding: 18, marginTop: 16 }, shadow]}>
-            <Text style={{ fontFamily: family.body, fontSize: 14, lineHeight: 22.4, color: v3.ink }}>
-              {assistant.status === "thinking" ? "Reading your records…" : assistant.status === "error" ? assistant.error : assistant.answer}
-            </Text>
+            {assistant.approval ? (
+              <ApprovalCard details={assistant.approval} hint={assistant.approvalHint} onApprove={assistant.approve} onCancel={assistant.decline} />
+            ) : (
+              <Text style={{ fontFamily: family.body, fontSize: 14, lineHeight: 22.4, color: v3.ink }}>
+                {assistant.status === "thinking" ? "Reading your records…" : assistant.status === "error" ? assistant.error : assistant.answer}
+              </Text>
+            )}
             {assistant.status === "answered" && (
               <Text style={[type.meta, { fontSize: 11, lineHeight: 16.5, marginTop: 12 }]}>{asked?.source ?? "SOURCE: YOUR HOMEGENTIC RECORD"}</Text>
             )}
             {assistant.status !== "thinking" && (
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 9, marginTop: 16 }}>
+                {assistant.status === "answered" && assistant.link && (
+                  <Pill label={assistant.link.label} icon="external" onPress={() => void WebBrowser.openBrowserAsync(assistant.link!.href)} />
+                )}
                 {assistant.status === "answered" && asked && <Pill label={asked.action} onPress={act} />}
                 {assistant.status === "error" && assistant.question && (
                   <Pill label="Try again" onPress={() => assistant.ask(assistant.question!)} />
@@ -184,15 +211,20 @@ export function AssistantSheet() {
         </>
       )}
 
+      {!noAgent && (speech.listening || speech.error) && (
+        <Text accessibilityLiveRegion="polite" style={[type.body, { fontSize: 13, lineHeight: 19.5, marginTop: 14, color: speech.error ? v3.red : v3.ink }]}>
+          {speech.error ?? (speech.transcript || "Listening…")}
+        </Text>
+      )}
       {!noAgent && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 18 }}>
           <TextInput
             ref={inputRef}
             value={text}
             onChangeText={setText}
-            placeholder={outOfCalls ? "No AI calls left this period" : "Type a question"}
+            placeholder={outOfCalls ? "No AI calls left this period" : awaitingApproval ? "Type yes or no" : "Type a question"}
             placeholderTextColor={v3.muted}
-            editable={!outOfCalls && assistant.status !== "thinking"}
+            editable={!outOfCalls && !busy}
             returnKeyType="send"
             onSubmitEditing={() => text.trim() && ask(text, null)}
             accessibilityLabel="Ask a question"
@@ -202,13 +234,13 @@ export function AssistantSheet() {
             }}
           />
           <Pressable
-            onPress={() => (text.trim() ? ask(text, null) : inputRef.current?.focus())}
-            disabled={outOfCalls || assistant.status === "thinking"}
+            onPress={onMainButton}
+            disabled={outOfCalls || busy}
             accessibilityRole="button"
-            accessibilityLabel={text.trim() ? "Send question" : "Type a question"}
+            accessibilityLabel={text.trim() ? "Send question" : speech.listening ? "Stop listening" : speech.available ? "Speak a question" : "Type a question"}
             style={{ width: 48, height: 48, borderRadius: 100, backgroundColor: v3.ink, alignItems: "center", justifyContent: "center", opacity: outOfCalls ? 0.5 : 1 }}
           >
-            <Icon name={text.trim() ? "send" : "mic"} size={19} color={v3.paper} strokeWidth={text.trim() ? 2.4 : 2} />
+            <Icon name={text.trim() ? "send" : speech.listening ? "close" : speech.available ? "mic" : "send"} size={19} color={v3.paper} strokeWidth={text.trim() ? 2.4 : 2} />
           </Pressable>
         </View>
       )}

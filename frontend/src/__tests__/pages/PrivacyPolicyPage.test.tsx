@@ -30,6 +30,15 @@ describe("PrivacyPolicyPage", () => {
     expect(p).toHaveTextContent(/not the quote limit/i);
   });
 
+  it("says spoken questions are turned into text by the phone's or browser's own recognizer, and we get only text", () => {
+    renderPage();
+    const p = screen.getByText(/AI assistant\./).closest("p")!;
+    expect(p).toHaveTextContent(/speech recognition/i);
+    expect(p).toHaveTextContent(/Apple's or Google's/);
+    expect(p).toHaveTextContent(/we receive only the text/i);
+    expect(p).toHaveTextContent(/answer aloud/i);
+  });
+
   it("describes the HomeGentic app for ChatGPT and Claude: what it reads, what it holds, how to disconnect", () => {
     renderPage();
     const p = screen.getByText(/The HomeGentic app in ChatGPT and Claude/).closest("p")!;

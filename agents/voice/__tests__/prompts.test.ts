@@ -405,3 +405,22 @@ describe("PROMPT.19 — everyday record changes", () => {
     expect(buildSystemPrompt(base)).toMatch(/look[^\n]*up with query_home_records first/i);
   });
 });
+
+// ── PROMPT.20 — the phone app (ease-of-use step 5) ──
+
+describe("PROMPT.20 — asking from the mobile app", () => {
+  it("says the user is in the phone app and where the rest is done", () => {
+    const prompt = buildSystemPrompt({ ...base, surface: "mobile" });
+    expect(prompt).toMatch(/HomeGentic phone app/);
+    expect(prompt).toMatch(/homegentic\.app/);
+    expect(prompt).toMatch(/approval card/i);
+  });
+
+  it("says nothing about the phone on the web", () => {
+    expect(buildSystemPrompt(base)).not.toMatch(/phone app/);
+  });
+
+  it("tells a contractor on the phone too", () => {
+    expect(buildSystemPrompt({ ...base, role: "Contractor", surface: "mobile" })).toMatch(/HomeGentic phone app/);
+  });
+});

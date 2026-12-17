@@ -107,6 +107,35 @@ export const VOICE_APPROVABLE_TOOLS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * What the mobile app's assistant runs (ease-of-use step 5). The voice Worker
+ * offers the model only these when the question comes from the phone, so it
+ * doesn't offer what the app can't do. Changes still go through the app's
+ * approval card. Money, bids, signatures, sharing, contractor agents and
+ * multi-step plans stay on the website.
+ */
+export const MOBILE_ASSISTANT_TOOLS: ReadonlySet<string> = new Set([
+  // Reads
+  "query_home_records",
+  "get_home_checkup",
+  "get_price_benchmark",
+  "get_home_safety_info",
+  "get_selling_status",
+  "open_app_page",
+  // Changes, each after the approval card
+  "create_maintenance_job",
+  "create_quote_request",
+  "schedule_maintenance_task",
+  "add_room",
+  "add_recurring_service",
+  "add_bill",
+  "add_appliance",
+  "complete_maintenance_task",
+  "complete_move_in_task",
+  "log_service_visit",
+  "save_insurance_policy",
+]);
+
+/**
  * Something only the user can do, and the page where they do it. `path` may
  * name `{home}` (a property id) or `{quote}` (a quote request id); when that
  * id isn't known, `fallback` is used, or there's no link.

@@ -159,6 +159,8 @@ export interface AgentContext {
   contractorEarnings?:   ContractorEarningsContext;
   /** The app page the user asked from (ease-of-use 2026-12-16): an in-app path, its label, and the home it shows. */
   page?:                 PageContext;
+  /** Set by the mobile app (ease-of-use step 5): the model gets only the tools the phone runs. */
+  surface?:              "mobile";
   /** Authenticated ICP principal — set server-side from x-icp-principal header, not trusted from client. */
   principal?:            string;
 }

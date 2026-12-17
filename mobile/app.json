@@ -109,7 +109,6 @@
     },
     "android": {
       "package": "app.homegentic.mobile",
-      "blockedPermissions": ["android.permission.RECORD_AUDIO"],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#EDEEF2"
@@ -159,6 +158,14 @@
         "expo-local-authentication",
         {
           "faceIDPermission": "HomeGentic uses Face ID to unlock your session when you re-open the app."
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "HomeGentic uses the microphone when you tap the mic to ask the assistant a question.",
+          "speechRecognitionPermission": "HomeGentic uses your phone's speech recognition to turn what you say to the assistant into text. We receive only the text.",
+          "androidSpeechServicePackages": ["com.google.android.googlequicksearchbox"]
         }
       ],
       "expo-font",

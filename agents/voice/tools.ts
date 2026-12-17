@@ -1,5 +1,5 @@
 import type { ToolDefinition } from "./provider";
-import { appOnlyActions } from "../../packages/shared/src/capabilities";
+import { appOnlyActions, MOBILE_ASSISTANT_TOOLS } from "../../packages/shared/src/capabilities";
 
 /** Service types the job/quote/contractor canisters accept — display labels from
  *  frontend/src/services/serviceTypes.ts, which converts them to Candid tags. */
@@ -1287,3 +1287,8 @@ Use this for "is my house listed?", "how is my Bid to List going?", "how many ag
     },
   },
 ];
+
+/** The tools sent to the model: on the phone, only those the mobile app runs (ease-of-use step 5). */
+export function toolsFor(surface: string | undefined): ToolDefinition[] {
+  return surface === "mobile" ? HOMEGENTIC_TOOLS.filter((t) => MOBILE_ASSISTANT_TOOLS.has(t.name)) : HOMEGENTIC_TOOLS;
+}
