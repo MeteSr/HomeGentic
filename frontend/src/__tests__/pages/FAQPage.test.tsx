@@ -57,3 +57,31 @@ describe("FAQPage — toggle behavior", () => {
     expect(screen.queryByText(A1)).not.toBeInTheDocument();
   });
 });
+
+// 2026-12-17 positioning pass: an honest answer to "why not just use a
+// general AI", and three answers that claimed more than the app does.
+function openAll() {
+  const utils = renderPage();
+  const questions = Array.from(utils.container.querySelectorAll("p")).filter((p) => p.textContent?.trim().endsWith("?"));
+  for (const q of questions) fireEvent.click(q);
+  return utils.container.textContent ?? "";
+}
+
+describe("FAQPage — general AI and accurate claims", () => {
+  it("answers why not just use ChatGPT or Claude, conceding what it does well", () => {
+    renderPage();
+    fireEvent.click(screen.getByText("Why not just upload my receipts to ChatGPT or Claude and ask it questions?"));
+    expect(screen.getByText(/a general AI with a folder of PDFs works well/)).toBeInTheDocument();
+    expect(screen.getByText(/the contractor signs the job too/)).toBeInTheDocument();
+    expect(screen.getByText(/hand the HomeGentic record to your buyer at closing/)).toBeInTheDocument();
+  });
+
+  it("makes no sale-price promise, no 'under your control' claim and no general credentials claim", () => {
+    const text = openAll();
+    expect(text).not.toMatch(/sell faster/i);
+    expect(text).not.toMatch(/higher prices/i);
+    expect(text).not.toMatch(/under your control/i);
+    expect(text).not.toMatch(/linked to contractor credentials/i);
+    expect(text).toMatch(/Florida licence check/);
+  });
+});

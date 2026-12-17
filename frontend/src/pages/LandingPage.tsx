@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef } from "react";
 import { rememberSignupRole } from "@/utils/signupRole";
 import { Link } from "react-router-dom";
 import { RouteHead } from "@/components/RouteHead";
-import { scrollBehavior } from "@/utils/motion";
+import { prefersReducedMotion, scrollBehavior } from "@/utils/motion";
 
 // ── Design tokens ──────────────────────────────────────────────────────────────
 const BLUE   = "#2B34FF";
@@ -231,16 +231,21 @@ const DEMO_Q  = "What maintenance is due this month?";
 const DEMO_A  = "Three things. Gutter cleaning is due in four days — Bell & Sons did it in May for $180. Your HVAC filter is due September 2nd, and the chimney inspection is annual, due the 9th. Want me to ask Bell & Sons for a quote on the gutters?";
 
 function VoiceDemo() {
+  // With "reduce motion" on, show the finished exchange and never loop:
+  // content that updates by itself must be stoppable (WCAG 2.2.2), and a
+  // still demo gives the visual snapshots one stable page height.
+  const [still] = useState(prefersReducedMotion);
   const [mode, setMode]         = useState<VoiceMode>("idle");
-  const [transcript, setTrans]  = useState("");
-  const [response, setResp]     = useState("");
-  const [proposal, setProposal] = useState<"none" | "pending" | "confirmed">("none");
+  const [transcript, setTrans]  = useState(still ? DEMO_Q : "");
+  const [response, setResp]     = useState(still ? DEMO_A : "");
+  const [proposal, setProposal] = useState<"none" | "pending" | "confirmed">(still ? "confirmed" : "none");
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   const clear = () => { timers.current.forEach(clearTimeout); timers.current = []; };
   const later = (fn: () => void, ms: number) => { timers.current.push(setTimeout(fn, ms)); };
 
   useEffect(() => {
+    if (still) return;
     function cycle() {
       clear();
       setMode("listening"); setTrans(""); setResp(""); setProposal("none");
@@ -258,7 +263,7 @@ function VoiceDemo() {
     }
     cycle();
     return clear;
-  }, []);
+  }, [still]);
 
   const stateLabel = mode === "listening" ? "LISTENING" : mode === "thinking" ? "THINKING" : mode === "speaking" ? "SPEAKING" : "READY";
   const stateColor = mode === "idle" ? INK : PAPER;
@@ -360,6 +365,25 @@ const PULSE_ITEMS = [
   { title: "Sign off: Gutter cleaning", tag: "SIGN OFF",   tone: CORAL,  chipColor: "#8C2402", chipBg: "#FFDCD3", body: "Bell & Sons logged this job. Sign it to make it a verified job." },
   { title: "Water heater warranty",     tag: "ENDS SEP 2", tone: YELLOW, chipColor: "#8A6800", chipBg: "#FFF0B0", body: "From Ace Plumbing, Sep 2025. Check it's working while it's still covered." },
   { title: "AC tune-up",                tag: "SEASONAL",   tone: BLUE,   chipColor: BLUE,      chipBg: VBADGE,    body: "A summer priority for climate zone 4. Last HVAC job on record: May 2025, by Bell & Sons for $180." },
+];
+
+// What a general AI holding your documents can't do (positioning, 2026-12-17).
+// Each card names something built: job co-signing (job canister), the closing
+// handoff (property.claimTransfer), the Home Pulse email (agents/notifications/
+// pulse.ts) and quotes, visit booking and in-app payment.
+const VERSUS_AI_CARDS = [
+  {
+    title: "Signed by both sides",
+    body: "The contractor signs the job too, and once you both have, nobody can edit it. Anyone you share a report with can check it hasn't been changed.",
+  },
+  {
+    title: "Hands over at closing",
+    body: "Sell the house and the record goes with it. Your buyer claims it into their own account, with every job and signature intact.",
+  },
+  {
+    title: "Speaks up first",
+    body: "Every Monday it tells you what's due: renewals, signatures, possible recalls, systems near the end of their life. Then request quotes, book the visit and pay, all in one place.",
+  },
 ];
 
 const FEATURES = [
@@ -577,7 +601,7 @@ export default function LandingPage() {
                   Your house<br />keeps <span style={{ color: YELLOW }}>receipts</span>.
                 </h1>
                 <p style={{ font: `400 19px/1.6 ${BODY}`, color: PAPER, marginTop: 24, maxWidth: 500, textWrap: "pretty" as React.CSSProperties["textWrap"] }}>
-                  The roof, the rewire, the furnace you replaced in a cold snap. HomeGentic keeps every job in one record, signed by the contractor who did the work and stored where nobody can edit it.
+                  The roof, the rewire, the furnace you replaced in a cold snap. HomeGentic keeps every job in one record, signed by the contractor who did the work, locked once you both sign, and ready to hand to your buyer.
                 </p>
                 <div style={{ display: "flex", gap: 12, marginTop: 38, flexWrap: "wrap", alignItems: "center" }}>
                   <PillBtn label="Start your record" to={SIGNUP} onClick={chooseHomeowner} variant="yellow" size="lg" />
@@ -695,6 +719,25 @@ export default function LandingPage() {
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+
+        {/* ── More than a chatbot ── */}
+        <div className="hg-section" style={{ maxWidth: 1280, margin: "0 auto", padding: "104px 40px 0", boxSizing: "border-box" }}>
+          <div style={{ font: `700 10px/1 ${MONO}`, letterSpacing: ".18em", color: MUTED }}>MORE THAN A CHATBOT</div>
+          <div className="hg-section-h" style={{ font: `800 52px/1.04 ${DISPLAY}`, color: INK, letterSpacing: "-.04em", marginTop: 18, maxWidth: 720, textWrap: "pretty" as React.CSSProperties["textWrap"] }}>
+            A chatbot remembers. HomeGentic proves it.
+          </div>
+          <p style={{ font: `400 16.5px/1.66 ${BODY}`, color: MUTED2, marginTop: 18, maxWidth: 620, textWrap: "pretty" as React.CSSProperties["textWrap"] }}>
+            Any AI can read your receipts back to you. A record is worth more when a buyer, an insurer or a contractor can rely on it, and when it speaks up before you think to ask.
+          </p>
+          <div className="hg-grid-3" style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 20, marginTop: 48 }}>
+            {VERSUS_AI_CARDS.map((card) => (
+              <div key={card.title} style={{ minWidth: 0, background: PAPER, border: `1px solid ${BORDER}`, borderRadius: 26, padding: 30 }}>
+                <div style={{ font: `700 22px/1.2 ${DISPLAY}`, color: INK, letterSpacing: "-.03em" }}>{card.title}</div>
+                <p style={{ font: `400 15px/1.62 ${BODY}`, color: MUTED2, marginTop: 12, textWrap: "pretty" as React.CSSProperties["textWrap"] }}>{card.body}</p>
+              </div>
+            ))}
           </div>
         </div>
 

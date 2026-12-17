@@ -281,6 +281,12 @@ test("PS.11 — /faq shows 'Frequently Asked Questions' heading", async ({ page 
   await assertNoA11yViolations(page);
 });
 
+test("PS.11b — /faq answers why not just use ChatGPT or Claude", async ({ page }) => {
+  await page.goto("/faq");
+  await page.getByText("Why not just upload my receipts to ChatGPT or Claude and ask it questions?").click();
+  await expect(page.getByText(/a general AI with a folder of PDFs works well/)).toBeVisible();
+});
+
 // ── PS.12 — /for-pros (no auth) ──────────────────────────────────────────────
 
 test("PS.12 — /for-pros shows contractor-facing heading", async ({ page }) => {
