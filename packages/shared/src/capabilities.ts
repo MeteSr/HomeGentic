@@ -47,6 +47,9 @@ export const ASSISTANT_TOOL_SCOPES: Readonly<Record<string, AssistantScope>> = {
   open_app_page: "read",
   // Returns a link the user taps; it uploads nothing itself.
   upload_photos: "read",
+  // The house guide's shutoffs, panel, pickup days and contacts; never Wi-Fi, alarm codes or notes.
+  get_home_safety_info: "read",
+  get_selling_status: "read",
   // Writes that may be steps of a reviewed plan
   schedule_maintenance_task: "plan",
   create_quote_request: "plan",
@@ -71,13 +74,20 @@ export const ASSISTANT_TOOL_SCOPES: Readonly<Record<string, AssistantScope>> = {
   add_property: "ask",
   add_room: "ask",
   add_recurring_service: "ask",
+  add_bill: "ask",
+  save_insurance_policy: "ask",
+  add_appliance: "ask",
+  complete_maintenance_task: "ask",
+  complete_move_in_task: "ask",
+  log_service_visit: "ask",
 };
 
 /**
  * Changes the user may approve by saying or typing "yes" while the approval
  * card is up (ease-of-use 2026-12-16). Everything else that asks first needs
  * a tap on Approve: money, bids, signatures, sharing with people or other
- * businesses, and anything that removes or closes something. A tool added
+ * businesses, anything that removes or closes something, and anything that
+ * replaces what is on file (save_insurance_policy). A tool added
  * later is tap-only until it is listed here.
  */
 export const VOICE_APPROVABLE_TOOLS: ReadonlySet<string> = new Set([
@@ -89,6 +99,11 @@ export const VOICE_APPROVABLE_TOOLS: ReadonlySet<string> = new Set([
   "add_property",
   "add_room",
   "add_recurring_service",
+  "add_bill",
+  "add_appliance",
+  "complete_maintenance_task",
+  "complete_move_in_task",
+  "log_service_visit",
 ]);
 
 /**
@@ -131,14 +146,22 @@ export const CAPABILITIES: readonly Capability[] = [
     canister: "property",
     manifestTerms: ["homes", "rooms", "fixtures", "move-in"],
     oql: ["homes", "rooms", "fixtures", "move_in_tasks"],
-    tools: ["query_home_records", "add_property", "add_room", "get_home_checkup"],
+    tools: [
+      "query_home_records",
+      "add_property",
+      "add_room",
+      "add_appliance",
+      "complete_move_in_task",
+      "get_home_safety_info",
+      "get_home_checkup",
+    ],
     appOnly: [
       { action: "Transfer a home to a buyer", path: "/properties/{home}?tab=settings" },
       { action: "Verify ownership of a home", path: "/properties/{home}/verify" },
       { action: "Invite or remove co-owners and managers", path: "/people" },
-      { action: "Read or edit the house guide", path: "/properties/{home}?tab=guide" },
+      { action: "Edit the house guide, or see its Wi-Fi and alarm codes", path: "/properties/{home}?tab=guide" },
     ],
-    examples: ["Add a room called Office", "When was my home built?"],
+    examples: ["Add a room called Office", "Where's my water shutoff?", "Add my new Bosch dishwasher to the kitchen"],
   },
   {
     id: "insurance",
@@ -147,12 +170,13 @@ export const CAPABILITIES: readonly Capability[] = [
     canister: "property",
     manifestTerms: ["insurance policies", "claims", "inventory"],
     oql: ["insurance_policies", "insurance_claims", "inventory_items"],
-    tools: ["query_home_records", "get_home_checkup", "prepare_home_task", "create_insurance_claim"],
-    appOnly: [
-      { action: "Save or change the insurance policy on file", path: "/properties/{home}?tab=insurance" },
-      { action: "File a claim with the insurer", path: "/properties/{home}?tab=insurance" },
+    tools: ["query_home_records", "get_home_checkup", "prepare_home_task", "create_insurance_claim", "save_insurance_policy"],
+    appOnly: [{ action: "File a claim with the insurer", path: "/properties/{home}?tab=insurance" }],
+    examples: [
+      "Start a claim record for yesterday's leak",
+      "Help me prep for my insurance renewal",
+      "My Citizens policy now renews June 30",
     ],
-    examples: ["Start a claim record for yesterday's leak", "Help me prep for my insurance renewal"],
   },
   {
     id: "home-finance",
@@ -208,9 +232,15 @@ export const CAPABILITIES: readonly Capability[] = [
     canister: "maintenance",
     manifestTerms: ["lifespan", "schedule"],
     oql: ["planned_tasks"],
-    tools: ["query_home_records", "get_maintenance_forecast", "schedule_maintenance_task", "prepare_home_task"],
+    tools: [
+      "query_home_records",
+      "get_maintenance_forecast",
+      "schedule_maintenance_task",
+      "complete_maintenance_task",
+      "prepare_home_task",
+    ],
     appOnly: [],
-    examples: ["What needs attention at my house?", "Schedule gutter cleaning for March"],
+    examples: ["What needs attention at my house?", "Schedule gutter cleaning for March", "Mark the gutter cleaning done"],
   },
   {
     id: "recurring",
@@ -219,9 +249,9 @@ export const CAPABILITIES: readonly Capability[] = [
     canister: "recurring",
     manifestTerms: ["service contracts", "visit"],
     oql: ["services", "visits"],
-    tools: ["query_home_records", "add_recurring_service"],
+    tools: ["query_home_records", "add_recurring_service", "log_service_visit"],
     appOnly: [],
-    examples: ["Add my monthly pest control service"],
+    examples: ["Add my monthly pest control service", "The pest control company came today"],
   },
   {
     id: "bills",
@@ -231,9 +261,9 @@ export const CAPABILITIES: readonly Capability[] = [
     canister: "bills",
     manifestTerms: ["utility bills", "recurring home expenses"],
     oql: ["bills", "recurring_expenses"],
-    tools: ["query_home_records"],
-    appOnly: [{ action: "Add or upload utility bills", path: "/properties/{home}?tab=bills" }],
-    examples: ["Was my electric bill higher than usual?"],
+    tools: ["query_home_records", "add_bill"],
+    appOnly: [{ action: "Upload a bill photo or PDF", path: "/properties/{home}?tab=bills" }],
+    examples: ["Was my electric bill higher than usual?", "Add my $142 FPL electric bill for November"],
   },
   {
     id: "sensors",
@@ -342,9 +372,9 @@ export const CAPABILITIES: readonly Capability[] = [
     canister: "listing",
     manifestTerms: [],
     oql: [],
-    tools: [],
+    tools: ["get_selling_status"],
     appOnly: [{ action: "List the home for sale or run Bid to List", path: "/my-listing/{home}" }],
-    examples: ["How do I list my home for sale?"],
+    examples: ["How is my Bid to List going?", "How do I list my home for sale?"],
   },
 ];
 

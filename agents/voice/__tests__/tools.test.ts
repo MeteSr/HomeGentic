@@ -416,3 +416,51 @@ describe("request_visit_through_agent", () => {
     expect(getTool("request_visit_through_agent").description).toMatch(/accepted/i);
   });
 });
+
+// ── Step 4 (ease-of-use 2026-12-16): more things the user can just say ───────
+
+describe("step 4 record tools", () => {
+  it("add_bill takes the numbers on the bill, with its type from the bills canister's list", () => {
+    expect(getRequired("add_bill").sort()).toEqual(
+      ["amount_cents", "bill_type", "period_end", "period_start", "property_id", "provider"],
+    );
+    expect(getProperties("add_bill").bill_type.enum).toEqual(["Electric", "Gas", "Water", "Internet", "Telecom", "Other"]);
+    expect(getProperties("add_bill").amount_cents.type).toBe("integer");
+    expect(getTool("add_bill").description).toMatch(/photo|upload/i);
+  });
+
+  it("save_insurance_policy changes only what the user said, and sends nothing to the insurer", () => {
+    expect(getRequired("save_insurance_policy")).toEqual(["property_id"]);
+    const d = getTool("save_insurance_policy").description;
+    expect(d).toMatch(/only the fields|leave out/i);
+    expect(d).toMatch(/insurer/i);
+    expect(d).toMatch(/tap/i);
+  });
+
+  it("add_appliance names the room, the appliance and its brand", () => {
+    expect(getRequired("add_appliance").sort()).toEqual(["appliance", "brand", "property_id", "room_name"]);
+  });
+
+  it("the done and visit tools carry the record's name for the card next to its id", () => {
+    expect(getRequired("complete_maintenance_task").sort()).toEqual(["property_id", "task", "task_id"]);
+    expect(getRequired("complete_move_in_task").sort()).toEqual(["property_id", "task", "task_id"]);
+    expect(getRequired("log_service_visit").sort()).toEqual(["property_id", "provider_name", "service_id", "visit_date"]);
+    for (const t of ["complete_maintenance_task", "complete_move_in_task", "log_service_visit"]) {
+      expect(getTool(t).description).toMatch(/query_home_records/);
+    }
+  });
+
+  it("get_home_safety_info says it never gives Wi-Fi passwords or alarm codes", () => {
+    expect(getRequired("get_home_safety_info")).toEqual(["property_id"]);
+    const d = getTool("get_home_safety_info").description;
+    expect(d).toMatch(/shutoff/i);
+    expect(d).toMatch(/Wi-Fi/);
+    expect(d).toMatch(/alarm/i);
+  });
+
+  it("get_selling_status only reads, and starting a listing stays in the app", () => {
+    expect(getRequired("get_selling_status")).toEqual(["property_id"]);
+    expect(getTool("get_selling_status").description).toMatch(/open_app_page/);
+    expect(ASSISTANT_TOOL_SCOPES.get_selling_status).toBe("read");
+  });
+});

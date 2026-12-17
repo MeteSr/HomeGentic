@@ -809,6 +809,20 @@ Run MT-06 with a real microphone.
 | 7 | On `/maintenance`, click **Ask the assistant about your systems** | The panel opens with "What needs attention at my house?" in the box; there is no separate Maintenance Advisor chat |
 | 8 | At phone width, open the assistant from the header icon | The panel sits above the bottom tab bar and fits the screen |
 | 9 | As a realtor | No Ask button |
+
+### AI-11 — Everyday changes by asking · P1 · Web
+**Preconditions:** voice Worker running; H-Pro with one home that has a house guide (water shutoff and a Wi-Fi password filled in), a planned maintenance task, a recurring service and a move-in plan with a task.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | Ask "Add my FPL electric bill for November, $142.50" | An approval card "Save a bill" with the home, Nov 1 to Nov 30 and $142.50; saying "yes" saves it, and the bill shows on the Bills tab |
+| 2 | Ask "My Citizens policy now renews June 30" | A card "Update the insurance policy on file" that says it replaces what's on file; saying "yes" doesn't approve it, tapping **Approve** does; the Insurance tab shows the new date and the other details unchanged |
+| 3 | Ask "Add my new Bosch dishwasher to the kitchen" | Card "Add an appliance"; after approving, it's under Kitchen on the Rooms tab (a Kitchen room is created if there wasn't one) |
+| 4 | Ask "I cleaned the gutters" (with a planned gutter task) | Card "Mark a maintenance task done" names the task, not an id; after approving, the task shows done and the assistant offers to log a job |
+| 5 | Ask "The pest control company came today" | Card "Log a service visit" names the provider and today's date; the visit shows in that service's log |
+| 6 | Ask "I changed the locks" (with that move-in task) | Card "Tick off a move-in task"; the task is ticked on the move-in plan |
+| 7 | Ask "Where's my water shutoff?" | It answers from the house guide without a card; asking "what's my Wi-Fi password?" gets a button to the house guide instead of the password |
+| 8 | Ask "How is my Bid to List going?" | It answers without a card (not listed, or the request's deadline and how many agents bid) and offers a button to the listing page |
 ---
 
 ## 17. Contractors (CON)

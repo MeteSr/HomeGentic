@@ -123,7 +123,6 @@
   "frontend/src/services/instantForecast.ts:forecastParamsToRegistration",
   "frontend/src/services/insuranceClaims.ts:ClaimLogEntry",
   "frontend/src/services/insuranceClaims.ts:ClaimStatus",
-  "frontend/src/services/insurancePolicy.ts:HurricaneDeductible",
   "frontend/src/services/insurerDiscountService.ts:InsurerProgram",
   "frontend/src/services/job.ts:JobSnapshot",
   "frontend/src/services/job.ts:PaperKind",

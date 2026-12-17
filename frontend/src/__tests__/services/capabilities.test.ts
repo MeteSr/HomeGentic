@@ -51,7 +51,8 @@ describe("CAP.1 — the assistant's permission sets come from the catalogue", ()
   it("runs without asking exactly the tools that only read", () => {
     expect([...READ_ONLY_TOOLS].sort()).toEqual(toolsWithScope("read").sort());
     // The set before the catalogue existed, plus get_score and upload_photos
-    // and open_app_page (ease-of-use 2026-12-16: they read the score or return a link).
+    // and open_app_page (ease-of-use 2026-12-16: they read the score or return a link),
+    // and step 4's house guide safety items and selling status.
     expect([...READ_ONLY_TOOLS].sort()).toEqual(
       [
         "classify_home_issue",
@@ -68,6 +69,8 @@ describe("CAP.1 — the assistant's permission sets come from the catalogue", ()
         "get_score",
         "upload_photos",
         "open_app_page",
+        "get_home_safety_info",
+        "get_selling_status",
       ].sort(),
     );
   });
@@ -209,13 +212,13 @@ describe("CAP.5 — each app-only action opens a real page", () => {
   it("falls back to a page without the home or quote when none is known", () => {
     expect(appOnlyPath("Pay a contractor", {})).toBe("/jobs");
     expect(appOnlyPath("Pay a contractor", { quote: "q-9" })).toBe("/quotes/q-9");
-    expect(appOnlyPath("Read or edit the house guide", {})).toBeNull();
+    expect(appOnlyPath("Edit the house guide, or see its Wi-Fi and alarm codes", {})).toBeNull();
     expect(appOnlyPath("Delete the account", {})).toBe("/settings?tab=privacy");
     expect(appOnlyPath("Not an action", { home: "1" })).toBeNull();
   });
 
   it("encodes ids so they can't change the path", () => {
-    expect(appOnlyPath("Read or edit the house guide", { home: "../admin?x" })).toBe(
+    expect(appOnlyPath("Edit the house guide, or see its Wi-Fi and alarm codes", { home: "../admin?x" })).toBe(
       "/properties/..%2Fadmin%3Fx?tab=guide",
     );
   });
@@ -279,5 +282,41 @@ describe("CAP.7 — example requests come from the catalogue", () => {
     expect(hints.length).toBeGreaterThanOrEqual(4);
     expect(hints.every((h) => CAPABILITIES.some((c) => c.examples[0] === h))).toBe(true);
     expect(assistantHints("Contractor")).toEqual(CAPABILITIES.find((c) => c.id === "leads")!.examples);
+  });
+});
+
+// ── CAP.8 — step 4: things the assistant can now do instead of sending the user to a page ──
+
+describe("CAP.8 — the step 4 tools sit in their areas", () => {
+  const where: Record<string, string> = {
+    add_bill: "bills",
+    save_insurance_policy: "insurance",
+    add_appliance: "homes",
+    complete_move_in_task: "homes",
+    get_home_safety_info: "homes",
+    complete_maintenance_task: "maintenance",
+    log_service_visit: "recurring",
+    get_selling_status: "selling",
+  };
+
+  it("lists each tool under the area it changes or reads", () => {
+    for (const [tool, area] of Object.entries(where)) {
+      expect(CAPABILITIES.find((c) => c.id === area)?.tools, tool).toContain(tool);
+    }
+  });
+
+  it("stops sending the user to the app for what the assistant now does", () => {
+    const actions = appOnlyActions().join("\n");
+    expect(actions).not.toMatch(/insurance policy on file/i);
+    expect(actions).not.toMatch(/add or upload utility bills/i);
+    expect(actions).toMatch(/upload a bill/i);
+    expect(actions).toMatch(/Wi-Fi/);
+  });
+
+  it("gives an example for the new things to say", () => {
+    const all = CAPABILITIES.flatMap((c) => c.examples).join("\n");
+    expect(all).toMatch(/shutoff/i);
+    expect(all).toMatch(/bill for/i);
+    expect(all).toMatch(/Bid to List/);
   });
 });
