@@ -240,7 +240,6 @@
   "frontend/src/services/warranty.ts:WarrantyJob",
   "frontend/src/services/warranty.ts:getWarrantyJobs",
   "frontend/src/theme.ts:srOnly",
-  "frontend/src/utils/motion.ts:prefersReducedMotion",
   "frontend/src/utils/returnPath.ts:safeReturnPath",
   "frontend/src/utils/validators.ts:isValidHttpsUrl",
   "frontend/src/utils/zip.ts:crc32"
