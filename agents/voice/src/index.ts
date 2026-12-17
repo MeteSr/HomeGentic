@@ -337,14 +337,17 @@ interface ErrorAgg {
 const errorAggMap = new Map<string, ErrorAgg>();
 /** F-11: bound per-isolate memory and canister update calls from /api/errors. */
 const MAX_ERROR_FINGERPRINTS = 200;
+/** CD-24 (cycle-drain audit 2026-12-16): new fingerprints one IP may add per hour, so junk
+ *  can't push real errors out of monitoring's store or force extra update calls. */
+const NEW_ERROR_FINGERPRINTS_PER_IP_HOUR = 20;
 const ERROR_FLUSH_INTERVAL_MS = 60_000;
 let lastErrorFlushMs = 0;
 
-/** `force` flushes now: the first report of a fingerprint is sent at once, so
- *  an isolate that is evicted before the next flush loses only repeat counts. */
-async function flushErrorAggregations(force = false): Promise<void> {
+/** Sends dirty fingerprints to monitoring, at most once a minute per isolate (CD-24: a new
+ *  fingerprint no longer forces a flush, so each junk message can't cost an update call). */
+async function flushErrorAggregations(): Promise<void> {
   const now = Date.now();
-  if (!force && now - lastErrorFlushMs < ERROR_FLUSH_INTERVAL_MS) return;
+  if (now - lastErrorFlushMs < ERROR_FLUSH_INTERVAL_MS) return;
   lastErrorFlushMs = now;
   const { recordFrontendError } = await import("../monitoringCanister");
   for (const [fingerprint, agg] of errorAggMap) {
@@ -419,6 +422,15 @@ export default {
     // The HomeGentic app for ChatGPT and Claude: OAuth discovery, consent, tokens and /mcp. These routes
     // carry their own auth (OAuth bearer tokens) and CORS, so they come before the /api checks.
     if (env.MCP_ORIGIN && env.OAUTH_KV) {
+      // CD-22 (cycle-drain audit 2026-12-16): these routes write KV, so they get per-IP limits
+      // before any work. /mcp and /oauth/token are called by the assistants' servers, which
+      // share IPs across many users, so they keep their per-user limits instead.
+      const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+      const limited = await mcpRouteLimited(path, ip, env);
+      if (limited) {
+        logRequest(request, 429, startMs, reqId, traceId);
+        return limited;
+      }
       const mcp = await handleMcpRoutes(request, env as Env & { OAUTH_KV: KVNamespace }, ctx, {
         actorsFor: grantActors,
         allow: async (p) => (await hitCounter(env, `mcp:${p}`, MCP_CALLS_PER_MIN, 60)).allowed,
@@ -1332,13 +1344,16 @@ Rules:
     const fingerprint = `${message.slice(0, 100)}::${(stack ?? "").split("\n").find((l: string) => l.includes("/src/"))?.trim().slice(0, 100) ?? ""}`;
     const now = Date.now();
     const existing = errorAggMap.get(fingerprint);
-    const isNew = !existing;
+    const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
     if (existing) {
       existing.count++;
       existing.lastSeen = now;
       if (tier) existing.tierCounts.set(tier, (existing.tierCounts.get(tier) ?? 0) + 1);
       existing.dirty = true;
-    } else if (errorAggMap.size < MAX_ERROR_FINGERPRINTS) {
+    } else if (
+      errorAggMap.size < MAX_ERROR_FINGERPRINTS &&
+      (await hitCounter(env, `errfp:${ip}:${Math.floor(now / 3_600_000)}`, NEW_ERROR_FINGERPRINTS_PER_IP_HOUR, 7_200)).allowed
+    ) {
       const tierCounts = new Map<string, number>();
       if (tier) tierCounts.set(tier, 1);
       errorAggMap.set(fingerprint, {
@@ -1347,7 +1362,7 @@ Rules:
         count: 1, firstSeen: now, lastSeen: now, tierCounts, release, dirty: true,
       });
     }
-    ctx.waitUntil(flushErrorAggregations(isNew));
+    ctx.waitUntil(flushErrorAggregations());
 
     return new Response(null, { status: 204, headers: cors });
   }
@@ -2049,6 +2064,36 @@ const OFFCHAIN_OUTCALL_ROUTES = new Set([
 
 /** /mcp calls a connected assistant may make per minute, per user. */
 const MCP_CALLS_PER_MIN = 60;
+
+/** CD-22: dynamic client registrations per IP per hour, and in all per day. */
+const MCP_REGISTER_PER_IP_HOUR = 60;
+const MCP_REGISTER_PER_DAY = 2_000;
+/** OAuth pages a person's browser opens; they share the /api per-IP limit and backoff. */
+const MCP_BROWSER_PATHS = new Set(["/authorize", "/mcp/callback"]);
+
+async function mcpRouteLimited(path: string, ip: string, env: Env): Promise<Response | null> {
+  const tooMany = (wait: number) =>
+    new Response(JSON.stringify({ error: "Too many requests — please wait before retrying." }), {
+      status: 429,
+      headers: { "Content-Type": "application/json", "Retry-After": String(wait) },
+    });
+  if (path === "/oauth/register") {
+    const hour = Math.floor(Date.now() / 3_600_000);
+    const day = Math.floor(Date.now() / 86_400_000);
+    if (!(await hitCounter(env, `mcpreg:${ip}:${hour}`, MCP_REGISTER_PER_IP_HOUR, 7_200)).allowed) return tooMany(3_600);
+    if (!(await hitCounter(env, `mcpreg:all:${day}`, MCP_REGISTER_PER_DAY, 172_800)).allowed) return tooMany(3_600);
+    return null;
+  }
+  if (MCP_BROWSER_PATHS.has(path)) {
+    const wait = await blockedSeconds(env, [`ip:${ip}`]);
+    if (wait > 0) return tooMany(wait);
+    if (!(await checkGlobalRateLimit(ip, env))) {
+      await strike(env, [`ip:${ip}`]).catch(() => {});
+      return tooMany(60);
+    }
+  }
+  return null;
+}
 
 /** Paid Google Places calls behind the Add Property address field. */
 const ADDRESS_ROUTES = new Set(["/api/address/suggest", "/api/address/place"]);

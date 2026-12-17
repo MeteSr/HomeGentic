@@ -148,6 +148,12 @@ the user. Decided by the owner 2026-12-01: encrypted, at most 30 days, disconnec
   a note) can reach the assistant; the worst a planted instruction can get from it is a quote request the user
   can cancel.
 - Incident switch: unset `MCP_ORIGIN` (all routes 404) or delete the `OAUTH_KV` namespace (all grants gone).
+- Cost limits (cycle-drain CD-22): `/oauth/register` takes 60 registrations an hour per IP and 2,000 a day in
+  all, and a registered client's record expires after 30 days. `/authorize` and `/mcp/callback` share the
+  `/api` per-IP limit (30 a minute) and backoff. `/mcp` and `/oauth/token` are called by the assistants'
+  servers, which share IPs, so they keep their per-user limit (60 calls a minute).
+- `/api/errors` (CD-24): one IP adds at most 20 new error fingerprints an hour, and the Worker sends errors to
+  `monitoring` at most once a minute per isolate.
 
 ## Jobber import tokens
 
