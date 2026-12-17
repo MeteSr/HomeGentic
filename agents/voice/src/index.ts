@@ -18,8 +18,6 @@ import { sanitiseContext } from "./agentContext";
 import { handleMcpRoutes, listMcpGrants, revokeMcpGrant } from "./mcp/oauth";
 import { handleJobberRoutes } from "./jobber";
 import { grantActors } from "./mcp/actors";
-import { buildMaintenanceSystemPrompt } from "../../maintenance/prompts";
-import type { MaintenanceContext } from "../../maintenance/prompts";
 import { HOMEGENTIC_TOOLS } from "../tools";
 import { resolveModel, PROVIDER_JSON_ERROR } from "../provider";
 import { AnthropicProvider } from "../anthropicProvider";
@@ -760,24 +758,6 @@ async function route(
       "X-Agent-Calls-Used":  String(limit.count),
       "X-Agent-Calls-Limit": String(limit.limit),
     });
-  }
-
-  // ── POST /api/maintenance/chat ────────────────────────────────────────────
-  if (path === "/api/maintenance/chat" && method === "POST") {
-    const { message, context } = await readJsonBody<{ message: string; context: MaintenanceContext }>(request);
-    if (typeof message !== "string" || !message.trim()) return json({ error: "message is required" }, 400, cors);
-    if (message.length > MAX_CHAT_MESSAGE_CHARS) return json({ error: "message too long" }, 400, cors);
-
-    return sseResponse(async (write) => {
-      for await (const chunk of provider.stream({
-        system:    buildMaintenanceSystemPrompt(sanitiseMaintenanceContext(context)),
-        messages:  [{ role: "user", content: message.trim() }],
-        maxTokens: 512,
-      })) {
-        await write(`data: ${JSON.stringify({ text: chunk.text })}\n\n`);
-      }
-      await write("data: [DONE]\n\n");
-    }, cors);
   }
 
   // ── POST /api/classify ────────────────────────────────────────────────────
@@ -2028,7 +2008,7 @@ Rules:
 
 /** Anthropic- or paid-API-backed routes: session + per-principal daily quota. */
 const AUX_AI_ROUTES = new Set([
-  "/api/maintenance/chat", "/api/classify", "/api/extract-bill", "/api/extract-document",
+  "/api/classify", "/api/extract-bill", "/api/extract-document",
   "/api/inspection-findings",   // #712 purchase inspection → move-in tasks (src/inspectionFindings.ts)
   "/api/problem-help",          // Show me the problem: photo + description → AI suggestion (src/problemHelp.ts)
   "/api/efficiency-alert", "/api/bills-insights", "/api/rebate-finder", "/api/telecom-negotiate", "/api/pulse",
@@ -2225,24 +2205,6 @@ async function grantCreditPack(sessionId: string, principal: string, packSize: n
     if (e instanceof AlreadyConsumedError) return false;
     throw e;
   }
-}
-
-/**
- * Bound the client-supplied maintenance context (F-4). The whole body is
- * already capped at MAX_JSON_BYTES; this fixes the field types and trims the
- * free-text fields.
- */
-function sanitiseMaintenanceContext(ctx: any): MaintenanceContext {
-  if (!ctx || typeof ctx !== "object") return { yearBuilt: 2000 };
-  const yearBuilt = typeof ctx.yearBuilt === "number" && ctx.yearBuilt > 1700 && ctx.yearBuilt < 2200 ? ctx.yearBuilt : 2000;
-  const propertyAddress = typeof ctx.propertyAddress === "string" ? ctx.propertyAddress.slice(0, 200) : undefined;
-  const report = ctx.report && typeof ctx.report === "object" && !Array.isArray(ctx.report) ? ctx.report : undefined;
-  if (report && Array.isArray(report.systemPredictions)) {
-    report.systemPredictions = report.systemPredictions.slice(0, 30).map((p: any) => ({
-      ...p, systemName: typeof p?.systemName === "string" ? p.systemName.slice(0, 80) : "",
-    }));
-  }
-  return { yearBuilt, propertyAddress, report };
 }
 
 // ── Context verification helper ───────────────────────────────────────────────

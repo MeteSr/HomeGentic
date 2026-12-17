@@ -117,6 +117,10 @@ export interface Capability {
   tools: string[];
   /** What the in-app assistant has no tool for: the user does it in the app. Written for people. */
   appOnly: AppOnlyAction[];
+  /** One to three things a user might type or say, shown in "What can I ask?" and the ask bar's hints. */
+  examples: string[];
+  /** Who it's for; homeowners when not set. */
+  audience?: "contractor";
 }
 
 export const CAPABILITIES: readonly Capability[] = [
@@ -134,6 +138,7 @@ export const CAPABILITIES: readonly Capability[] = [
       { action: "Invite or remove co-owners and managers", path: "/people" },
       { action: "Read or edit the house guide", path: "/properties/{home}?tab=guide" },
     ],
+    examples: ["Add a room called Office", "When was my home built?"],
   },
   {
     id: "insurance",
@@ -147,6 +152,7 @@ export const CAPABILITIES: readonly Capability[] = [
       { action: "Save or change the insurance policy on file", path: "/properties/{home}?tab=insurance" },
       { action: "File a claim with the insurer", path: "/properties/{home}?tab=insurance" },
     ],
+    examples: ["Start a claim record for yesterday's leak", "Help me prep for my insurance renewal"],
   },
   {
     id: "home-finance",
@@ -171,6 +177,7 @@ export const CAPABILITIES: readonly Capability[] = [
       { action: "Change HOA records", path: "/properties/{home}?tab=hoa" },
       { action: "Check the flood zone", path: "/properties/{home}?tab=insurance" },
     ],
+    examples: ["When does my home warranty run out?", "How much is my HOA fee?"],
   },
   {
     id: "jobs",
@@ -192,6 +199,7 @@ export const CAPABILITIES: readonly Capability[] = [
       "upload_photos",
     ],
     appOnly: [{ action: "Record permit close-outs and lien waivers", path: "/properties/{home}/closeout" }],
+    examples: ["Log a plumber visit yesterday for $300", "When was the HVAC last serviced?"],
   },
   {
     id: "maintenance",
@@ -202,6 +210,7 @@ export const CAPABILITIES: readonly Capability[] = [
     oql: ["planned_tasks"],
     tools: ["query_home_records", "get_maintenance_forecast", "schedule_maintenance_task", "prepare_home_task"],
     appOnly: [],
+    examples: ["What needs attention at my house?", "Schedule gutter cleaning for March"],
   },
   {
     id: "recurring",
@@ -212,6 +221,7 @@ export const CAPABILITIES: readonly Capability[] = [
     oql: ["services", "visits"],
     tools: ["query_home_records", "add_recurring_service"],
     appOnly: [],
+    examples: ["Add my monthly pest control service"],
   },
   {
     id: "bills",
@@ -223,6 +233,7 @@ export const CAPABILITIES: readonly Capability[] = [
     oql: ["bills", "recurring_expenses"],
     tools: ["query_home_records"],
     appOnly: [{ action: "Add or upload utility bills", path: "/properties/{home}?tab=bills" }],
+    examples: ["Was my electric bill higher than usual?"],
   },
   {
     id: "sensors",
@@ -233,6 +244,7 @@ export const CAPABILITIES: readonly Capability[] = [
     oql: ["devices", "events"],
     tools: ["query_home_records"],
     appOnly: [{ action: "Link or remove smart-home devices", path: "/sensors" }],
+    examples: ["Did any of my sensors report a leak?"],
   },
   {
     id: "quotes",
@@ -254,6 +266,7 @@ export const CAPABILITIES: readonly Capability[] = [
       { action: "Pay a contractor", path: "/quotes/{quote}", fallback: "/jobs" },
       { action: "Book a visit time", path: "/quotes/{quote}", fallback: "/jobs" },
     ],
+    examples: ["Get quotes for a roof inspection", "Which bid on my quote is cheapest?"],
   },
   {
     id: "contractors",
@@ -271,6 +284,7 @@ export const CAPABILITIES: readonly Capability[] = [
       "request_visit_through_agent",
     ],
     appOnly: [],
+    examples: ["Find a licensed electrician near me"],
   },
   {
     id: "leads",
@@ -281,6 +295,8 @@ export const CAPABILITIES: readonly Capability[] = [
     oql: [],
     tools: ["list_leads", "submit_bid", "get_earnings_summary"],
     appOnly: [],
+    examples: ["What new leads match my work?", "Bid $1,200 with a 3-day timeline on the roofing lead", "How much did I earn this month?"],
+    audience: "contractor",
   },
   {
     id: "reports",
@@ -291,6 +307,7 @@ export const CAPABILITIES: readonly Capability[] = [
     oql: [],
     tools: ["get_score", "share_report", "revoke_report_link"],
     appOnly: [],
+    examples: ["What's my HomeGentic score?", "Make a report link for my buyer"],
   },
   {
     id: "documents",
@@ -302,6 +319,7 @@ export const CAPABILITIES: readonly Capability[] = [
     oql: [],
     tools: ["get_home_checkup", "upload_photos"],
     appOnly: [{ action: "Open or read a saved document", path: "/properties/{home}?tab=documents" }],
+    examples: ["Which documents have I saved?", "Add photos to my last job"],
   },
   {
     id: "account",
@@ -315,6 +333,7 @@ export const CAPABILITIES: readonly Capability[] = [
       { action: "Change or cancel the subscription", path: "/settings?tab=subscription" },
       { action: "Delete the account", path: "/settings?tab=privacy" },
     ],
+    examples: ["How do I cancel my subscription?"],
   },
   {
     id: "selling",
@@ -325,6 +344,7 @@ export const CAPABILITIES: readonly Capability[] = [
     oql: [],
     tools: [],
     appOnly: [{ action: "List the home for sale or run Bid to List", path: "/my-listing/{home}" }],
+    examples: ["How do I list my home for sale?"],
   },
 ];
 
@@ -333,6 +353,27 @@ export function toolsWithScope(scope: AssistantScope): string[] {
   return Object.entries(ASSISTANT_TOOL_SCOPES)
     .filter(([, s]) => s === scope)
     .map(([t]) => t);
+}
+
+/**
+ * What a user in this role can ask, by area, with what only they can do
+ * there: the "What can I ask?" sheet. Contractors get their own area only.
+ */
+export function assistantExamples(role?: string): { label: string; examples: string[]; appOnly: string[] }[] {
+  const contractor = role === "Contractor";
+  return CAPABILITIES.filter((c) => (c.audience === "contractor") === contractor).map((c) => ({
+    label: c.label,
+    examples: c.examples,
+    appOnly: c.appOnly.map((a) => a.action),
+  }));
+}
+
+/** A short rotation of example requests for the ask bar's placeholder. */
+export function assistantHints(role?: string): string[] {
+  if (role === "Contractor") return assistantExamples(role).flatMap((g) => g.examples);
+  return ["maintenance", "jobs", "homes", "quotes", "insurance", "reports"]
+    .map((id) => CAPABILITIES.find((c) => c.id === id)?.examples[0])
+    .filter((e): e is string => !!e);
 }
 
 /** Every action only the user can do in the app, in catalogue order, each once. */

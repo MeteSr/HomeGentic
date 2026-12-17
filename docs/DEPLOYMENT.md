@@ -16,8 +16,6 @@ place in [SECRETS.md](SECRETS.md).
 | Mobile app | `mobile/` | Manual — Expo EAS | [Mobile App](#mobile-app) |
 | Admin monitoring dashboard | `dashboard/` | Manual — static build | [Admin Dashboard](#admin-dashboard) |
 
-`agents/maintenance/` holds prompt templates only; it isn't deployed on its own.
-
 ## Local Development
 
 ```bash

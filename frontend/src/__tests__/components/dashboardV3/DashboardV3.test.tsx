@@ -517,6 +517,31 @@ describe("DashboardV3 — multi-step assistant tasks", () => {
   });
 });
 
+describe("DashboardV3 — finding the assistant", () => {
+  // Ease-of-use audit 2026-12-16, step 3: what can I ask, and Ctrl/⌘+K.
+  it("'What can I ask?' shows examples; picking one fills the bar without sending", () => {
+    const ask = vi.fn();
+    mockUseVoiceAgent.mockReturnValue(voiceReturn({ ask }));
+    renderDashboard();
+    fireEvent.click(screen.getByRole("button", { name: "What can I ask?" }));
+    fireEvent.click(screen.getByRole("button", { name: "Schedule gutter cleaning for March" }));
+    expect((screen.getByPlaceholderText("Ask about your home") as HTMLInputElement).value).toBe("Schedule gutter cleaning for March");
+    expect(ask).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Schedule gutter cleaning for March" })).toBeNull();
+  });
+
+  it("Ctrl+K puts the cursor in the ask bar", () => {
+    renderDashboard();
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+    expect(screen.getByPlaceholderText("Ask about your home")).toHaveFocus();
+  });
+
+  it("tells the assistant the user is on the dashboard", () => {
+    renderDashboard();
+    expect(mockUseVoiceAgent).toHaveBeenCalledWith({ page: { path: "/dashboard", label: "Dashboard" } });
+  });
+});
+
 describe("DashboardV3 — approval card", () => {
   // Ease-of-use audit 2026-12-16 (E3): an in-page card instead of the browser pop-up.
   const pendingApproval = {

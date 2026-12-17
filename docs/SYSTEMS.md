@@ -1223,10 +1223,6 @@ Response headers: `X-Agent-Calls-Used`, `X-Agent-Calls-Limit` — used by the UI
 - Requires `x-agent-session`; returns `{ tier, used, limit, period, resetsAt }` for the caller's current period
 - Reads the same KV counter `/api/agent` increments, without consuming a call
 
-**`POST /api/maintenance/chat`** — Maintenance advisor chat
-- Dedicated system prompt via `buildMaintenanceSystemPrompt()`
-- Max tokens: 512
-
 **`POST /api/classify`** — Document vision classification
 - Body limit: 5 MB (base64 images)
 - Supports JPEG, PNG, GIF, WebP, PDF

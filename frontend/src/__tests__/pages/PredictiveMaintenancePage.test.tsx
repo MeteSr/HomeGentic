@@ -141,3 +141,19 @@ describe("PredictiveMaintenancePage — calendar (#717)", () => {
     expect(screen.queryByRole("button", { name: /add pest control visits to calendar/i })).toBeNull();
   });
 });
+
+// The separate Maintenance Advisor chat is retired: the page hands off to the
+// one assistant (ease-of-use audit 2026-12-16, step 3).
+describe("PredictiveMaintenancePage — questions go to the assistant", () => {
+  it("has no advisor chat; its button opens the assistant with a starter question", async () => {
+    const { useAssistantStore } = await import("@/store/assistantStore");
+    mockUseBreakpoint.mockReturnValue({ isMobile: false, isTablet: false });
+    mockGetByProperty.mockResolvedValue([]);
+    renderPage();
+    expect(screen.queryByText("MAINTENANCE ADVISOR")).toBeNull();
+    expect(screen.queryByLabelText("Ask about your home systems")).toBeNull();
+    screen.getByRole("button", { name: "Ask the assistant about your systems" }).click();
+    expect(useAssistantStore.getState()).toMatchObject({ open: true, draft: "What needs attention at my house?" });
+    useAssistantStore.getState().close();
+  });
+});

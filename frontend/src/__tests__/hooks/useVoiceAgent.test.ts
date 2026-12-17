@@ -15,6 +15,7 @@
  * VA.14 while the card is up a typed "yes" or "no" answers it; money, bids,
  *       signatures and sharing still need a tap on Approve
  * VA.15 a spoken question's card is read aloud and listens for yes or no
+ * VA.16 the page the user asks from goes with the question, with the home it shows
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -635,5 +636,42 @@ describe("VA.13–VA.15 — in-page approval card", () => {
       delete (window as any).SpeechRecognition;
       delete (globalThis as any).SpeechSynthesisUtterance;
     }
+  });
+});
+
+// ── VA.16: the page the user asks from (ease-of-use audit 2026-12-16, step 3) ──
+
+describe("VA.16 — page context", () => {
+  const answer = { status: 200, ok: true, json: async () => ({ type: "answer", text: "ok" }) };
+  const context = () => JSON.parse(mockFetchWithAgentSession.mock.calls[0][1].body).context;
+
+  beforeEach(() => {
+    mockFetchWithAgentSession.mockReset().mockResolvedValue(answer);
+    vi.mocked(propertyService.getMyProperties).mockResolvedValue([{ id: 7, address: "12 Oak St" }] as any);
+  });
+  afterEach(() => vi.mocked(propertyService.getMyProperties).mockResolvedValue([]));
+
+  it("sends the page and the home in its path", async () => {
+    const { result } = renderHook(() => useVoiceAgent({ page: { path: "/properties/7?tab=bills", label: "Bills" } }));
+    await act(async () => { await result.current.ask("is this bill high?"); });
+    expect(context().page).toEqual({ path: "/properties/7?tab=bills", label: "Bills", homeId: "7" });
+  });
+
+  it("names a listing's home too, and no home on other pages", async () => {
+    const { result, rerender } = renderHook((p: { path: string }) => useVoiceAgent({ page: { path: p.path, label: "X" } }), {
+      initialProps: { path: "/my-listing/7" },
+    });
+    await act(async () => { await result.current.ask("hi"); });
+    expect(context().page.homeId).toBe("7");
+    mockFetchWithAgentSession.mockClear();
+    rerender({ path: "/jobs" });
+    await act(async () => { await result.current.ask("hi"); });
+    expect(context().page).toEqual({ path: "/jobs", label: "X" });
+  });
+
+  it("sends no page when none is given", async () => {
+    const { result } = renderHook(() => useVoiceAgent());
+    await act(async () => { await result.current.ask("hi"); });
+    expect(context().page).toBeUndefined();
   });
 });

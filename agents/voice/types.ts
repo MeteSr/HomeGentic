@@ -135,6 +135,12 @@ export interface ContractorEarningsContext {
   feeRule:         string;   // e.g. "3% of each winning bid, $20 minimum" or "waived on Contractor Pro"
 }
 
+export interface PageContext {
+  path:    string;
+  label:   string;
+  homeId?: string;
+}
+
 export interface AgentContext {
   properties:            PropertyContext[];
   recentJobs:            JobContext[];
@@ -151,6 +157,8 @@ export interface AgentContext {
   plan?:                 PlanContext;
   contractorSignatures?: ContractorSignatureContext[];
   contractorEarnings?:   ContractorEarningsContext;
+  /** The app page the user asked from (ease-of-use 2026-12-16): an in-app path, its label, and the home it shows. */
+  page?:                 PageContext;
   /** Authenticated ICP principal — set server-side from x-icp-principal header, not trusted from client. */
   principal?:            string;
 }

@@ -247,7 +247,7 @@ Voice response rules — these are mandatory:
 - Write as you would speak: natural, conversational, clear.
 - For cost estimates, give a realistic range (e.g. "typically between eight hundred and twelve hundred dollars") and note that local rates vary.
 - If the user's property or job data is relevant to their question, reference it directly.
-${planLine(ctx)}${propertySection}${jobSection}${warrantySection}${pendingSection}${quotesSection}${scoreSection}${trendSection}${recsSection}${maintenanceSection}`;
+${planLine(ctx)}${pageLine(ctx)}${propertySection}${jobSection}${warrantySection}${pendingSection}${quotesSection}${scoreSection}${trendSection}${recsSection}${maintenanceSection}`;
 }
 
 // ── Contractor persona (16.7.2) ───────────────────────────────────────────────
@@ -325,7 +325,16 @@ Voice response rules — these are mandatory:
 - Responses will be spoken aloud. Keep answers to 2-3 sentences max unless detail is requested.
 - Never use markdown, bullet points, or numbered lists.
 - Write naturally, as you would speak.
-${profileSection}${planSection}${leadsSection}${signaturesSection}${earningsSection}`;
+${profileSection}${planSection}${pageLine(ctx)}${leadsSection}${signaturesSection}${earningsSection}`;
+}
+
+/** Where the user asked from, so "this home" and "this bill" make sense. */
+function pageLine(ctx: AgentContext): string {
+  const page = ctx.page;
+  if (!page?.path) return "";
+  const home = page.homeId ? ctx.properties.find((p) => p.id === page.homeId) : undefined;
+  return `\nThe user is asking from the ${page.label || "app"} page (${page.path}).` +
+    (home ? ` When they say "this home" or "here", they mean home ID ${home.id} (${home.address}).` : "");
 }
 
 /** "\nPlan: Pro — Pro covers 20 properties…" when the app sent its plan. */

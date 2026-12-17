@@ -211,7 +211,21 @@ export function toolNeedsConfirmation(name: string): boolean {
 
 // ── Hook ───────────────────────────────────────────────────────────────────────
 
-export function useVoiceAgent(): UseVoiceAgentReturn {
+/** Where the user is asking from; the assistant uses it for "this home" and "this bill". */
+export interface AssistantPage {
+  path:  string;
+  label: string;
+}
+
+/** The home a page shows, from its path: /properties/7…, /my-listing/7. */
+function homeIdFromPath(path: string): string | undefined {
+  return /^\/(?:properties|my-listing)\/([^/?#]+)/.exec(path)?.[1];
+}
+
+export function useVoiceAgent(options: { page?: AssistantPage } = {}): UseVoiceAgentReturn {
+  // Read at ask time, so the question carries the page the user is on now.
+  const pageRef = useRef<AssistantPage | undefined>(options.page);
+  pageRef.current = options.page;
   const [state,           setState]          = useState<VoiceAgentState>("idle");
   const [transcript,      setTranscript]     = useState("");
   const [response,        setResponse]       = useState("");
@@ -661,7 +675,12 @@ export function useVoiceAgent(): UseVoiceAgentReturn {
     const questionId = newQuestionId();
 
     try {
-      const context = await buildContext();
+      const page = pageRef.current;
+      const homeId = page ? homeIdFromPath(page.path) : undefined;
+      const context = {
+        ...(await buildContext()),
+        ...(page ? { page: { path: page.path, label: page.label, ...(homeId ? { homeId } : {}) } } : {}),
+      };
       homesRef.current = context.properties.map((p) => ({ id: p.id, address: p.address }));
 
       // Fetch tier once per loop for the rate-limit header.

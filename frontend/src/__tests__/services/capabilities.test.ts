@@ -11,12 +11,14 @@
  *  CAP.4 the "only in the app" list is written for people
  *  CAP.5 each "only in the app" action names a real page (ease-of-use 2026-12-16)
  *  CAP.6 money, bids, signatures, sharing and deletions are approved by tap, never by a spoken "yes"
+ *  CAP.7 each area lists example requests, for the "What can I ask?" sheet and the bar's hints
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "fs";
 import { resolve } from "path";
 import {
   CAPABILITIES, ASSISTANT_TOOL_SCOPES, toolsWithScope, appOnlyActions, appOnlyPath, VOICE_APPROVABLE_TOOLS,
+  assistantExamples, assistantHints,
 } from "@homegentic/shared/capabilities";
 import { HOME_RECORD_SOURCES } from "@homegentic/shared/homeRecords";
 import { READ_ONLY_TOOLS } from "@/hooks/useVoiceAgent";
@@ -242,5 +244,40 @@ describe("CAP.6 — what a spoken yes may approve", () => {
     for (const t of ["create_maintenance_job", "add_room", "add_recurring_service", "schedule_maintenance_task"]) {
       expect(VOICE_APPROVABLE_TOOLS.has(t), t).toBe(true);
     }
+  });
+});
+
+// ── CAP.7 — what the user can ask, for the "What can I ask?" sheet and the bar's hints ──
+
+describe("CAP.7 — example requests come from the catalogue", () => {
+  it("every capability has one to three short, different examples", () => {
+    const all: string[] = [];
+    for (const c of CAPABILITIES) {
+      expect(c.examples.length, c.id).toBeGreaterThanOrEqual(1);
+      expect(c.examples.length, c.id).toBeLessThanOrEqual(3);
+      for (const e of c.examples) {
+        expect(e.length, e).toBeLessThanOrEqual(60);
+        expect(e, e).not.toMatch(/\.$/);
+        all.push(e);
+      }
+    }
+    expect(new Set(all).size).toBe(all.length);
+  });
+
+  it("homeowners see every homeowner area with what only they can do; contractors see their own", () => {
+    const home = assistantExamples("Homeowner");
+    expect(home.map((g) => g.label)).not.toContain("Contractor leads");
+    expect(home.find((g) => g.label === "Selling")?.appOnly).toEqual(["List the home for sale or run Bid to List"]);
+    expect(home.length).toBe(CAPABILITIES.filter((c) => c.audience !== "contractor").length);
+    const pro = assistantExamples("Contractor");
+    expect(pro.map((g) => g.label)).toEqual(["Contractor leads"]);
+    expect(pro[0].examples.length).toBeGreaterThan(0);
+  });
+
+  it("the first homeowner examples make a short rotation for the ask bar", () => {
+    const hints = assistantHints("Homeowner");
+    expect(hints.length).toBeGreaterThanOrEqual(4);
+    expect(hints.every((h) => CAPABILITIES.some((c) => c.examples[0] === h))).toBe(true);
+    expect(assistantHints("Contractor")).toEqual(CAPABILITIES.find((c) => c.id === "leads")!.examples);
   });
 });

@@ -114,7 +114,7 @@ beforeEach(() => {
 });
 
 describe("WSEC.1 — AI routes need a session", () => {
-  it.each(["/api/classify", "/api/maintenance/chat", "/api/pulse", "/api/rentcast/properties", "/api/buyers-truth-kit"])(
+  it.each(["/api/classify", "/api/pulse", "/api/rentcast/properties", "/api/buyers-truth-kit"])(
     "%s → 401 without x-agent-session", async (path) => {
       const res = await worker.fetch(req(path, { message: "hi" }), makeEnv(), ctx);
       expect(res.status).toBe(401);
@@ -126,6 +126,15 @@ describe("WSEC.1 — AI routes need a session", () => {
       { state: "FL", zipCode: "32801", utilityProvider: "FPL", billType: "Electric" }, SESSION), makeEnv(), ctx);
     expect(res.status).toBe(200);
     expect(mockComplete).toHaveBeenCalled();
+  });
+});
+
+describe("WSEC.1b — the old maintenance chat is gone", () => {
+  // Retired 2026-12-16: the Maintenance page uses the one assistant (ease-of-use audit, step 3).
+  it("/api/maintenance/chat → 404 and spends nothing", async () => {
+    const res = await worker.fetch(req("/api/maintenance/chat", { message: "hi", context: {} }, SESSION), makeEnv(), ctx);
+    expect(res.status).toBe(404);
+    expect(mockComplete).not.toHaveBeenCalled();
   });
 });
 

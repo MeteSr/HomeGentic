@@ -283,6 +283,16 @@ table { border-collapse: collapse; }
   .hf-mobile-fab    { display: flex; }
 }
 
+/* The assistant panel sits above the phone's bottom tab bar (AssistantDock). */
+@media (max-width: 640px) {
+  .hg-assistant-panel {
+    right: 8px !important;
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px)) !important;
+    width: calc(100vw - 16px) !important;
+    max-height: calc(100vh - 150px) !important;
+  }
+}
+
 /* ─── Mobile bottom tab bar ──────────────────────────────────────────────────── */
 
 .hf-bottom-nav {

@@ -8,7 +8,7 @@ HomeGentic uses Claude (claude-sonnet-5-5, `AI_MODEL` in `agents/voice/wrangler.
 |---|---|---|---|
 | **Agent calls** (one per question) | `POST /api/agent` | ~$0.013 per request; a question averages ~2 requests (each tool-use turn is one) | Agent-call limit (below), counted once per question |
 | **Chat calls** | `POST /api/chat` | ~$0.007 | Chat limit (below) |
-| Document and other AI calls | `/api/extract-document`, `/api/extract-bill`, `/api/maintenance/chat`, `/api/classify`, `/api/pulse`, … (`AUX_AI_ROUTES`) | ~$0.020 average ($0.002 to classify, $0.05+ for a buyer's truth kit) | 25/day Free and ContractorFree (3 in the first week), 200/day paid |
+| Document and other AI calls | `/api/extract-document`, `/api/extract-bill`, `/api/classify`, `/api/pulse`, … (`AUX_AI_ROUTES`) | ~$0.020 average ($0.002 to classify, $0.05+ for a buyer's truth kit) | 25/day Free and ContractorFree (3 in the first week), 200/day paid |
 
 Costs are at Sonnet 5.5 list prices ($2/$10 per million tokens) with the agent's tool list prompt-cached; see [UNIT_ECONOMICS.md](UNIT_ECONOMICS.md).
 

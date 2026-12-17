@@ -794,6 +794,21 @@ Run MT-06 with a real microphone.
 | 7 | Ask "how do I transfer my home to the buyer?" | A "Transfer a home to a buyer" button that opens the home's Settings tab |
 | 8 | Ask "I want to cancel my subscription" | A button that opens Settings on the Subscription tab; nothing is cancelled |
 
+
+### AI-10 — Assistant on every page · P1 · Web
+**Preconditions:** voice Worker running; H-Pro with one home; C-Pro for step 6.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | On `/jobs`, click **Ask** in the header | An "ASSISTANT" panel opens bottom right with the cursor in its box; the placeholder suggests something to try |
+| 2 | Ask "what have I logged this year?" | An answer about your jobs |
+| 3 | Open a home's Bills tab, press Ctrl K (⌘K on a Mac) and ask "is this bill high?" | It answers about this home's bills without asking which home |
+| 4 | Click **What can I ask?**, then an example | The example fills the box and isn't sent until you press Enter |
+| 5 | Press Escape | The panel closes; opening it again starts a new conversation |
+| 6 | As C-Pro on `/contractor-dashboard`, open the assistant and ask "what new leads match my work?" | It lists matching leads; "What can I ask?" shows contractor examples only |
+| 7 | On `/maintenance`, click **Ask the assistant about your systems** | The panel opens with "What needs attention at my house?" in the box; there is no separate Maintenance Advisor chat |
+| 8 | At phone width, open the assistant from the header icon | The panel sits above the bottom tab bar and fits the screen |
+| 9 | As a realtor | No Ask button |
 ---
 
 ## 17. Contractors (CON)

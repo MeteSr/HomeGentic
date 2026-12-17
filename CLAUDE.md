@@ -222,7 +222,7 @@ Production runs the Cloudflare Worker `agents/voice/src/index.ts` (deployed by C
 - `POST /api/agent` — Agentic tool-use loop returning tool_calls or final answer
 - Plus document/bill extraction, Stripe checkout + webhook, Bid to List routes, and `/health` — see `docs/SYSTEMS.md` §17.
 
-In the app, voice lives in the dashboard's "Ask about your home" bar (`DashboardV3`), driven by the `useVoiceAgent` hook (`frontend/src/hooks/useVoiceAgent.ts`):
+In the app, the assistant is the dashboard's "Ask about your home" bar (`DashboardV3`) and, on every other signed-in page, the header's **Ask** button or Ctrl/⌘+K (`components/assistant/AssistantDock.tsx`, in `Layout`; not for realtors). Both use the `useVoiceAgent` hook (`frontend/src/hooks/useVoiceAgent.ts`) and send the page the user is on as `context.page`. Example requests for "What can I ask?" live with each area in the capability catalogue (`examples` in `packages/shared/src/capabilities.ts`). Other pages hand a question to it with `useAssistantStore().openAssistant(draft)`. The flow:
 1. Web Speech API → user speech captured
 2. `buildContext()` fetches live properties + jobs from ICP canisters
 3. POST to `/api/agent` with context
