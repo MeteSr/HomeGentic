@@ -21,21 +21,33 @@ const workflows = readdirSync(DIR)
 
 // Installs icp-cli, or runs a script that drives it.
 const USES_ICP = /@icp-sdk\/icp-cli|\bicp (network|deploy|build|canister)\b|scripts\/deploy\.sh/;
-// A top-level `env:` block (no indent) that sets the token from GITHUB_TOKEN.
-const TOP_LEVEL_TOKEN = /^env:\n(?:[ \t]+.*\n)*?[ \t]+ICP_CLI_GITHUB_TOKEN:\s*\$\{\{\s*secrets\.GITHUB_TOKEN\s*\}\}/m;
+// The lines of the top-level `env:` block (no indent), or [] if there is none.
+function topLevelEnv(text) {
+  const lines = text.split("\n");
+  const at = lines.indexOf("env:");
+  if (at < 0) return [];
+  const block = [];
+  for (const line of lines.slice(at + 1)) {
+    if (line !== "" && !line.startsWith(" ")) break;
+    block.push(line.trim());
+  }
+  return block;
+}
+const TOKEN_LINE = "ICP_CLI_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}";
+const setsToken = (text) => topLevelEnv(text).includes(TOKEN_LINE);
 
 test("some workflows run icp-cli (the check below is not vacuous)", () => {
   assert.ok(workflows.filter(([, t]) => USES_ICP.test(t)).length >= 3);
 });
 
 test("every workflow that runs icp-cli sets ICP_CLI_GITHUB_TOKEN workflow-wide", () => {
-  const missing = workflows.filter(([, t]) => USES_ICP.test(t) && !TOP_LEVEL_TOKEN.test(t)).map(([f]) => f);
+  const missing = workflows.filter(([, t]) => USES_ICP.test(t) && !setsToken(t)).map(([f]) => f);
   assert.deepEqual(missing, [], "add `env: ICP_CLI_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}` at the top level");
 });
 
 test("no step passes the token as GITHUB_TOKEN to icp network start (icp-cli ignores that name)", () => {
   const wrong = workflows
-    .filter(([, t]) => /run: icp network start[^\n]*\n\s+env:\n\s+GITHUB_TOKEN:/.test(t))
+    .filter(([, t]) => /run: icp network start[^\n]*\n[ \t]+env:\n[ \t]+GITHUB_TOKEN:/.test(t))
     .map(([f]) => f);
   assert.deepEqual(wrong, []);
 });
