@@ -384,7 +384,87 @@ persistent actor Quote {
   /// Reject anonymous callers and zero-byte payloads before execution.
   /// Empty payload cannot be valid Candid for any method that takes a struct
   /// argument — these are probe / garbage calls that waste cycles.
-  system func inspect({ caller : Principal; arg : Blob }) : Bool {
+  system func inspect({
+    caller : Principal;
+    arg : Blob;
+    msg : {
+      #acceptQuote : Any;
+      #addAdmin : Any;
+      #addNotifier : Any;
+      #addPaymentRelay : Any;
+      #agentGetMyQuotes : Any;
+      #agentGetOpenRequests : Any;
+      #agentOfferVisitTimes : Any;
+      #agentSubmitQuote : Any;
+      #askForNewVisitTimes : Any;
+      #attachUsageSummary : Any;
+      #bookVisitTime : Any;
+      #cancelQuoteRequest : Any;
+      #cancelVisit : Any;
+      #cardPriceFor : Any;
+      #closeQuoteRequest : Any;
+      #createQuoteRequest : Any;
+      #createSealedBidRequest : Any;
+      #deleteMyData : Any;
+      #getAgentActivity : Any;
+      #getAgentOffersAllowed : Any;
+      #getApiDoc : Any;
+      #getIbePublicKey : Any;
+      #getJobPayments : Any;
+      #getLocalPriceStats : Any;
+      #getMetrics : Any;
+      #getMyBid : Any;
+      #getMyPayoutAccount : Any;
+      #getMyQuoteRequests : Any;
+      #getMyQuotes : Any;
+      #getNotificationEvents : Any;
+      #getOpenRequests : Any;
+      #getOpenRequestsForMe : Any;
+      #getOpenRequestsPage : Any;
+      #getPayoutReady : Any;
+      #getQuoteRequest : Any;
+      #getQuoteRequestSubtypes : Any;
+      #getQuotesForRequest : Any;
+      #getRevealedBids : Any;
+      #getUsageSummary : Any;
+      #getVetkdKeyName : Any;
+      #getVisitBookings : Any;
+      #hasBidFrom : Any;
+      #offerVisitTimes : Any;
+      #pause : Any;
+      #propertyTransferred : Any;
+      #relayGetPayoutAccount : Any;
+      #relayPrepareJobPayment : Any;
+      #relayRecordJobPayment : Any;
+      #relaySetPayoutAccount : Any;
+      #relayUpdateJobPayment : Any;
+      #removeAdmin : Any;
+      #removeNotifier : Any;
+      #removePaymentRelay : Any;
+      #removeUsageSummary : Any;
+      #revealBids : Any;
+      #revealBidsEncrypted : Any;
+      #setAgentOffersAllowed : Any;
+      #setBootstrapNonce : Any;
+      #setContractorCanisterId : Any;
+      #setFeeCanisterId : Any;
+      #setPaymentCanisterId : Any;
+      #setPropertyCanisterId : Any;
+      #setQuoteRequestSubtype : Any;
+      #setUpdateRateLimit : Any;
+      #setVetkdKeyName : Any;
+      #submitQuote : Any;
+      #submitSealedBid : Any;
+      #unpause : Any;
+    };
+  }) : Bool {
+    // CD-19 (cycle-drain audit 2026-12-16): these queries scan whole tables.
+    // Clients call them as queries, which cost us nothing; sent as an update
+    // one would run on every replica at our expense, so it is refused here.
+    switch msg {
+      case (#getMetrics _) return false;
+      case _ {};
+    };
     Inspect.accept(caller, arg, Inspect.MAX_ARG_BYTES)
   };
 
@@ -1860,10 +1940,33 @@ persistent actor Quote {
   /// on every call, so a revoked or expired key stops at once. Agent calls
   /// also use up the contractor's own per-minute allowance, so several agents
   /// can't multiply it.
+  /// CD-25 (cycle-drain audit 2026-12-16): any principal could make every
+  /// agent* call cost an inter-canister call to contractor. A "not an agent"
+  /// answer is remembered for 10 minutes, so a newly linked agent may wait
+  /// that long. Transient: resets on upgrade (reviewing-motoko S2).
+  private transient let NOT_AGENT_TTL_NS : Int = 600_000_000_000;
+  private transient let MAX_NOT_AGENT_ENTRIES : Nat = 10_000;
+  private transient let notAgents = Map.empty<Principal, Int>();
+
+  private func knownNotAgent(p: Principal, now: Int) : Bool {
+    switch (notAgents.get(p)) { case (?at) now - at < NOT_AGENT_TTL_NS; case null false }
+  };
+
+  private func rememberNotAgent(p: Principal, now: Int) {
+    if (notAgents.size() >= MAX_NOT_AGENT_ENTRIES) {
+      for ((k, at) in notAgents.entries().toArray().values()) {
+        if (now - at >= NOT_AGENT_TTL_NS) notAgents.remove(k);
+      };
+      if (notAgents.size() >= MAX_NOT_AGENT_ENTRIES) notAgents.clear();
+    };
+    notAgents.add(p, now);
+  };
+
   private func asAgent(agent: Principal, scope: AgentScope) : async* Result.Result<ActingAgent, Error> {
+    if (knownNotAgent(agent, Time.now())) return #err(#NotAuthorized);
     let reg = switch (await* agentRegistration(agent)) { case (#err(e)) return #err(e); case (#ok(r)) r };
     switch (reg) {
-      case null { #err(#NotAuthorized) };
+      case null { rememberNotAgent(agent, Time.now()); #err(#NotAuthorized) };
       case (?r) {
         if (not AgentKeys.hasScope(r.scopes, scope)) return #err(#NotAuthorized);
         if (not tryConsumeUpdateSlot(r.contractor)) return #err(#RateLimited);

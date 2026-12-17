@@ -282,7 +282,78 @@ persistent actor Contractor {
   /// Reject anonymous callers and zero-byte payloads before execution.
   /// Empty payload cannot be valid Candid for any method that takes a struct
   /// argument — these are probe / garbage calls that waste cycles.
-  system func inspect({ caller : Principal; arg : Blob }) : Bool {
+  system func inspect({
+    caller : Principal;
+    arg : Blob;
+    msg : {
+      #acceptAgentLink : Any;
+      #addAdmin : Any;
+      #addLicenseRelay : Any;
+      #addNotifier : Any;
+      #addTrustedCanister : Any;
+      #createOrLinkGuestProfile : Any;
+      #deleteMyData : Any;
+      #getAgentEndpoint : Any;
+      #getAgentRegistration : Any;
+      #getAll : Any;
+      #getApiDoc : Any;
+      #getBySpecialty : Any;
+      #getByZip : Any;
+      #getContractor : Any;
+      #getContractorAgentEndpoints : Any;
+      #getContractorEmail : Any;
+      #getContractorStats : Any;
+      #getCredentials : Any;
+      #getLeadAlertTargets : Any;
+      #getLeadAlertTargetsPage : Any;
+      #getLicenseCheck : Any;
+      #getMetrics : Any;
+      #getMyAgents : Any;
+      #getMyPendingAgents : Any;
+      #getMyProfile : Any;
+      #getMyProfilePrivacy : Any;
+      #getPage : Any;
+      #getPortfolio : Any;
+      #getProfilePrivacies : Any;
+      #getReviewsForContractor : Any;
+      #getTrustedCanisters : Any;
+      #linkAgent : Any;
+      #pause : Any;
+      #recordJobVerified : Any;
+      #register : Any;
+      #relayDropAgentEndpoint : Any;
+      #relayListAgentEndpoints : Any;
+      #relayListAgentEndpointsAfter : Any;
+      #relayRecordAgentEndpoint : Any;
+      #relayRecordLicenseCheck : Any;
+      #removeAdmin : Any;
+      #removeAgentEndpoint : Any;
+      #removeLicenseRelay : Any;
+      #removeNotifier : Any;
+      #removeTrustedCanister : Any;
+      #revokeAgent : Any;
+      #setBootstrapNonce : Any;
+      #setJobCanisterId : Any;
+      #setLicenseHolder : Any;
+      #setPaymentCanisterId : Any;
+      #setPortfolio : Any;
+      #setProfilePrivacy : Any;
+      #setQuoteCanisterId : Any;
+      #setUpdateRateLimit : Any;
+      #submitReview : Any;
+      #unpause : Any;
+      #updateNotificationPrefs : Any;
+      #updateProfile : Any;
+      #verifyContractor : Any;
+    };
+  }) : Bool {
+    // CD-19 (cycle-drain audit 2026-12-16): these queries scan whole tables.
+    // Clients call them as queries, which cost us nothing; sent as an update
+    // one would run on every replica at our expense, so it is refused here.
+    switch msg {
+      case (#getMetrics _ or #getAll _ or #getPage _ or #getByZip _ or #getBySpecialty _) return false;
+      case _ {};
+    };
     Inspect.accept(caller, arg, Inspect.MAX_ARG_BYTES)
   };
 

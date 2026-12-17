@@ -328,7 +328,52 @@ persistent actor Monitoring {
   /// Reject anonymous callers and zero-byte payloads before execution.
   /// Empty payload cannot be valid Candid for any method that takes a struct
   /// argument — these are probe / garbage calls that waste cycles.
-  system func inspect({ caller : Principal; arg : Blob }) : Bool {
+  system func inspect({
+    caller : Principal;
+    arg : Blob;
+    msg : {
+      #addAdmin : Any;
+      #addReporter : Any;
+      #calculateCostMetrics : Any;
+      #calculateProfitability : Any;
+      #checkCycleLevels : Any;
+      #createInfoAlert : Any;
+      #generateDailyReport : Any;
+      #getActiveAlerts : Any;
+      #getAllCanisterMetrics : Any;
+      #getCriticalCycleAlerts : Any;
+      #getFrontendErrorStats : Any;
+      #getFrontendErrors : Any;
+      #getMetrics : Any;
+      #getProductMetrics : Any;
+      #getServiceErrors : Any;
+      #getTrackedCanisters : Any;
+      #pause : Any;
+      #recordCallCycles : Any;
+      #recordCanisterMetrics : Any;
+      #recordFrontendError : Any;
+      #recordServiceError : Any;
+      #registerCanister : Any;
+      #removeAdmin : Any;
+      #removeReporter : Any;
+      #resolveAlert : Any;
+      #resolveFrontendError : Any;
+      #resolveServiceError : Any;
+      #setBootstrapNonce : Any;
+      #setLowCycleThreshold : Any;
+      #setProductCanisterIds : Any;
+      #setUpdateRateLimit : Any;
+      #unpause : Any;
+      #unregisterCanister : Any;
+    };
+  }) : Bool {
+    // CD-19 (cycle-drain audit 2026-12-16): these queries scan whole tables.
+    // Clients call them as queries, which cost us nothing; sent as an update
+    // one would run on every replica at our expense, so it is refused here.
+    switch msg {
+      case (#getMetrics _) return false;
+      case _ {};
+    };
     Inspect.accept(caller, arg, Inspect.MAX_ARG_BYTES)
   };
 

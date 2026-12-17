@@ -135,7 +135,46 @@ persistent actor Agent {
 
   // ─── Private Helpers ─────────────────────────────────────────────────────────
 
-  system func inspect({ caller : Principal; arg : Blob }) : Bool {
+  system func inspect({
+    caller : Principal;
+    arg : Blob;
+    msg : {
+      #addAdmin : Any;
+      #addContactReader : Any;
+      #addReview : Any;
+      #countVerifiedAgentsForCities : Any;
+      #deleteMyData : Any;
+      #getAgentsForCity : Any;
+      #getAllProfiles : Any;
+      #getMyProfile : Any;
+      #getProfile : Any;
+      #getProfilesByCounty : Any;
+      #getReviews : Any;
+      #initAdmins : Any;
+      #isVerifiedAgent : Any;
+      #metrics : Any;
+      #pause : Any;
+      #recordListingClose : Any;
+      #register : Any;
+      #removeAdmin : Any;
+      #removeContactReader : Any;
+      #revokeAgent : Any;
+      #setBootstrapNonce : Any;
+      #setCardOnFile : Any;
+      #setListingCanisterId : Any;
+      #setUpdateRateLimit : Any;
+      #unpause : Any;
+      #updateProfile : Any;
+      #verifyAgent : Any;
+    };
+  }) : Bool {
+    // CD-19 (cycle-drain audit 2026-12-16): these queries scan whole tables.
+    // Clients call them as queries, which cost us nothing; sent as an update
+    // one would run on every replica at our expense, so it is refused here.
+    switch msg {
+      case (#metrics _ or #getAllProfiles _ or #getProfilesByCounty _ or #getAgentsForCity _ or #countVerifiedAgentsForCities _) return false;
+      case _ {};
+    };
     Inspect.accept(caller, arg, Inspect.MAX_ARG_BYTES)
   };
 

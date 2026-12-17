@@ -13,6 +13,14 @@
  * derives nothing, a homeowner may reveal 10 times a day across all their
  * requests, and open 5 sealed-bid requests a day.
  *
+ * CD-19: a query sent as an update runs on every replica, at our cost, and
+ * nothing in query code is rate-limited. inspect now refuses that for the
+ * queries that scan whole tables; as queries they still answer.
+ *
+ * CD-25: quote's agent methods asked contractor about any caller before any
+ * local check, so every call cost an inter-canister call. A "not an agent"
+ * answer is now remembered for 10 minutes.
+ *
  * Run: cd tests/upgrade && npx vitest run cycle-drain-2026-12-16.canister.test.ts
  * (needs .dfx/local/canisters/{quote,payment,property,contractor,job}/*.wasm)
  */
@@ -35,7 +43,7 @@ function ok<T>(r: R<T>): T {
 }
 const errText = (r: R<unknown>) => ("err" in r ? JSON.stringify(r.err) : "ok");
 
-const CANISTERS = ["quote", "payment", "property", "contractor", "job"] as const;
+const CANISTERS = ["quote", "payment", "property", "contractor", "job", "photo"] as const;
 type Name = (typeof CANISTERS)[number];
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -291,6 +299,55 @@ describe("cycle-drain 2026-12-16", () => {
       for (let n = 1; n <= 5; n++) ok(await sealed(owner, pid, n));
       expect(errText(await sealed(owner, pid, 6))).toMatch(/5 sealed-bid requests a day/);
       ok(await request(owner, pid, 7)); // ordinary requests still have their own room
+    });
+  });
+
+  describe("CD-19: whole-table queries can't be sent as updates", () => {
+    // The same methods declared without `query`, as a caller sending them as
+    // update calls would.
+    const asUpdate = (name: Name, fields: Record<string, [IDL.Type[], IDL.Type[]]>) => {
+      const svc = () =>
+        IDL.Service(Object.fromEntries(Object.entries(fields).map(([m, [a, r]]) => [m, IDL.Func(a, r, [])])));
+      const a = pic.createActor<any>(svc as any, ids[name]);
+      a.setIdentity(createIdentity("cd19-caller"));
+      return a;
+    };
+    const refused = /inspect|reject|IC0516|rejected the message|canister_inspect_message/i;
+    const cases: Array<[Name, string, IDL.Type[], unknown[]]> = [
+      ["job", "getMetrics", [], []],
+      ["payment", "getSubscriptionStats", [], []],
+      ["contractor", "getAll", [], []],
+      ["property", "execute", [IDL.Text], [JSON.stringify({ start: "homes" })]],
+      ["photo", "getListingPhotoDataBatch", [IDL.Vec(IDL.Text)], [[]]],
+    ];
+
+    it.each(cases)("%s.%s is refused as an update and still answers as a query", async (name, method, args, values) => {
+      const upd = asUpdate(name, { [method]: [args, [IDL.Reserved]] });
+      await expect(upd[method](...values)).rejects.toThrow(refused);
+      const q = as(name, createIdentity("cd19-caller"));
+      await expect(q[method](...values)).resolves.toBeDefined();
+    });
+
+    it("leaves ordinary update calls alone", async () => {
+      const owner = createIdentity("cd19-owner");
+      await home(owner, "Free"); // registerProperty is an update
+    });
+  });
+
+  describe("CD-25: agent methods remember a caller who isn't an agent", () => {
+    it("asks contractor once, then answers from the cache", async () => {
+      const stranger = createIdentity("cd25-stranger");
+      expect(Object.keys((await as("quote", stranger).agentGetOpenRequests()).err)[0]).toBe("NotAuthorized");
+      await pic.stopCanister({ canisterId: ids.contractor, sender: CONTROLLER.getPrincipal() });
+      try {
+        // contractor is down, so a second lookup would be #Unavailable.
+        expect(Object.keys((await as("quote", stranger).agentGetOpenRequests()).err)[0]).toBe("NotAuthorized");
+        expect(Object.keys((await as("quote", createIdentity("cd25-other")).agentGetOpenRequests()).err)[0]).toBe(
+          "Unavailable",
+        );
+      } finally {
+        await pic.startCanister({ canisterId: ids.contractor, sender: CONTROLLER.getPrincipal() });
+      }
     });
   });
 });

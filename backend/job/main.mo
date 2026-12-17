@@ -286,7 +286,97 @@ persistent actor Job {
   /// Reject anonymous callers and zero-byte payloads before execution.
   /// Empty payload cannot be valid Candid for any method that takes a struct
   /// argument — these are probe / garbage calls that waste cycles.
-  system func inspect({ caller : Principal; arg : Blob }) : Bool {
+  system func inspect({
+    caller : Principal;
+    arg : Blob;
+    msg : {
+      #addAdmin : Any;
+      #addInboxRelay : Any;
+      #addJobPaper : Any;
+      #addNotifier : Any;
+      #addSensorCanister : Any;
+      #addTrustedCanister : Any;
+      #approveJobProposal : Any;
+      #builderImportJob : Any;
+      #createInviteToken : Any;
+      #createJob : Any;
+      #createJobProposal : Any;
+      #createSensorJob : Any;
+      #deleteMyData : Any;
+      #disableMyCalendarFeed : Any;
+      #dismissEmailDraft : Any;
+      #enableMyCalendarFeed : Any;
+      #execute : Any;
+      #getApiDoc : Any;
+      #getCalendarFeed : Any;
+      #getCertificationData : Any;
+      #getCloseoutsForProperty : Any;
+      #getInboxActivity : Any;
+      #getJob : Any;
+      #getJobByInviteToken : Any;
+      #getJobCloseouts : Any;
+      #getJobCostCategories : Any;
+      #getJobSnapshotsForProperty : Any;
+      #getJobsByOwner : Any;
+      #getJobsForProperties : Any;
+      #getJobsForProperty : Any;
+      #getJobsPendingMySignature : Any;
+      #getMetrics : Any;
+      #getMyCalendarFeed : Any;
+      #getMyCostSharing : Any;
+      #getMyEmailDrafts : Any;
+      #getMyInboxToken : Any;
+      #getMyReferralJobs : Any;
+      #getNotificationEvents : Any;
+      #getPendingProposals : Any;
+      #getReferralJobs : Any;
+      #getTrustedCanisters : Any;
+      #getUnattestedJobIds : Any;
+      #getVerifiedLocalCosts : Any;
+      #hasJobWithContractor : Any;
+      #linkContractor : Any;
+      #paperDocumentDeleted : Any;
+      #pause : Any;
+      #propertyTransferred : Any;
+      #publishMyCalendarEvents : Any;
+      #redeemInviteToken : Any;
+      #refreshContractorAttestation : Any;
+      #rejectJobProposal : Any;
+      #relayAddEmailDraft : Any;
+      #relayCheckInboxToken : Any;
+      #removeAdmin : Any;
+      #removeInboxRelay : Any;
+      #removeJobPaper : Any;
+      #removeNotifier : Any;
+      #removeTrustedCanister : Any;
+      #resetMyCalendarFeed : Any;
+      #resetMyInboxToken : Any;
+      #schema : Any;
+      #setBootstrapNonce : Any;
+      #setContractorCanisterId : Any;
+      #setCostSharing : Any;
+      #setFeeCanisterId : Any;
+      #setJobCostCategory : Any;
+      #setPaymentCanisterId : Any;
+      #setPermitStatus : Any;
+      #setPhotoCanisterId : Any;
+      #setPropertyCanisterId : Any;
+      #setReadRateLimit : Any;
+      #setUpdateRateLimit : Any;
+      #unpause : Any;
+      #updateJob : Any;
+      #updateJobStatus : Any;
+      #verifyJob : Any;
+      #waiverUploadTarget : Any;
+    };
+  }) : Bool {
+    // CD-19 (cycle-drain audit 2026-12-16): these queries scan whole tables.
+    // Clients call them as queries, which cost us nothing; sent as an update
+    // one would run on every replica at our expense, so it is refused here.
+    switch msg {
+      case (#getMetrics _) return false;
+      case _ {};
+    };
     Inspect.accept(caller, arg, Inspect.MAX_ARG_BYTES)
   };
 

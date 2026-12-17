@@ -46,6 +46,23 @@ accepted tradeoff: the window provides cycle-drain protection in steady
 state; the reset is bounded to the brief upgrade window and is preferable
 to unbounded stable-memory growth from accumulating stale principal entries.
 
+### Whole-table queries refused as updates (CD-19)
+
+Any query method can also be sent as a replicated update call, which runs on
+every node and is paid from the canister's cycles. Each canister's
+`system func inspect` takes the `msg` variant and refuses update-mode calls to
+its whole-table queries (metrics, stats, `getAll`, pages, OQL `execute`,
+listing-photo batches). The list lives in
+`scripts/ops/test/inspect-heavy-queries.test.mjs` (`HEAVY`), which fails when a
+canister's refusal block drifts from it, when `inspect` misses a public
+method, or when a client declaration calls a listed method without `query`
+mode. Small per-caller queries stay callable as updates, because the agent
+session lookups rely on that.
+
+quote also remembers, for 10 minutes, a caller that is not a linked contractor
+agent, so repeated `agent*` calls from strangers don't each cost a call to
+contractor (CD-25).
+
 ## TOCTOU / CallerGuard (payment.subscribe)
 
 `payment.subscribe()` makes two sequential inter-canister `await` calls

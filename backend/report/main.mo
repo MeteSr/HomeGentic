@@ -323,12 +323,12 @@ persistent actor Report {
       #getApiDoc : Any;
       #getAttestationKey : Any;
       #getBillsSummary : Any;
-      #getReportCloseout : Any;
       #getCertAttestation : Any;
       #getMetrics : Any;
       #getMyReports : Any;
       #getReport : Any;
       #getReportAttestation : Any;
+      #getReportCloseout : Any;
       #getReportScore : Any;
       #getRiskProfile : Any;
       #getTrustedCanisters : Any;
@@ -353,6 +353,13 @@ persistent actor Report {
       #verifyCert : Any;
     };
   }) : Bool {
+    // CD-19 (cycle-drain audit 2026-12-16): these queries scan whole tables.
+    // Clients call them as queries, which cost us nothing; sent as an update
+    // one would run on every replica at our expense, so it is refused here.
+    switch msg {
+      case (#getMetrics _) return false;
+      case _ {};
+    };
     let max = switch msg {
       case (#generateReport _) Inspect.MAX_UPLOAD_ARG_BYTES;
       // Buyers open shared links signed out, and getReport is an update (it

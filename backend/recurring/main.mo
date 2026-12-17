@@ -156,7 +156,40 @@ persistent actor Recurring {
   /// Reject anonymous callers and zero-byte payloads before execution.
   /// Empty payload cannot be valid Candid for any method that takes a struct
   /// argument — these are probe / garbage calls that waste cycles.
-  system func inspect({ caller : Principal; arg : Blob }) : Bool {
+  system func inspect({
+    caller : Principal;
+    arg : Blob;
+    msg : {
+      #addAdmin : Any;
+      #addVisitLog : Any;
+      #attachContractDoc : Any;
+      #createRecurringService : Any;
+      #deleteMyData : Any;
+      #execute : Any;
+      #getApiDoc : Any;
+      #getByProperty : Any;
+      #getMetrics : Any;
+      #getRecurringService : Any;
+      #getScheduleForProperties : Any;
+      #getVisitLogs : Any;
+      #pause : Any;
+      #removeAdmin : Any;
+      #schema : Any;
+      #setBootstrapNonce : Any;
+      #setPropertyCanisterId : Any;
+      #setReadRateLimit : Any;
+      #setUpdateRateLimit : Any;
+      #unpause : Any;
+      #updateStatus : Any;
+    };
+  }) : Bool {
+    // CD-19 (cycle-drain audit 2026-12-16): these queries scan whole tables.
+    // Clients call them as queries, which cost us nothing; sent as an update
+    // one would run on every replica at our expense, so it is refused here.
+    switch msg {
+      case (#getMetrics _) return false;
+      case _ {};
+    };
     Inspect.accept(caller, arg, Inspect.MAX_ARG_BYTES)
   };
 

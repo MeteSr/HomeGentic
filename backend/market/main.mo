@@ -318,7 +318,42 @@ persistent actor MarketIntelligence {
   /// Reject anonymous callers and zero-byte payloads before execution.
   /// Empty payload cannot be valid Candid for any method that takes a struct
   /// argument — these are probe / garbage calls that waste cycles.
-  system func inspect({ caller : Principal; arg : Blob }) : Bool {
+  system func inspect({
+    caller : Principal;
+    arg : Blob;
+    msg : {
+      #addAdmin : Any;
+      #analyzeCompetitivePosition : Any;
+      #computePropertyScore : Any;
+      #deleteMyData : Any;
+      #getMarketSnapshot : Any;
+      #getMetrics : Any;
+      #getMyScoreEncrypted : Any;
+      #getNeighborhoodPublicKey : Any;
+      #getVetkdKeyName : Any;
+      #getZipStats : Any;
+      #pause : Any;
+      #recommendValueAddingProjects : Any;
+      #recordMarketSnapshot : Any;
+      #removeAdmin : Any;
+      #setBootstrapNonce : Any;
+      #setJobCanisterId : Any;
+      #setListingCanisterId : Any;
+      #setPropertyCanisterId : Any;
+      #setReportCanisterId : Any;
+      #setUpdateRateLimit : Any;
+      #setVetkdKeyName : Any;
+      #submitScore : Any;
+      #unpause : Any;
+    };
+  }) : Bool {
+    // CD-19 (cycle-drain audit 2026-12-16): these queries scan whole tables.
+    // Clients call them as queries, which cost us nothing; sent as an update
+    // one would run on every replica at our expense, so it is refused here.
+    switch msg {
+      case (#getMetrics _) return false;
+      case _ {};
+    };
     Inspect.accept(caller, arg, Inspect.MAX_ARG_BYTES)
   };
 

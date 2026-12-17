@@ -281,7 +281,60 @@ persistent actor Payment {
   /// Reject anonymous callers and zero-byte payloads before execution.
   /// Empty payload cannot be valid Candid for any method that takes a struct
   /// argument — these are probe / garbage calls that waste cycles.
-  system func inspect({ caller : Principal; arg : Blob }) : Bool {
+  system func inspect({
+    caller : Principal;
+    arg : Blob;
+    msg : {
+      #addAdmin : Any;
+      #addStripeRelay : Any;
+      #addTrustedCanister : Any;
+      #adminActivateStripeSubscription : Any;
+      #adminGrantAgentCredits : Any;
+      #cancelSubscription : Any;
+      #configureStripe : Any;
+      #consumeAgentCredit : Any;
+      #createStripeCheckoutSession : Any;
+      #getAllPricing : Any;
+      #getMetrics : Any;
+      #getMyAgentCredits : Any;
+      #getMyHandoffGrant : Any;
+      #getMySubscription : Any;
+      #getPriceQuote : Any;
+      #getPricing : Any;
+      #getSubscriptionStats : Any;
+      #getTierForPrincipal : Any;
+      #getTrustedCanisters : Any;
+      #grantHandoffYear : Any;
+      #grantSubscription : Any;
+      #initAdmins : Any;
+      #isAdminPrincipal : Any;
+      #isStripeConfigured : Any;
+      #listPendingGifts : Any;
+      #listStripeRelays : Any;
+      #pause : Any;
+      #redeemGift : Any;
+      #removeAdmin : Any;
+      #removeStripeRelay : Any;
+      #removeTrustedCanister : Any;
+      #setAuditCanisterId : Any;
+      #setBootstrapNonce : Any;
+      #setUpdateRateLimit : Any;
+      #stripeActivateSubscription : Any;
+      #stripeDowngrade : Any;
+      #stripeGrantAgentCredits : Any;
+      #stripeRecordGift : Any;
+      #subscribe : Any;
+      #unpause : Any;
+      #verifyStripeSession : Any;
+    };
+  }) : Bool {
+    // CD-19 (cycle-drain audit 2026-12-16): these queries scan whole tables.
+    // Clients call them as queries, which cost us nothing; sent as an update
+    // one would run on every replica at our expense, so it is refused here.
+    switch msg {
+      case (#getMetrics _ or #getSubscriptionStats _) return false;
+      case _ {};
+    };
     Inspect.accept(caller, arg, Inspect.MAX_ARG_BYTES)
   };
 

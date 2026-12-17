@@ -403,7 +403,91 @@ persistent actor Listing {
   private let updateCallLimits : Map.Map<Text, (Nat, Int)>;
   private var maxUpdatesPerMin : Nat;
 
-  system func inspect({ caller : Principal; arg : Blob }) : Bool {
+  system func inspect({
+    caller : Principal;
+    arg : Blob;
+    msg : {
+      #acceptFsboOffer : Any;
+      #acceptProposal : Any;
+      #activateFsboListing : Any;
+      #addAdmin : Any;
+      #addListingPhoto : Any;
+      #addNotifier : Any;
+      #addPanorama : Any;
+      #addShowingRelay : Any;
+      #cancelBidRequest : Any;
+      #counterFsboOffer : Any;
+      #createBidRequest : Any;
+      #deactivateFsboListing : Any;
+      #deleteMyData : Any;
+      #discardFsboDraft : Any;
+      #flagPhotoForReview : Any;
+      #getBidProgress : Any;
+      #getBidRequest : Any;
+      #getCompsMedian : Any;
+      #getFsboDraft : Any;
+      #getFsboListing : Any;
+      #getFsboOffers : Any;
+      #getFsboPriceHistory : Any;
+      #getListingPhotos : Any;
+      #getMyBidRequests : Any;
+      #getMyProposals : Any;
+      #getNotificationEvents : Any;
+      #getOpenBidRequests : Any;
+      #getOpenBidRequestsPage : Any;
+      #getPanoramas : Any;
+      #getPhotoReviewState : Any;
+      #getPlatformFee : Any;
+      #getProposalsForRequest : Any;
+      #getReviewEligibility : Any;
+      #getShowingRequests : Any;
+      #getThread : Any;
+      #isFsboScoreHidden : Any;
+      #listActiveFsboListings : Any;
+      #listActiveFsboListingsPage : Any;
+      #logFsboOffer : Any;
+      #markListingFeePaid : Any;
+      #metrics : Any;
+      #pause : Any;
+      #postMessage : Any;
+      #propertyTransferred : Any;
+      #rejectFsboOffer : Any;
+      #relayRequestShowing : Any;
+      #removeAdmin : Any;
+      #removeListingPhoto : Any;
+      #removeNotifier : Any;
+      #removePanorama : Any;
+      #removeShowingRelay : Any;
+      #reorderListingPhotos : Any;
+      #requestShowing : Any;
+      #respondToShowing : Any;
+      #reviewPhoto : Any;
+      #saveFsboDraft : Any;
+      #setAgentCanisterId : Any;
+      #setBootstrapNonce : Any;
+      #setCompsMedian : Any;
+      #setFeeCanisterId : Any;
+      #setFsboScoreVisible : Any;
+      #setJobCanisterId : Any;
+      #setMarketCanisterId : Any;
+      #setPhotoCanisterId : Any;
+      #setPlatformFeeCents : Any;
+      #setPropertyCanisterId : Any;
+      #setReportCanisterId : Any;
+      #setUpdateRateLimit : Any;
+      #submitProposal : Any;
+      #unpause : Any;
+      #updateFsboPrice : Any;
+      #withdrawProposal : Any;
+    };
+  }) : Bool {
+    // CD-19 (cycle-drain audit 2026-12-16): these queries scan whole tables.
+    // Clients call them as queries, which cost us nothing; sent as an update
+    // one would run on every replica at our expense, so it is refused here.
+    switch msg {
+      case (#metrics _ or #listActiveFsboListings _ or #listActiveFsboListingsPage _ or #getOpenBidRequestsPage _) return false;
+      case _ {};
+    };
     Inspect.accept(caller, arg, Inspect.MAX_ARG_BYTES)
   };
 
