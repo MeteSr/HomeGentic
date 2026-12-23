@@ -58,8 +58,19 @@ describe("TermsOfServicePage", () => {
     expect(section).toHaveTextContent(/not your quote limit/i);
   });
 
-  it("shows the effective date of the agent terms", () => {
+  it("shows the effective date of the latest terms", () => {
     renderPage();
-    expect(screen.getByText(/Effective date: November 30, 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/Effective date: December 23, 2026/)).toBeInTheDocument();
+  });
+});
+
+describe("TermsOfServicePage — if HomeGentic shuts down", () => {
+  it("commits to notice, a read-only period and export", () => {
+    renderPage();
+    const section = screen.getByRole("heading", { name: /If HomeGentic Shuts Down/ }).closest("section")!;
+    expect(section).toHaveTextContent(/at least 90 days before/);
+    expect(section).toHaveTextContent(/read-only/);
+    expect(section).toHaveTextContent(/at least 12 months/);
+    expect(section).toHaveTextContent(/signed copies .* stay checkable/i);
   });
 });

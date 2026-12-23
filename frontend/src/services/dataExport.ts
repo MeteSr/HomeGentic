@@ -1,6 +1,8 @@
 /**
  * Settings → Privacy → Download My Data: everything the app holds for the
- * signed-in user, as a ZIP of data.json plus their photo files. It covers the
+ * signed-in user, as a ZIP of data.json plus their photo files, a printable
+ * house history and jobs spreadsheet per home, and a signed copy of every
+ * signed report they shared (checkable offline, without HomeGentic). It covers the
  * same canisters account deletion does (services/accountDeletion.ts), plus the
  * records deletion keeps (subscription), so "export your data" in the Privacy
  * Policy is true. Keep the two lists in step.
@@ -31,6 +33,9 @@ import { listingService } from "./listing";
 import { contractorService } from "./contractor";
 import { agentService } from "./agent";
 import { getNotificationPrefs, notificationsConfigured } from "./notificationPrefs";
+import { attestationService, toSignedCopy, NODE_SNIPPET } from "./attestation";
+import { houseHistoryHtml, jobsCsv, type HistoryHome } from "./houseHistory";
+import type { Job } from "./job";
 import { createZip, type ZipEntry } from "@/utils/zip";
 
 type Section<T> = { ok: T } | { error: string };
@@ -156,7 +161,7 @@ export async function collectMyData(
   };
 }
 
-/** Builds the ZIP: data.json, README.txt and photos/<propertyId>/<photoId>.<ext>. */
+/** Builds the ZIP: data.json, README.txt, homes/<id>/…, signed-copies/<id>/<token>.json and photos/<propertyId>/<photoId>.<ext>. */
 export async function buildExportZip(
   onProgress?: (step: string) => void,
   fetchImpl: typeof fetch = fetch,
@@ -188,12 +193,65 @@ export async function buildExportZip(
       }
     }
   }
+  // Readable copies of each home's record, and the signed copies behind its report links.
+  const readable: ZipEntry[] = [];
+  const signed: ZipEntry[] = [];
+  if ("ok" in data.properties) {
+    for (const p of data.properties.ok) {
+      const home = p.property as HistoryHome & { id: unknown };
+      const id = String(home.id);
+      const jobs = p.sections.jobs;
+      if (jobs && "ok" in jobs) {
+        const list = jobs.ok as Job[];
+        readable.push(
+          { name: `homes/${id}/house-history.html`, data: enc.encode(houseHistoryHtml(home, list, data.exportedAt)) },
+          { name: `homes/${id}/jobs.csv`, data: enc.encode(jobsCsv(list)) },
+        );
+      }
+      const links = p.sections.reportShareLinks;
+      if (links && "ok" in links) {
+        for (const { token } of links.ok as Array<{ token: string }>) {
+          onProgress?.("signed copies");
+          try {
+            const a = await attestationService.getForReport(token);
+            if (!a) continue; // an older link the canister never signed
+            const file = `signed-copies/${id}/${token.replace(/[^\w-]/g, "_")}.json`;
+            signed.push({ name: file, data: enc.encode(JSON.stringify(toSignedCopy(a), null, 2)) });
+          } catch {
+            data.failed.push(`signed copy ${token}`);
+          }
+        }
+      }
+    }
+  }
+  if (signed.length) {
+    signed.unshift({
+      name: "signed-copies/HOW-TO-CHECK.txt",
+      data: enc.encode(
+        "Each file here is a statement HomeGentic signed when you shared a report: exactly what\n" +
+          "the report showed, the signature, and the public key. A valid signature proves the\n" +
+          "statement came from HomeGentic's report canister and hasn't changed since. It doesn't\n" +
+          "prove the facts are true: jobs are signed by the homeowner and contractor, not inspected.\n\n" +
+          "To check one online, open homegentic.app/verify-record and choose the file.\n" +
+          "To check one with no HomeGentic server at all, rename it signed-copy.json and run this\n" +
+          "with Node.js in the same folder (any Ed25519 tool works too):\n\n" +
+          NODE_SNIPPET +
+          "\n",
+      ),
+    });
+  }
   const readme =
     "Your HomeGentic data, exported " +
     data.exportedAt +
     ".\n\n" +
-    "data.json holds your profile, subscription, homes and everything recorded on them\n" +
-    "(jobs, rooms, schedule, bills, recurring services, smart-home devices and events,\n" +
+    "homes/<home>/house-history.html is a printable history of each home's jobs; open it in\n" +
+    "any browser. homes/<home>/jobs.csv holds the same jobs for a spreadsheet.\n" +
+    (signed.length
+      ? "signed-copies/ holds a signed copy of each report you shared; HOW-TO-CHECK.txt explains\n" +
+        "how anyone can check one, with or without HomeGentic.\n"
+      : "") +
+    "data.json holds everything else: your profile, subscription, homes and everything recorded\n" +
+    "on them (jobs, rooms, schedule, bills, recurring services, smart-home devices and events,\n" +
     "report links, ownership history), your quote requests and quotes, listing requests\n" +
     "and proposals, contractor and agent profiles, and notification settings.\n" +
     "photos/ holds your photo files, one folder per home; each photo's entry in data.json\n" +
@@ -202,6 +260,8 @@ export async function buildExportZip(
   entries.unshift(
     { name: "data.json", data: enc.encode(JSON.stringify(data, jsonReplacer, 2)) },
     { name: "README.txt", data: enc.encode(readme) },
+    ...readable,
+    ...signed,
   );
   return { zip: createZip(entries), failed: data.failed };
 }

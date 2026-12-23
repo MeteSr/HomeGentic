@@ -814,7 +814,7 @@ export default function LandingPage() {
                 </div>
               </div>
               <p style={{ font: `400 13px/1.65 ${BODY}`, color: MUTED, textWrap: "pretty" as React.CSSProperties["textWrap"] }}>
-                Records are stored on the Internet Computer Protocol. Signed-off jobs can't be edited, shared reports are signed so anyone can check them, and your data is yours to export at any time.
+                Records are stored on the Internet Computer Protocol. Signed-off jobs can't be edited, shared reports are signed so anyone can check them, even without us, and your data is yours to export at any time. If we ever shut down, you get 90 days' notice and a year to take your records with you.
               </p>
             </div>
             <div style={{ display: "flex", gap: 64, flexWrap: "wrap" }}>

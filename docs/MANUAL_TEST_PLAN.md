@@ -697,7 +697,7 @@ saved.
 ### PRIV-05 — Download my data and delete account · P1 · Web
 | # | Step | Expected |
 |---|---|---|
-| 1 | Settings → Privacy → **Download My Data (ZIP)** | A ZIP of `data.json`, `README.txt` and the photo files; `data.json` holds the profile, subscription, quotes, and per home the jobs, rooms, bills, insurance policy and claims, inventory, house guide, HOA records, move-in plan and successor; anything that couldn't be read is listed under `failed` |
+| 1 | Settings → Privacy → **Download My Data (ZIP)** | A ZIP of `data.json`, `README.txt` and the photo files; `data.json` holds the profile, subscription, quotes, and per home the jobs, rooms, bills, insurance policy and claims, inventory, house guide, HOA records, move-in plan and successor; anything that couldn't be read is listed under `failed`. `homes/<id>/house-history.html` opens in a browser and lists the home's jobs, `homes/<id>/jobs.csv` opens in a spreadsheet, and for each report you shared `signed-copies/<id>/<token>.json` checks as valid on `/verify-record` and with the command in `signed-copies/HOW-TO-CHECK.txt` |
 | 2 | Under "Delete your account", delete a throwaway account | Asks to confirm, then "Your account has been deleted"; the account's homes and records no longer load |
 
 ---

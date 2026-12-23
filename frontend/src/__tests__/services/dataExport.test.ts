@@ -90,7 +90,17 @@ vi.mock("@/services/billService", () => ({
   },
 }));
 vi.mock("@/services/recurringService", () => ({ recurringService: { getByProperty: async () => [] } }));
-vi.mock("@/services/report", () => ({ reportService: { listShareLinks: async () => [{ token: "t" }] } }));
+vi.mock("@/services/report", () => ({ reportService: { listShareLinks: async () => [{ token: "t" }, { token: "unsigned" }] } }));
+vi.mock("@/services/attestation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/attestation")>()),
+  attestationService: {
+    // A signed report link, and an older one the canister never signed.
+    getForReport: async (token: string) =>
+      token === "t"
+        ? { message: '{"kind":"report"}', signature: new Uint8Array(64).fill(1), publicKey: new Uint8Array(32).fill(2), keyName: "key_1", signedAt: 0 }
+        : null,
+  },
+}));
 vi.mock("@/services/quote", () => ({
   quoteService: { getRequests: async () => [{ id: "Q1" }], getMyBids: async () => [] },
 }));
@@ -139,7 +149,25 @@ describe("data export", () => {
   it("covers the account and every home, with photo files named in data.json", async () => {
     const { zip, failed } = await buildExportZip(undefined, fakeFetch);
     const files = unzip(zip);
-    expect([...files.keys()]).toEqual(["data.json", "README.txt", "photos/7/PHOTO_1.jpg"]);
+    expect([...files.keys()]).toEqual([
+      "data.json",
+      "README.txt",
+      "homes/7/house-history.html",
+      "homes/7/jobs.csv",
+      "signed-copies/HOW-TO-CHECK.txt",
+      "signed-copies/7/t.json",
+      "photos/7/PHOTO_1.jpg",
+    ]);
+    const text = (name: string) => new TextDecoder().decode(files.get(name));
+    // Readable without HomeGentic: a printable history and a spreadsheet per home.
+    expect(text("homes/7/house-history.html")).toContain("12 Elm St");
+    expect(text("homes/7/jobs.csv").split("\n")[1]).toContain("JOB_1");
+    // Each signed report comes as a signed copy anyone can check offline.
+    const copy = JSON.parse(text("signed-copies/7/t.json"));
+    expect(copy).toMatchObject({ format: "homegentic.signed-record", keyName: "key_1", message: '{"kind":"report"}' });
+    expect(copy.publicKey).toBe("02".repeat(32));
+    expect(text("signed-copies/HOW-TO-CHECK.txt")).toContain("node -e");
+    expect(text("README.txt")).toContain("house-history.html");
     expect([...files.get("photos/7/PHOTO_1.jpg")!]).toEqual([1, 2, 3]);
     const data = JSON.parse(new TextDecoder().decode(files.get("data.json")));
     expect(Object.keys(data.account)).toEqual([

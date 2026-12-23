@@ -20,7 +20,7 @@ const F = {
   mono:    "'JetBrains Mono', monospace",
 };
 
-const EFFECTIVE_DATE = "November 30, 2026";
+const EFFECTIVE_DATE = "December 23, 2026";
 
 interface Section {
   id: string;
@@ -202,6 +202,17 @@ const SECTIONS: Section[] = [
       <>
         <p>These Terms are governed by and construed in accordance with the laws of the State of Florida, without regard to its conflict of law principles. You consent to the exclusive jurisdiction of the state and federal courts located in Florida for any dispute arising under these Terms.</p>
         <p>Before filing any legal action, you agree to first contact us at <a href="mailto:legal@homegentic.app" style={{ color: C.blue }}>legal@homegentic.app</a> and attempt to resolve the dispute informally for at least 30 days.</p>
+      </>
+    ),
+  },
+  {
+    id: "shutdown",
+    title: "If HomeGentic Shuts Down",
+    body: (
+      <>
+        <p>If we decide to stop operating HomeGentic, we will email the address on your account at least 90 days before we stop accepting new records. From that date the service will be read-only, and you will be able to sign in, view and export Your Content for at least 12 months.</p>
+        <p>Signed copies of reports you exported stay checkable after that, because checking one needs only the public key it contains (see <Link to="/verify-record" style={{ color: C.blue }}>Verify a record</Link>).</p>
+        <p>This section does not apply when we close a single account under the Termination section below.</p>
       </>
     ),
   },

@@ -31,11 +31,15 @@ const FAQS: FaqItem[] = [
   },
   {
     q: "Is my maintenance data private?",
-    a: "Your records are stored on the Internet Computer, and only you and the people you share them with can see them. You choose what to share and with whom. Reports are only accessible to people you give the link to.",
+    a: "Your records are stored on the Internet Computer. Inside HomeGentic, only you and the people you share them with can see them. You choose what to share and with whom, and reports are only open to people you give the link to. As with any online service, the machines that run the Internet Computer store it in order to serve it to you.",
   },
   {
     q: "What happens to my data if HomeGentic shuts down?",
-    a: "You can export your full record as a file at any time from Settings → Privacy, so keep a copy. Your records live in canisters that HomeGentic runs and pays for on the Internet Computer, so they depend on HomeGentic keeping those canisters running.",
+    a: "Your records live in canisters that HomeGentic runs and pays for on the Internet Computer, so day to day they depend on HomeGentic keeping them running. If HomeGentic ever shuts down, we'll email you at least 90 days before. The app then goes read-only, and you can still sign in, view and export everything for at least 12 months after that. You can export at any time from Settings → Privacy. The export includes a printable house history and a spreadsheet for each home, and a signed copy of each report you shared, which anyone can check with or without HomeGentic.",
+  },
+  {
+    q: "Do I have to keep paying to keep my records?",
+    a: "No. Keeping your records, exporting them, checking a signed copy, and handing the record to your buyer at closing are free on every plan, including Free. If you stop paying for Pro, nothing you've recorded is deleted or locked.",
   },
   {
     q: "How is HomeGentic different from a spreadsheet or Google Drive folder?",

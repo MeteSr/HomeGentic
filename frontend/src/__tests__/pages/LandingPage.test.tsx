@@ -208,3 +208,12 @@ describe("LandingPage — voice demo under reduced motion", () => {
     }
   });
 });
+
+describe("LandingPage — what happens to your records", () => {
+  it("footer says reports can be checked without us and what happens if we shut down", () => {
+    renderPage();
+    const line = screen.getByText(/Records are stored on the Internet Computer Protocol/);
+    expect(line).toHaveTextContent(/anyone can check them, even without us/);
+    expect(line).toHaveTextContent(/90 days' notice and a year to take your records with you/);
+  });
+});

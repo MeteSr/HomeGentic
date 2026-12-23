@@ -207,3 +207,13 @@ describe("Privacy tab — contractor", () => {
     expect(mockToastError).toHaveBeenCalledWith("Create your contractor profile first");
   });
 });
+
+describe("Privacy tab — export", () => {
+  it("says the export includes a printable history and signed copies", async () => {
+    report.getAllowPublicReports.mockResolvedValue(false);
+    renderPrivacyTab();
+    const text = await screen.findByText(/Download everything your account holds/);
+    expect(text).toHaveTextContent(/printable house history and a spreadsheet of jobs for each home/);
+    expect(text).toHaveTextContent(/signed copy of each report you shared/);
+  });
+});
