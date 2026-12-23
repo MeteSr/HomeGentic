@@ -16,7 +16,7 @@
  *  QP.6 a referral fee settled another way first is reported for refund
  *  QP.7 getJobPayments shows a payment only to its homeowner, contractor and
  *       the relay; getPayoutReady and getMyPayoutAccount
- *  QP.8 payments survive an upgrade; deleteMyData drops them
+ *  QP.8 payments survive an upgrade; deleteMyData keeps the payment record
  *  QP.9 S-1 (security audit 2026-11-30): when the fee canister fails while
  *       a payment is marked Paid, the retried event settles the referral fee
  *       (and keeps reporting a refund that is still owed)
@@ -31,6 +31,8 @@
  *  QP.14 ICPSwap audit F5: a job whose referral fee is more than the bid
  *       can't be paid in the app (Stripe would refuse the checkout), and the
  *       hold it took is released; a fee equal to the bid still can
+ *  QP.15 SA-6 (security audit 2026-12-23): deleting an account while a bank
+ *       payment is clearing doesn't stop it from settling
  *
  * Run: cd tests/upgrade && npx vitest run quote-payments.canister.test.ts
  * (needs .dfx/local/canisters/{quote,fee}/*.wasm)
@@ -318,7 +320,7 @@ describe("quote: paying a contractor in the app", () => {
     ]);
   });
 
-  it("QP.8 payments survive an upgrade, and deleteMyData drops them", async () => {
+  it("QP.8 payments survive an upgrade, and an account deletion leaves the payment record until it has settled or failed", async () => {
     const q = await acceptedQuote(pro);
     ok(await as("quote", relay).relayPrepareJobPayment(q, owner.getPrincipal()));
     ok(await as("quote", relay).relayRecordJobPayment(q, owner.getPrincipal(), { Bank: null }, REFERRAL, "cs_8"));
@@ -328,8 +330,30 @@ describe("quote: paying a contractor in the app", () => {
     ok(await as("quote", pro).deleteMyData());
     expect(await as("quote", pro).getMyPayoutAccount()).toEqual([]);
     ok(await as("quote", owner).deleteMyData());
-    expect(await as("quote", admin).getJobPayments([q])).toEqual([]);
+    expect(await as("quote", relay).getJobPayments([q])).toEqual(before);
+    expect(await as("quote", owner).getJobPayments([q])).toEqual([]);
   });
+
+  it("QP.15 SA-6: a payment that clears after the homeowner deletes their account still settles", async () => {
+    // QP.8 deleted the contractor's payout account.
+    ok(await as("quote", relay).relaySetPayoutAccount(pro.getPrincipal(), account()));
+    const [clears, fails] = [await acceptedQuote(pro), await acceptedQuote(pro)];
+    for (const q of [clears, fails]) {
+      ok(await as("quote", relay).relayPrepareJobPayment(q, owner.getPrincipal()));
+      ok(await as("quote", relay).relayRecordJobPayment(q, owner.getPrincipal(), { Bank: null }, REFERRAL, `cs_${q}`));
+    }
+    ok(await as("quote", relay).relayUpdateJobPayment(fails, `cs_${fails}`, { Failed: null }, ""));
+    ok(await as("quote", owner).deleteMyData());
+
+    const paid = ok<any>(await as("quote", relay).relayUpdateJobPayment(clears, `cs_${clears}`, { Paid: null }, "pi_late"));
+    expect(tag(paid.payment.status)).toBe("Paid");
+    expect(tag((await referralFee(clears)).status)).toBe("Paid");
+    expect((await as("quote", pro).getJobPayments([clears])).map((p: any) => tag(p.status))).toEqual(["Paid"]);
+    // Nothing is owed on a payment that had already failed, so it goes.
+    expect(await as("quote", relay).getJobPayments([fails])).toEqual([]);
+  });
+
+
   it("QP.9 a referral fee left unsettled by a fee-canister failure is settled on the retry", async () => {
     // QP.8 deleted the contractor's payout account.
     ok(await as("quote", relay).relaySetPayoutAccount(pro.getPrincipal(), account()));

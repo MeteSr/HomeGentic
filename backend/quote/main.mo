@@ -2421,6 +2421,16 @@ persistent actor Quote {
     };
   };
 
+  /// Forget the payment on a deleted quote only once nothing can come of it.
+  func dropFailedPayment(quoteId : Text) {
+    switch (jobPayments.get(quoteId)) {
+      case (?p) { if (p.status != #Failed) return };
+      case null {};
+    };
+    jobPayments.remove(quoteId);
+    checkoutAttempts.remove(quoteId);
+  };
+
   /// Account deletion: removes everything this canister holds for the caller.
   /// Returns how many records were removed.
   ///
@@ -2433,7 +2443,10 @@ persistent actor Quote {
   ///     who bid what.
   ///   - Push-outbox events addressed to the caller or about deleted records.
   ///
-  /// Kept on purpose: the caller's entries in contractorRateLimits /
+  /// Kept on purpose: records of in-app payments that settled or may still
+  /// settle (SA-6: a bank payment clears days later, and the contractor and
+  /// the referral fee depend on it), which only the contractor, admins and the
+  /// payment relay can read afterwards; and the caller's entries in contractorRateLimits /
   /// updateCallLimits (rate-limit windows; deleting them would reset limits).
   public shared(msg) func deleteMyData() : async Result.Result<Nat, Error> {
     switch (requireActive(msg.caller)) { case (#err(e)) return #err(e); case _ {} };
@@ -2455,8 +2468,7 @@ persistent actor Quote {
         visitBookings.remove(qid);
         quoteSentByAgent.remove(qid);
         visitOfferedByAgent.remove(qid);
-        jobPayments.remove(qid);
-        checkoutAttempts.remove(qid);
+        dropFailedPayment(qid);
         deletedRefs.add(qid);
         removed += 1;
       };

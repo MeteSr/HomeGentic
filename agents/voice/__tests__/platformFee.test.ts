@@ -9,10 +9,12 @@
  *      logged for a refund instead
  * PF.3 S-8 (security audit 2026-11-30): one checkout per fee; a start while
  *      one is open returns it, and a completed one blocks another
+ * PF.6 SA-5: money for an award that fell through, or under the fee, is
+ *      refunded, and the fee can then be paid again
  * PF.4 S-8: the payment is reported with its PaymentIntent; a second payment
  *      for a fee that's already paid is refunded in full
  */
-import { describe, it, expect, jest } from "@jest/globals";
+import { describe, it, expect, jest, beforeEach, afterEach } from "@jest/globals";
 import * as serviceErrors from "../src/serviceErrors";
 import {
   startPlatformFeeCheckout,
@@ -259,5 +261,97 @@ describe("PF.5 the amount paid must cover the fee (ICPSwap audit F6)", () => {
     await settlePlatformFee(paid(39_900), ledger(FEE, true, { err: "a different bid", retry: false }));
     expect(sent.join("\n")).toMatch(/platform-fee: .*refund/i);
     error.mockRestore();
+  });
+});
+
+describe("PF.6 money that can't be used goes back (SA-5, security audit 2026-12-23)", () => {
+  const META = { type: "platform_fee", feeId: "FEE_1", proposalId: "PROP_1" };
+  const paid = (amount_total = 39_900) => ({
+    id: "cs_paid",
+    metadata: META,
+    payment_status: "paid",
+    amount_total,
+    currency: "usd",
+    payment_intent: "pi_late",
+  });
+  const refunds = (create: (...a: any[]) => Promise<unknown> = async () => ({ id: "re_1" })) => ({
+    refunds: { create: jest.fn(create) },
+  });
+  let error: ReturnType<typeof jest.spyOn>;
+  let sent: string[];
+  beforeEach(() => {
+    error = jest.spyOn(console, "error").mockImplementation(() => {}) as any;
+    sent = [];
+    serviceErrors._reset();
+    serviceErrors._setSender(async (e) => {
+      sent.push(`${e.errorType}: ${e.message}`);
+    });
+  });
+  afterEach(() => error.mockRestore());
+
+  it("refunds a payment for an award that fell through, and frees the checkout for another bid", async () => {
+    const s = refunds();
+    const store = sessionStore({ FEE_1: "cs_paid" });
+    const l = ledger(FEE, true, { err: "InvalidInput: Request is no longer open", retry: false });
+    expect(await settlePlatformFee(paid(), l, s, store)).toBe(true);
+    expect(s.refunds.create).toHaveBeenCalledWith({ payment_intent: "pi_late" }, { idempotencyKey: "pf-void-pi_late" });
+    expect(await store.get("FEE_1")).toBeFalsy();
+    expect(sent).toEqual([]);
+  });
+
+  it("refunds an underpayment and lets the agent pay the right amount", async () => {
+    const s = refunds();
+    const store = sessionStore({ FEE_1: "cs_paid" });
+    const l = ledger();
+    expect(await settlePlatformFee(paid(100), l, s, store)).toBe(true);
+    expect(l.markPaid).not.toHaveBeenCalled();
+    expect(s.refunds.create).toHaveBeenCalledTimes(1);
+    expect(await store.get("FEE_1")).toBeFalsy();
+  });
+
+  it("leaves a newer checkout for the same fee alone", async () => {
+    const store = sessionStore({ FEE_1: "cs_newer" });
+    await settlePlatformFee(paid(), ledger(FEE, true, { err: "a different bid", retry: false }), refunds(), store);
+    expect(await store.get("FEE_1")).toBe("cs_newer");
+  });
+
+  it("treats a payment someone already refunded as done", async () => {
+    const s = refunds(async () => {
+      throw Object.assign(new Error("already refunded"), { code: "charge_already_refunded" });
+    });
+    expect(await settlePlatformFee(paid(), ledger(FEE, true, { err: "a different bid", retry: false }), s)).toBe(true);
+  });
+
+  it("throws when Stripe can't refund right now, so the event is retried", async () => {
+    const s = refunds(async () => {
+      throw new Error("Stripe is down");
+    });
+    await expect(
+      settlePlatformFee(paid(), ledger(FEE, true, { err: "a different bid", retry: false }), s),
+    ).rejects.toThrow(/Stripe is down/);
+  });
+
+  it("asks a person to refund a payment that names no PaymentIntent", async () => {
+    const s = refunds();
+    await settlePlatformFee({ ...paid(), payment_intent: null }, ledger(FEE, true, { err: "a different bid", retry: false }), s);
+    expect(s.refunds.create).not.toHaveBeenCalled();
+    expect(sent.join("\n")).toMatch(/platform-fee: .*refund/i);
+  });
+
+  it("doesn't hand the newly chosen agent the checkout opened for the previous bid", async () => {
+    const s = {
+      checkout: {
+        sessions: {
+          create: jest.fn(async (_a: any) => ({ id: "cs_new", url: "https://checkout.stripe.test/new" })),
+          retrieve: jest.fn(async (id: string) => ({ id, status: "open", url: "https://checkout.stripe.test/old", metadata: { proposalId: "PROP_0" } })),
+          expire: jest.fn(async (id: string) => ({ id, status: "expired" })),
+        },
+      },
+    };
+    const store = sessionStore({ FEE_1: "cs_old" });
+    const out = await startPlatformFeeCheckout(AGENT, "PROP_1", "https://app.test", s, ledger(), store);
+    expect(out.body).toEqual({ url: "https://checkout.stripe.test/new" });
+    expect(s.checkout.sessions.expire).toHaveBeenCalledWith("cs_old");
+    expect(await store.get("FEE_1")).toBe("cs_new");
   });
 });

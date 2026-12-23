@@ -287,4 +287,53 @@ describe("payment: Stripe relay, gifts and agent credits", () => {
       expect(ok<bigint>(await as(relay).stripeGrantAgentCredits(u.getPrincipal(), 5n, `credits:cs_test_${++n}`))).toBe(5n);
     });
   });
+
+  // SA-11: a refund or a chargeback takes back what the payment bought.
+  describe("reversed payments (SA-11)", () => {
+    const token = () => `cs_test_rev${++n}abc`;
+
+    it("removes a credit pack once, never below zero, and it can't be granted again", async () => {
+      const u = user();
+      const [a, b] = [`credits:cs_test_${++n}`, `credits:cs_test_${++n}`];
+      ok(await as(relay).stripeGrantAgentCredits(u.getPrincipal(), 25n, a));
+      ok(await as(relay).stripeGrantAgentCredits(u.getPrincipal(), 10n, b));
+      expect(errOf(await as(u).stripeRevokeAgentCredits(u.getPrincipal(), 25n, a))).toBe("NotAuthorized");
+      expect(ok<bigint>(await as(relay).stripeRevokeAgentCredits(u.getPrincipal(), 25n, a))).toBe(10n);
+      expect(ok<bigint>(await as(relay).stripeRevokeAgentCredits(u.getPrincipal(), 25n, a))).toBe(10n);   // refund, then dispute
+      expect(errOf(await as(relay).stripeGrantAgentCredits(u.getPrincipal(), 25n, a))).toBe("InvalidInput");
+      ok(await as(relay).consumeAgentCredit(u.getPrincipal()));
+      expect(ok<bigint>(await as(relay).stripeRevokeAgentCredits(u.getPrincipal(), 10n, b))).toBe(0n);
+      expect(await as(u).getMyAgentCredits()).toBe(0n);
+    });
+
+    it("a pack refunded before it was granted is never granted, and another buyer's pack is left alone", async () => {
+      const [u, v] = [user(), user()];
+      const early = `credits:cs_test_${++n}`;
+      expect(ok<bigint>(await as(relay).stripeRevokeAgentCredits(u.getPrincipal(), 25n, early))).toBe(0n);
+      expect(errOf(await as(relay).stripeGrantAgentCredits(u.getPrincipal(), 25n, early))).toBe("InvalidInput");
+      const theirs = `credits:cs_test_${++n}`;
+      ok(await as(relay).stripeGrantAgentCredits(v.getPrincipal(), 25n, theirs));
+      expect(errOf(await as(relay).stripeRevokeAgentCredits(u.getPrincipal(), 25n, theirs))).toBe("InvalidInput");
+      expect(await as(v).getMyAgentCredits()).toBe(25n);
+    });
+
+    it("voids a gift nobody has redeemed, for good; a redeemed one is left for a person to decide", async () => {
+      const u = user();
+      const unused = token();
+      ok(await as(relay).stripeRecordGift(unused, { Pro: null }, { Yearly: null }, GIFT_META));
+      expect(errOf(await as(u).stripeVoidGift(unused))).toBe("NotAuthorized");
+      expect(ok<boolean>(await as(relay).stripeVoidGift(unused))).toBe(true);
+      expect(ok<boolean>(await as(relay).stripeVoidGift(unused))).toBe(true);
+      // The success page or a late webhook can't put it back.
+      expect(errOf(await as(relay).stripeRecordGift(unused, { Pro: null }, { Yearly: null }, GIFT_META))).toBe("InvalidInput");
+      expect(errOf(await as(u).redeemGift(unused))).toBe("NotFound");
+
+      const used = token();
+      ok(await as(relay).stripeRecordGift(used, { Pro: null }, { Yearly: null }, GIFT_META));
+      ok(await as(u).redeemGift(used));
+      expect(ok<boolean>(await as(relay).stripeVoidGift(used))).toBe(false);
+      expect(tierOf(await pay.getTierForPrincipal(u.getPrincipal()))).toBe("Pro");
+      expect(errOf(await as(relay).stripeVoidGift("nope"))).toBe("InvalidInput");
+    });
+  });
 });

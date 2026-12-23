@@ -230,7 +230,7 @@ export const idlFactory = ({ IDL }: any) => {
     addShowingRelay: IDL.Func([IDL.Principal], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
     removeShowingRelay: IDL.Func([IDL.Principal], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
     // Property canister only: a claimed transfer takes the FSBO listing down.
-    propertyTransferred: IDL.Func([IDL.Text], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
+    propertyTransferred: IDL.Func([IDL.Text, IDL.Opt(IDL.Principal)], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
     getShowingRequests: IDL.Func([IDL.Text], [IDL.Variant({ ok: IDL.Vec(ShowingRequest), err: Error })], ["query"]),
     respondToShowing: IDL.Func([IDL.Text, IDL.Text, ShowingResponse], [ShowingResult], []),
     logFsboOffer: IDL.Func([IDL.Text, FsboOfferInput], [OfferResult], []),

@@ -50,6 +50,7 @@ import { resolveSessionPrincipal, SESSION_HEADER } from "./session";
 import { resolveTier } from "./tier";
 import { lookupRentcast } from "./rentcast";
 import { handleBidtolist, scheduledBidtolist } from "./bidtolist";
+import { canisterReversalLedger, creditPackRef, handlePaymentReversal } from "./paymentReversals";
 import { canisterPlatformFeeLedger, settlePlatformFee, startPlatformFeeCheckout } from "./platformFee";
 import { canisterLedger, startCardSetup, saveCardFromSession, markInvoicePaid, markPaymentIntentPaid, chargeDueFees } from "./referralFees";
 import {
@@ -1620,15 +1621,9 @@ Rules:
     if (!sk) return json({ error: "Payments are not configured" }, 500, cors);
     const { proposalId } = await readJsonBody<{ proposalId?: string }>(request);
     try {
-      // S-8: the session each fee's checkout opened, for a day (Checkout
-      // sessions expire after 24 hours).
-      const feeSessions = {
-        get: (feeId: string) => env.RATE_LIMIT.get(`pfee:session:${feeId}`),
-        set: (feeId: string, id: string) => env.RATE_LIMIT.put(`pfee:session:${feeId}`, id, { expirationTtl: 86_400 }),
-      };
       const out = await startPlatformFeeCheckout(
         sessionPrincipal!, String(proposalId ?? ""), env.FRONTEND_ORIGIN, await stripeClient(sk), canisterPlatformFeeLedger(),
-        feeSessions,
+        feeSessions(env),
       );
       return json(out.body, out.status, cors);
     } catch (err) {
@@ -1805,6 +1800,7 @@ Rules:
     const rawBody = new Uint8Array(await readBodyBytes(request, MAX_WEBHOOK_BYTES));
     let event: any;
     let stripe: any;
+    let viaConnect = false;
     try {
       const Stripe = (await import("stripe")).default;
       stripe = new Stripe(env.STRIPE_SECRET_KEY);
@@ -1817,12 +1813,24 @@ Rules:
           event = await stripe.webhooks.constructEventAsync(
             rawBody, sig, secret, undefined, Stripe.createSubtleCryptoProvider(),
           );
+          viaConnect = secret !== webhookSecret;
           break;
         } catch { /* try the next secret */ }
       }
       if (!event) throw new Error("no secret matched");
     } catch {
       return json({ error: "Webhook signature verification failed" }, 400, cors);
+    }
+
+    // SA-10: a connected account's events are about its own business, whose
+    // objects and metadata it controls. All we take from one is that its payout
+    // account changed.
+    if (viaConnect || event.account) {
+      const ownAccount = event.type === "account.updated" && event.data?.object?.id === event.account;
+      if (!ownAccount) {
+        logger.warn("stripe-webhook", "ignored a connected account's event", { type: event.type });
+        return json({ received: true, ignored: true }, 200, cors);
+      }
     }
 
     // Skip redeliveries of an event we've already processed (activations are
@@ -1907,8 +1915,14 @@ Rules:
         case "checkout.session.async_payment_failed":
         case "checkout.session.expired": {
           if (event.type === "checkout.session.async_payment_succeeded"
-              && await settlePlatformFee(event.data.object, canisterPlatformFeeLedger(), stripe)) break;
+              && await settlePlatformFee(event.data.object, canisterPlatformFeeLedger(), stripe, feeSessions(env))) break;
           await handleJobPaymentEvent(event.type, event.data.object, stripe, canisterPaymentLedger());
+          break;
+        }
+        // SA-11: money that went back takes what it bought with it.
+        case "charge.refunded":
+        case "charge.dispute.created": {
+          await handlePaymentReversal(event.type, event.data.object, stripe, canisterReversalLedger());
           break;
         }
         case "account.updated": {
@@ -1917,7 +1931,7 @@ Rules:
         }
         case "checkout.session.completed": {
           const session = event.data.object;
-          if (await settlePlatformFee(session, canisterPlatformFeeLedger(), stripe)) {
+          if (await settlePlatformFee(session, canisterPlatformFeeLedger(), stripe, feeSessions(env))) {
             // Bid to List platform fee (src/platformFee.ts).
           } else if (session.metadata?.type === "job_payment") {
             await handleJobPaymentEvent(event.type, session, stripe, canisterPaymentLedger());
@@ -2242,10 +2256,22 @@ async function registerGift(session: any, env: Env): Promise<void> {
   }, env);
 }
 
+/**
+ * S-8: the checkout session each platform fee opened, for a day (Checkout
+ * sessions expire after 24 hours).
+ */
+function feeSessions(env: Env) {
+  const key = (feeId: string) => `pfee:session:${feeId}`;
+  return {
+    get: (feeId: string) => env.RATE_LIMIT.get(key(feeId)),
+    set: (feeId: string, id: string) => env.RATE_LIMIT.put(key(feeId), id, { expirationTtl: 86_400 }),
+  };
+}
+
 /** Grant a credit pack once per checkout session. Returns false on a replay. */
 async function grantCreditPack(sessionId: string, principal: string, packSize: number): Promise<boolean> {
   try {
-    await grantAgentCreditsOnce(principal, packSize, `credits:${sessionId}`);
+    await grantAgentCreditsOnce(principal, packSize, creditPackRef(sessionId));
     return true;
   } catch (e) {
     if (e instanceof AlreadyConsumedError) return false;

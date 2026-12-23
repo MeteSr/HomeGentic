@@ -252,6 +252,49 @@ describe("listing photos and Bid to List on real canisters", () => {
       expect((await as("agent", mallory).getReviews(agentA.getPrincipal())).map((r: any) => r.rating)).toEqual([5n]);
     });
 
+    // SA-5: money for an award that can no longer happen is refused for good
+    // (the Worker refunds it), and the fee never stays marked Paid.
+    describe("a payment that arrives after the award fell through", () => {
+      const request = async (address: string) => ok<any>(await as("listing", mallory).createBidRequest(
+        mallorysHome, address, "Orlando", "Orange", "32801", "mallory@example.com",
+        [3n], [2n], [1800n], BigInt(Date.now() + 30 * DAY_MS) * 1_000_000n, [], "", { Seven: null },
+      )).id as string;
+      const bid = async (who: Identity, req: string) => ok<any>(await as("listing", who).submitProposal(
+        req, 250n, 450_000_00n, "Comparable sales support this price.", "Open houses", ["Pro photos"], 30n, [], 0n, "Cover",
+      )).id as string;
+      const pay = (feeId: string, proposalId: string, ref: string) =>
+        as("fee", stripeRelay).relayMarkPlatformFeePaidBy(feeId, proposalId, ref);
+      const feeStatus = async (req: string) => Object.keys((await as("fee", admin).getFeeForRequest(req))[0].status)[0];
+
+      it("waives the fee when the seller cancelled the request during checkout", async () => {
+        const req = await request("7 Bay Street");
+        const mine = await bid(agentA, req);
+        const feeId = ok<string>(await as("listing", mallory).acceptProposal(mine));
+        ok(await as("listing", mallory).cancelBidRequest(req));
+        expect(errKey(await pay(feeId, mine, "pi_cancelled"))).toBe("InvalidInput");
+        expect(await feeStatus(req)).toBe("Waived");
+        expect(errText(await pay(feeId, mine, "pi_cancelled"))).toMatch(/waived/);   // webhook retry
+        expect(await feeStatus(req)).toBe("Waived");
+      });
+
+      it("lets the seller choose another bid after the chosen agent withdrew", async () => {
+        ok(await as("agent", admin).verifyAgent(agentB.getPrincipal()));
+        const req = await request("7 Bay Street, Unit 2");
+        const [first, second] = [await bid(agentA, req), await bid(agentB, req)];
+        const feeId = ok<string>(await as("listing", mallory).acceptProposal(first));
+        ok(await as("listing", agentA).withdrawProposal(first));
+        expect(errKey(await pay(feeId, first, "pi_withdrawn"))).toBe("InvalidInput");
+        expect(await feeStatus(req)).toBe("Waived");
+
+        expect(ok<string>(await as("listing", mallory).acceptProposal(second))).toBe(feeId);
+        expect(await feeStatus(req)).toBe("Owed");
+        expect(errText(await pay(feeId, first, "pi_withdrawn"))).toMatch(/different bid/);
+        ok(await pay(feeId, second, "pi_second_agent"));
+        expect(await feeStatus(req)).toBe("Paid");
+        expect(ok<any>(await as("listing", agentB).getBidRequest(req)).address).toBe("7 Bay Street, Unit 2");
+      });
+    });
+
     it("lets only admins and the listing canister record a close; agents set their own card flag", async () => {
       expect(errKey(await as("agent", agentA).recordListingClose(agentA.getPrincipal(), 10n))).toBe("NotAuthorized");
       ok(await as("agent", admin).recordListingClose(agentA.getPrincipal(), 10n));

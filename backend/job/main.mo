@@ -1968,6 +1968,9 @@ persistent actor Job {
       case null    { return #err(#NotFound) };
       case (?i)    { i };
     };
+    // SA-13: the link shows the home's address, so it stops with its 48 hours.
+    // A used one still opens until then: the contractor adds a lien waiver there.
+    if (Time.now() > invite.expiresAt) return #err(#InvalidInput("This invite link has expired"));
     let job = switch (jobs.get(invite.jobId)) {
       case null    { return #err(#NotFound) };
       case (?j)    { j };
