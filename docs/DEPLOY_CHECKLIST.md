@@ -350,6 +350,9 @@ not proxied, and no Cloudflare certificate on that name):
       drill (`scripts/ops/restore-drill.sh`).
 - [ ] `ASSISTANT_EVAL_ANTHROPIC_KEY` repository secret, so prompt and tool
       changes run the prompt-injection evals.
+- [ ] **Wind-down reserve**: keep about 15 months of cycle burn (and of the
+      Cloudflare Workers + R2 bill) set aside, so the shutdown promise in the
+      Terms can be kept ([WIND_DOWN.md](WIND_DOWN.md)).
 
 ## D. After launch
 

@@ -51,6 +51,16 @@ export interface SignedCopy {
   message:   string;   // the signed JSON, verbatim
 }
 
+/** Checks a saved signed copy (signed-copy.json) with Node alone: no HomeGentic server involved. */
+export const NODE_SNIPPET = `node -e '
+const c = require("./signed-copy.json");
+const { createPublicKey, verify } = require("crypto");
+const key = createPublicKey({ format: "der", type: "spki",
+  key: Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), Buffer.from(c.publicKey, "hex")]) });
+console.log(verify(null, Buffer.from(c.message), key, Buffer.from(c.signature, "hex")) ? "valid" : "INVALID");
+'`;
+
+
 // ─── Encoding ─────────────────────────────────────────────────────────────────
 
 export function toHex(bytes: Uint8Array): string {

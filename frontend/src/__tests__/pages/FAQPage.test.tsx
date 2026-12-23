@@ -85,3 +85,30 @@ describe("FAQPage — general AI and accurate claims", () => {
     expect(text).toMatch(/Florida licence check/);
   });
 });
+
+describe("FAQPage — what happens to your records", () => {
+  it("promises notice, a read-only year and an export anyone can check if HomeGentic shuts down", () => {
+    renderPage();
+    fireEvent.click(screen.getByText("What happens to my data if HomeGentic shuts down?"));
+    const a = screen.getByText(/at least 90 days/);
+    expect(a).toHaveTextContent(/read-only/);
+    expect(a).toHaveTextContent(/at least 12 months/);
+    expect(a).toHaveTextContent(/printable house history/);
+    expect(a).toHaveTextContent(/with or without HomeGentic/);
+  });
+
+  it("doesn't claim that nobody but you can ever see the data", () => {
+    renderPage();
+    fireEvent.click(screen.getByText("Is my maintenance data private?"));
+    const a = screen.getByText(/Your records are stored on the Internet Computer/);
+    expect(a).toHaveTextContent(/Inside HomeGentic, only you and the people you share/);
+    expect(a).toHaveTextContent(/machines that run the Internet Computer store it/);
+  });
+
+  it("says records, export, checking and handoff are never behind a paid plan", () => {
+    renderPage();
+    fireEvent.click(screen.getByText("Do I have to keep paying to keep my records?"));
+    const a = screen.getByText(/free on every plan/);
+    expect(a).toHaveTextContent(/nothing you've recorded is deleted/);
+  });
+});

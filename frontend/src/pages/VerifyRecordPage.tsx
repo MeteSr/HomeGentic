@@ -14,7 +14,7 @@ import { RouteHead } from "@/components/RouteHead";
 import { PublicNav } from "@/components/PublicNav";
 import { PublicFooter } from "@/components/PublicFooter";
 import {
-  attestationService, checkSignedCopy, parseSignedCopy, toHex,
+  attestationService, checkSignedCopy, parseSignedCopy, toHex, NODE_SNIPPET,
   type AttestationKey, type CopyCheck,
 } from "@/services/attestation";
 import { V2_COLORS, V2_FONTS } from "@/theme";
@@ -25,14 +25,6 @@ const C = V2_COLORS;
 const F = V2_FONTS;
 
 type Result = CopyCheck | { status: "error"; message: string };
-
-const NODE_SNIPPET = `node -e '
-const c = require("./signed-copy.json");
-const { createPublicKey, verify } = require("crypto");
-const key = createPublicKey({ format: "der", type: "spki",
-  key: Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), Buffer.from(c.publicKey, "hex")]) });
-console.log(verify(null, Buffer.from(c.message), key, Buffer.from(c.signature, "hex")) ? "valid" : "INVALID");
-'`;
 
 function Row({ k, v }: { k: string; v: React.ReactNode }) {
   return (

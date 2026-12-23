@@ -824,7 +824,7 @@ function ExportDataSection() {
     <>
       <SectionHeading>Export Your Data</SectionHeading>
       <p style={{ fontFamily: V2_FONTS.body, fontSize: "0.875rem", color: V2_COLORS.muted, fontWeight: 300, lineHeight: 1.6, marginBottom: "1rem" }}>
-        Download everything your account holds as a ZIP file: your profile and plan, your homes and everything recorded on them (jobs, rooms, schedule, bills, recurring services, smart-home devices, report links), your photos, quotes, listings, and contractor or agent profile. You can export it at any time, whatever plan you're on.
+        Download everything your account holds as a ZIP file: your profile and plan, your homes and everything recorded on them (jobs, rooms, schedule, bills, recurring services, smart-home devices, report links), your photos, quotes, listings, and contractor or agent profile. It also has a printable house history and a spreadsheet of jobs for each home, and a signed copy of each report you shared that anyone can check, with or without HomeGentic. You can export it at any time, whatever plan you're on.
       </p>
       <Button loading={step !== null} onClick={handleExport} icon={<Download size={13} />} variant="outline">
         Download My Data (ZIP)
