@@ -104,8 +104,8 @@ either: the workflows read `vars.X || secrets.X`.
 | `VITE_INBOX_DOMAIN` | Opt | Domain of homeowners' invoice forwarding addresses; same as the Worker's `INBOX_DOMAIN` | A subdomain with Cloudflare Email Routing | Forwarding address hidden |
 | `VITE_AI_CONNECTORS` | Opt | `1` shows Settings → AI assistants and the "ask in ChatGPT or Claude" links. Production only, once the ICP MCP manifest is live | `1` | Those links hidden |
 | `ICP_MCP_DISABLED` | Opt | `1` stops publishing `/.well-known/ic-architecture` (the ICP MCP off switch) | `1` | Manifest is published |
-| `APPLE_TEAM_ID` | Opt | iOS universal links (`apple-app-site-association`) | Apple Developer → Membership | Links open the web app, not the iOS app |
-| `ANDROID_CERT_SHA256` | Opt | Android app links (`assetlinks.json`), comma-separated if several | Play Console → App integrity → App signing certificate SHA-256 | Links open the web app, not the Android app |
+| `APPLE_TEAM_ID` | Opt | iOS universal links (`apple-app-site-association`) | Apple Developer → Membership | Links open the web app, not the iOS app; phone sign-in on production can't return to it |
+| `ANDROID_CERT_SHA256` | Opt | Android app links (`assetlinks.json`), comma-separated if several | Play Console → App integrity → App signing certificate SHA-256 | Links open the web app, not the Android app; phone sign-in on production can't return to it |
 | `OPS_ALERT_EMAIL` | Opt | Where Cycle Watchdog and Backup failures are emailed | Your ops inbox | Alerts only show as failed runs |
 | `RESEND_FROM_ADDRESS` | Opt | Sender of those alerts (default `noreply@homegentic.app`) | An address on a Resend-verified domain | Default sender |
 | `BACKUP_DEST` | Opt | Backup bucket, e.g. `s3://homegentic-backups` | Create an R2 bucket | No backups |

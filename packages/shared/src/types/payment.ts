@@ -121,6 +121,8 @@ export interface _SERVICE {
   stripeDowngrade: ActorMethod<[Principal, string], { ok: boolean } | { err: Error }>;
   stripeGrantAgentCredits: ActorMethod<[Principal, bigint, string], { ok: bigint } | { err: Error }>;
   stripeRecordGift: ActorMethod<[string, Tier, BillingPeriod, GiftMeta], { ok: null } | { err: Error }>;
+  stripeRevokeAgentCredits: ActorMethod<[Principal, bigint, string], { ok: bigint } | { err: Error }>;
+  stripeVoidGift: ActorMethod<[string], { ok: boolean } | { err: Error }>;
   subscribe: ActorMethod<[Tier], { ok: Subscription } | { err: Error }>;
   verifyStripeSession: ActorMethod<[string], { ok: Subscription } | { err: Error }>;
 }

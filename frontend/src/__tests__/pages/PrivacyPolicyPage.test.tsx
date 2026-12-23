@@ -49,6 +49,13 @@ describe("PrivacyPolicyPage", () => {
     expect(p).toHaveTextContent(/doesn't read your chats/i);
   });
 
+  it("says jobs stay with the home when the person deleting their account no longer owns it (SA-2)", () => {
+    renderPage();
+    const kept = screen.getByText(/Jobs on a home that isn't yours stay on that home's record/);
+    expect(kept).toHaveTextContent(/since sold or passed on, or on one you helped manage/);
+    expect(kept).toHaveTextContent(/Your profile and contact details are still removed/);
+  });
+
   it("renders a numbered heading for every section, in order", () => {
     renderPage();
     const headings = screen.getAllByRole("heading", { level: 2 });

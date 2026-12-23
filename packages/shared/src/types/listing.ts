@@ -320,7 +320,7 @@ export interface _SERVICE {
   logFsboOffer: ActorMethod<[string, FsboOfferInput], OfferResult>;
   markListingFeePaid: ActorMethod<[string, string], { ok: null } | { err: Error }>;
   postMessage: ActorMethod<[string, string, MessageRole], { ok: Message } | { err: Error }>;
-  propertyTransferred: ActorMethod<[string], { ok: null } | { err: Error }>;
+  propertyTransferred: ActorMethod<[string, [] | [Principal]], { ok: null } | { err: Error }>;
   rejectFsboOffer: ActorMethod<[string, string], OfferResult>;
   relayRequestShowing: ActorMethod<[string, Principal, string, string, string], ShowingResult>;
   removeListingPhoto: ActorMethod<[string, string], { ok: null } | { err: Error }>;

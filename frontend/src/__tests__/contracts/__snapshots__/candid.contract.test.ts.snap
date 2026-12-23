@@ -2461,6 +2461,7 @@ exports[`listing IDL factory > full signature snapshot 1`] = `
   "propertyTransferred": {
     "args": [
       "text",
+      "opt principal",
     ],
     "mode": [],
     "rets": [
@@ -3079,6 +3080,26 @@ exports[`payment IDL factory > full signature snapshot 1`] = `
     "mode": [],
     "rets": [
       "variant {ok; err:variant {Paused; InvalidInput:text; PaymentFailed:text; NotFound; NotAuthorized; RateLimited; Unavailable:text}}",
+    ],
+  },
+  "stripeRevokeAgentCredits": {
+    "args": [
+      "principal",
+      "nat",
+      "text",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok:nat; err:variant {Paused; InvalidInput:text; PaymentFailed:text; NotFound; NotAuthorized; RateLimited; Unavailable:text}}",
+    ],
+  },
+  "stripeVoidGift": {
+    "args": [
+      "text",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok:bool; err:variant {Paused; InvalidInput:text; PaymentFailed:text; NotFound; NotAuthorized; RateLimited; Unavailable:text}}",
     ],
   },
   "subscribe": {

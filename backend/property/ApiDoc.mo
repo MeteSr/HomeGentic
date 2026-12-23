@@ -34,6 +34,7 @@ module {
     "- `getOpenSuccessionClaim(propertyId)` (query): the open successor claim on the home, or null. Owner and co-owners only. `getMySuccessionClaims()` (query): the claims the caller opened, newest first.\n" #
     "- `listSuccessionClaimsForReview()` / `getSuccessionProof(claimId)` (query): HomeGentic administrators only.\n" #
     "- `setQuoteCanisterId(id)`: HomeGentic administrators only. Wires the quote canister, which is told when a home is sold so the seller stops seeing that home's quote requests.\n" #
+    "- `setBillsCanisterId(id)` / `setReportCanisterId(id)`: HomeGentic administrators only. Wire the bills and report canisters, which are told when a home changes hands.\n" #
     "- `getSuccessionNotice(claimId)` / `getNotificationEvents(afterSeq, limit)` (query): only for HomeGentic's notification relay, which emails the household about successor claims. Any other caller gets `#NotAuthorized`.\n" #
     "- `relayFloodTarget(propertyId, user)` (query) and `relaySetFloodZone(propertyId, user, result)`: only for HomeGentic's own server, which looks the address up with FEMA for a user who has a role on the home. Any other caller gets `#NotAuthorized`.\n\n" #
     "## Questions over the whole record (OQL)\n" #
@@ -73,7 +74,7 @@ module {
     "- `cancelSuccessionClaim(claimId)`: ends an open claim. The owner, a co-owner, the claimant or an administrator. The proof document is deleted.\n" #
     "- `reviewSuccessionClaim(claimId, approve, reason)`: administrators only. A rejection needs a reason; its proof document is deleted.\n" #
     "- `completeSuccessionClaim(claimId)`: the claimant takes over the home record, only once the claim is approved and 30 days have passed since it was opened. Like a claimed transfer, the previous household loses access and it can't be reversed; unlike one, the claimant keeps the household's insurance, claims, inventory, house guide, warranty, mortgage and tax records and its personal documents. This passes on the HomeGentic record only: it doesn't transfer the property or act in any estate or probate matter.\n" #
-    "- Ownership transfers (`initiateTransfer`, `claimTransfer`, `cancelTransfer`) hand the home and its record to a new owner. The previous household's closing, title, deed, insurance, HOA and other personal documents, and its insurance-claim and inventory photos, stay private to whoever uploaded them; work records and job photos go with the home. A successor who completes a succession claim inherits everything, personal documents included. A transfer can't be reversed once claimed.\n\n" #
+    "- Ownership transfers (`initiateTransfer`, `claimTransfer`, `cancelTransfer`) hand the home and its record to a new owner. The previous household's closing, title, deed, insurance, HOA and other personal documents, and its insurance-claim and inventory photos, stay private to whoever uploaded them; work records, job photos, utility bills and HOA dues go with the home. The mortgage, home insurance, property tax and other regular costs the previous owner entered are deleted, and their report links and listing for the home end. A successor who completes a succession claim inherits everything, personal documents and regular costs included; the previous owner's report links and listing still end. A transfer can't be reversed once claimed.\n\n" #
     Shared.common()
   };
 };

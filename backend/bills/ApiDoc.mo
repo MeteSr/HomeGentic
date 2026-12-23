@@ -14,7 +14,8 @@ module {
     "## Changing\n" #
     "- `addBill(args)`: records a bill. `amountCents` is in cents. `periodStart` and `periodEnd` are `YYYY-MM-DD`. `usageAmount` with `usageUnit` (for example kWh or gallons) is optional. Adding bills needs a Pro account. Free accounts get `#TierLimitReached`.\n" #
     "- `deleteBill(id)`: deletes a bill. This can't be undone.\n" #
-    "- `addRecurringExpense`, `updateRecurringExpense`, `deleteRecurringExpense`: other regular costs (mortgage, property tax, HOA, home insurance, other). Only the owner can see or add mortgage entries. Deleting can't be undone.\n\n" #
+    "- `addRecurringExpense`, `updateRecurringExpense`, `deleteRecurringExpense`: other regular costs (mortgage, property tax, HOA, home insurance, other). Only the owner can see or add mortgage entries. Deleting can't be undone.\n" #
+    "- `propertyTransferred(propertyId, at)`: only for HomeGentic's property canister, when a home is sold. Deletes the previous owner's mortgage, home insurance, property tax and other regular costs; utility bills and HOA dues stay with the home. Any other caller gets `#NotAuthorized`.\n\n" #
     Shared.common()
   };
 };

@@ -212,7 +212,7 @@ listActiveFsboListingsPage(2) -> (1) [query]
 logFsboOffer(2) -> (1)
 markListingFeePaid(2) -> (1)
 postMessage(3) -> (1)
-propertyTransferred(1) -> (1)
+propertyTransferred(2) -> (1)
 rejectFsboOffer(2) -> (1)
 relayRequestShowing(5) -> (1)
 removeListingPhoto(2) -> (1)
@@ -301,6 +301,8 @@ stripeActivateSubscription(4) -> (1)
 stripeDowngrade(2) -> (1)
 stripeGrantAgentCredits(3) -> (1)
 stripeRecordGift(4) -> (1)
+stripeRevokeAgentCredits(3) -> (1)
+stripeVoidGift(1) -> (1)
 subscribe(1) -> (1)
 verifyStripeSession(1) -> (1)"
 `;
