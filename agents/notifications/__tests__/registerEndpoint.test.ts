@@ -15,6 +15,8 @@ jest.mock("web-push", () => ({
 }));
 
 import request from "supertest";
+import { IOS_TOKEN } from "./helpers/pushFixtures";
+import { REGISTRATION_LIMIT } from "../registrations";
 import { buildApp, safeEqual, unsubscribeTokenFor } from "../server";
 import { getTokensForPrincipal, registerToken, removeToken } from "../store";
 import { requestPrincipal } from "../session";
@@ -31,9 +33,9 @@ describe("POST /api/push/register", () => {
     const res = await request(app)
       .post("/api/push/register")
       .set("x-agent-session", "hgs_" + "b".repeat(64))
-      .send({ principal: "someone-else", token: "apns-token", platform: "ios" });
+      .send({ principal: "someone-else", token: IOS_TOKEN, platform: "ios" });
     expect(res.status).toBe(200);
-    expect(mockRegister).toHaveBeenCalledWith("session-user", "apns-token", "ios");
+    expect(mockRegister).toHaveBeenCalledWith("session-user", IOS_TOKEN, "ios");
   });
 
   it("returns 401 without a valid session", async () => {
@@ -47,7 +49,22 @@ describe("POST /api/push/register", () => {
   it("validates token and platform", async () => {
     mockPrincipal.mockResolvedValue("session-user");
     expect((await request(app).post("/api/push/register").send({ platform: "ios" })).status).toBe(400);
-    expect((await request(app).post("/api/push/register").send({ token: "t", platform: "web" })).status).toBe(400);
+    expect((await request(app).post("/api/push/register").send({ token: IOS_TOKEN, platform: "web" })).status).toBe(400);
+  });
+
+  it("refuses a token that isn't a device token (SA-4)", async () => {
+    mockPrincipal.mockResolvedValue("session-user-2");
+    for (const token of ["../3/device/x", "a".repeat(5000), { a: 1 }]) {
+      expect((await request(app).post("/api/push/register").send({ token, platform: "ios" })).status).toBe(400);
+    }
+    expect(mockRegister).not.toHaveBeenCalled();
+  });
+
+  it("limits how often one user can register (SA-4)", async () => {
+    mockPrincipal.mockResolvedValue("busy-user");
+    const register = () => request(app).post("/api/push/register").send({ token: IOS_TOKEN, platform: "ios" });
+    for (let i = 0; i < REGISTRATION_LIMIT; i++) expect((await register()).status).toBe(200);
+    expect((await register()).status).toBe(429);
   });
 });
 
@@ -59,24 +76,24 @@ describe("POST /api/push/unregister", () => {
     mockPrincipal.mockResolvedValue("session-user");
     const res = await request(app)
       .post("/api/push/register")
-      .send({ token: "apns-token", platform: "ios" });
-    expect(res.body.unsubscribeToken).toBe(unsubscribeTokenFor("device", "apns-token"));
+      .send({ token: IOS_TOKEN, platform: "ios" });
+    expect(res.body.unsubscribeToken).toBe(unsubscribeTokenFor("device", IOS_TOKEN));
   });
 
   it("removes the token with a valid unsubscribe token and no session", async () => {
     mockPrincipal.mockResolvedValue(null);
     const res = await request(app)
       .post("/api/push/unregister")
-      .send({ token: "apns-token", unsubscribeToken: unsubscribeTokenFor("device", "apns-token") });
+      .send({ token: IOS_TOKEN, unsubscribeToken: unsubscribeTokenFor("device", IOS_TOKEN) });
     expect(res.status).toBe(200);
-    expect(mockRemove).toHaveBeenCalledWith("apns-token");
+    expect(mockRemove).toHaveBeenCalledWith(IOS_TOKEN);
   });
 
   it("requires a session when no valid unsubscribe token is given", async () => {
     mockPrincipal.mockResolvedValue(null);
     const res = await request(app)
       .post("/api/push/unregister")
-      .send({ token: "apns-token", unsubscribeToken: "forged" });
+      .send({ token: IOS_TOKEN, unsubscribeToken: "forged" });
     expect(res.status).toBe(401);
     expect(mockRemove).not.toHaveBeenCalled();
   });

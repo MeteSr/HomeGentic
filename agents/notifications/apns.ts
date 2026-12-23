@@ -1,5 +1,6 @@
 import http2  from "http2";
 import crypto from "crypto";
+import { REQUEST_TIMEOUT_MS } from "./deadline";
 import type { PushPayload } from "./types";
 
 const KEY_ID      = process.env.APNS_KEY_ID;
@@ -57,7 +58,13 @@ export async function sendApns(deviceToken: string, payload: PushPayload): Promi
 
   return new Promise((resolve, reject) => {
     const client = http2.connect(APNS_ORIGIN);
-    client.on("error", reject);
+    // Neither http2 nor APNs gives up on its own (SA-1).
+    const timer = setTimeout(() => {
+      reject(new Error(`APNs timed out after ${REQUEST_TIMEOUT_MS} ms`));
+      client.destroy();
+    }, REQUEST_TIMEOUT_MS);
+    client.on("close", () => clearTimeout(timer));
+    client.on("error", (err) => { clearTimeout(timer); reject(err); });
 
     const req = client.request({
       ":method":        "POST",
@@ -75,15 +82,16 @@ export async function sendApns(deviceToken: string, payload: PushPayload): Promi
     req.on("response", (headers) => {
       const status = Number(headers[":status"]);
       if (status === 200) {
+        clearTimeout(timer);
         client.close();
         resolve();
       } else {
         let errData = "";
         req.on("data",  (c: Buffer) => (errData += c.toString()));
-        req.on("end",   () => { client.close(); reject(new Error(`APNs ${status}: ${errData}`)); });
+        req.on("end",   () => { clearTimeout(timer); client.close(); reject(new Error(`APNs ${status}: ${errData}`)); });
       }
     });
 
-    req.on("error", (err) => { client.close(); reject(err); });
+    req.on("error", (err) => { clearTimeout(timer); client.close(); reject(err); });
   });
 }

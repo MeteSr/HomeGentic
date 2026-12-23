@@ -1,19 +1,37 @@
 import type { PushSubscription } from "web-push";
 import { loadSection, saveSection } from "./persist";
+import { normalizeSubscription } from "./registrations";
 
 // principal → list of browser push subscriptions
 
 /** L-5 (2026-10-28 audit): browsers kept per principal; the oldest is dropped past it. */
 export const MAX_SUBSCRIPTIONS_PER_PRINCIPAL = 10;
-const registry = new Map<string, PushSubscription[]>(
-  Object.entries(loadSection<Record<string, PushSubscription[]>>("subscriptions", {})),
-);
+
+/** Saved subscriptions, without any that wouldn't be accepted today (SA-1). */
+function loadRegistry(): Map<string, PushSubscription[]> {
+  const loaded = new Map<string, PushSubscription[]>();
+  for (const [principal, subs] of Object.entries(loadSection<Record<string, unknown>>("subscriptions", {}))) {
+    const valid = (Array.isArray(subs) ? subs : []).map(normalizeSubscription).filter((s) => s !== null);
+    if (valid.length > 0) loaded.set(principal, valid);
+  }
+  return loaded;
+}
+
+const registry = loadRegistry();
 
 function save(): void {
   saveSection("subscriptions", Object.fromEntries(registry));
 }
 
 export function registerSubscription(principal: string, subscription: PushSubscription): void {
+  const newest = registry.get(principal)?.at(-1);
+  if (
+    newest?.endpoint === subscription.endpoint &&
+    newest.keys.p256dh === subscription.keys.p256dh &&
+    newest.keys.auth === subscription.keys.auth
+  ) {
+    return; // nothing to change, so nothing to write
+  }
   // One browser endpoint, one user (see store.ts registerToken).
   for (const [other, subs] of registry.entries()) {
     if (other === principal) continue;

@@ -18,6 +18,8 @@ jest.mock("web-push", () => ({
 }));
 
 import request from "supertest";
+import { browserSub } from "./helpers/pushFixtures";
+import { REGISTRATION_LIMIT } from "../registrations";
 import { buildApp, unsubscribeTokenFor } from "../server";
 import { findSubscription, getSubscriptionsForPrincipal, registerSubscription, removeSubscription } from "../vapidStore";
 
@@ -26,10 +28,7 @@ const mockRemove   = removeSubscription   as jest.MockedFunction<typeof removeSu
 
 const app = buildApp();
 
-const VALID_SUB = {
-  endpoint: "https://fcm.googleapis.com/fcm/send/abc123",
-  keys: { p256dh: "p256dh-key-aaa", auth: "auth-key-aaa" },
-};
+const VALID_SUB = browserSub(1, "https://fcm.googleapis.com/fcm/send/abc123");
 
 beforeEach(() => jest.clearAllMocks());
 
@@ -80,6 +79,39 @@ describe("POST /api/push/vapid-subscribe", () => {
       .post("/api/push/vapid-subscribe")
       .send({ principal: "p1", subscription: { endpoint: "https://push.example.com/sub" } });
     expect(res.status).toBe(400);
+  });
+});
+
+describe("POST /api/push/vapid-subscribe: what it will store (SA-1, SA-4)", () => {
+  const subscribe = (principal: string, subscription: unknown) =>
+    request(app).post("/api/push/vapid-subscribe").send({ principal, subscription });
+
+  it("refuses an address that isn't a browser push service", async () => {
+    const res = await subscribe("p-host", browserSub(1, "https://push.example.com/sub"));
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: "unsupported_push_subscription" });
+    expect(mockRegister).not.toHaveBeenCalled();
+  });
+
+  it("stores only the endpoint and keys", async () => {
+    const res = await subscribe("p-extra", { ...VALID_SUB, junk: "x".repeat(10_000) });
+    expect(res.status).toBe(200);
+    expect(mockRegister).toHaveBeenCalledWith("p-extra", VALID_SUB);
+  });
+
+  it("limits how often one user can register", async () => {
+    for (let i = 0; i < REGISTRATION_LIMIT; i++) expect((await subscribe("p-busy", VALID_SUB)).status).toBe(200);
+    const res = await subscribe("p-busy", VALID_SUB);
+    expect(res.status).toBe(429);
+    expect(res.body).toEqual({ error: "too_many_registrations" });
+  });
+});
+
+describe("GET /health", () => {
+  it("answers 200 and says whether the poller is running (SA-1)", async () => {
+    const res = await request(app).get("/health");
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ ok: true, service: "homegentic-notifications", poller: "off" });
   });
 });
 

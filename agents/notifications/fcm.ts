@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { REQUEST_TIMEOUT_MS } from "./deadline";
 import type { PushPayload } from "./types";
 
 const FCM_PROJECT_ID      = process.env.FCM_PROJECT_ID;
@@ -45,6 +46,7 @@ async function getAccessToken(sa: ServiceAccount): Promise<string> {
 
   const res = await fetch("https://oauth2.googleapis.com/token", {
     method:  "POST",
+    signal:  AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body:    new URLSearchParams({
       grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
@@ -84,6 +86,7 @@ export async function sendFcm(deviceToken: string, payload: PushPayload): Promis
     `https://fcm.googleapis.com/v1/projects/${FCM_PROJECT_ID}/messages:send`,
     {
       method:  "POST",
+      signal:  AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       headers: {
         authorization:  `Bearer ${accessToken}`,
         "content-type": "application/json",

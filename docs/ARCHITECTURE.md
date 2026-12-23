@@ -458,7 +458,7 @@ the relay's token is refused by them. A principal in the body is ignored.
 | Endpoint | Description |
 |---|---|
 | `GET  /api/push/vapid-public-key` | Returns the VAPID public key for browser `PushManager.subscribe()` |
-| `POST /api/push/vapid-subscribe` | Register a browser `PushSubscription` for the session's user (`{ subscription }`) |
+| `POST /api/push/vapid-subscribe` | Register a browser `PushSubscription` for the session's user (`{ subscription }`). Only the browsers' own push services are accepted (`registrations.ts`) |
 | `POST /api/push/vapid-unsubscribe` | Remove a subscription by endpoint URL (`{ endpoint }`) |
 | `POST /api/push/register` | Register a native APNs/FCM device token for the session's user (`{ token, platform }`) |
 | `POST /api/push/unregister` | Remove a device token (`{ token }`) |

@@ -92,6 +92,7 @@ describe("RA.1 brandRecallFetcher", () => {
     await forBrand("rheem");
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(String((fetchImpl.mock.calls[0] as unknown[])[0])).toContain("Manufacturer=Rheem");
+    expect(((fetchImpl.mock.calls[0] as unknown[])[1] as RequestInit).signal).toBeInstanceOf(AbortSignal);
     now += 25 * 3_600_000;
     await forBrand("Rheem");
     expect(fetchImpl).toHaveBeenCalledTimes(2);

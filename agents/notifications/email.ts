@@ -9,6 +9,7 @@
  * Every send carries an Idempotency-Key derived from the outbox event, so a
  * relay that crashes mid-poll and resends doesn't email anyone twice.
  */
+import { REQUEST_TIMEOUT_MS } from "./deadline";
 import type { PushPayload } from "./types";
 import { webPathFor } from "./links";
 import { withScamWarning } from "../../packages/shared/src/scamWarning";
@@ -74,6 +75,7 @@ export async function sendRawEmail(
   msg = withScamWarning(msg);
   const res = await fetch("https://api.resend.com/emails", {
     method:  "POST",
+    signal:  AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     headers: {
       Authorization:     `Bearer ${key}`,
       "Content-Type":    "application/json",

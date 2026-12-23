@@ -1,19 +1,31 @@
 import { loadSection, saveSection } from "./persist";
+import { isDeviceToken } from "./registrations";
 import type { Platform, TokenRecord } from "./types";
 
 // principal → list of device tokens (one user may have multiple devices)
 
 /** L-5 (2026-10-28 audit): devices kept per principal; the oldest is dropped past it. */
 export const MAX_TOKENS_PER_PRINCIPAL = 10;
-const registry = new Map<string, TokenRecord[]>(
-  Object.entries(loadSection<Record<string, TokenRecord[]>>("tokens", {})),
-);
+
+/** Saved device tokens, without any that wouldn't be accepted today (SA-4). */
+function loadRegistry(): Map<string, TokenRecord[]> {
+  const loaded = new Map<string, TokenRecord[]>();
+  for (const [principal, records] of Object.entries(loadSection<Record<string, TokenRecord[]>>("tokens", {}))) {
+    const valid = records.filter((r) => (r.platform === "ios" || r.platform === "android") && isDeviceToken(r.token, r.platform));
+    if (valid.length > 0) loaded.set(principal, valid);
+  }
+  return loaded;
+}
+
+const registry = loadRegistry();
 
 function save(): void {
   saveSection("tokens", Object.fromEntries(registry));
 }
 
 export function registerToken(principal: string, token: string, platform: Platform): void {
+  const newest = registry.get(principal)?.at(-1);
+  if (newest?.token === token && newest.platform === platform) return; // nothing to change, so nothing to write
   // One device, one user: if another principal signed in on this device
   // before, stop sending them pushes here.
   for (const [other, records] of registry.entries()) {

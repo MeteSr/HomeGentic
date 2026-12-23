@@ -55,6 +55,20 @@ describe("dispatchWebPush", () => {
     expect(mockSend).toHaveBeenCalledTimes(2);
   });
 
+  it("gives each push service ten seconds to answer (SA-1)", async () => {
+    mockGetSubs.mockReturnValue([SUB]);
+    mockSend.mockResolvedValue({} as any);
+    await dispatchWebPush(PRINCIPAL, PAYLOAD);
+    expect(mockSend.mock.calls[0][2]).toMatchObject({ timeout: 10_000 });
+  });
+
+  it("evicts a subscription the push service no longer knows (404)", async () => {
+    mockGetSubs.mockReturnValue([SUB]);
+    mockSend.mockRejectedValue(Object.assign(new Error("Not Found"), { statusCode: 404 }));
+    await dispatchWebPush(PRINCIPAL, PAYLOAD);
+    expect(mockRemove).toHaveBeenCalledWith(SUB.endpoint);
+  });
+
   it("is a no-op when principal has no subscriptions", async () => {
     mockGetSubs.mockReturnValue([]);
     await dispatchWebPush(PRINCIPAL, PAYLOAD);

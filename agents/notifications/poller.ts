@@ -20,6 +20,7 @@ import { dispatchToUser } from "./dispatcher";
 import { notificationsFor, type LeadLookups } from "./events";
 import { loadSection, saveSection } from "./persist";
 import { smsPhoneFor, wantsEmail, wantsPush } from "./prefs";
+import { withDeadline } from "./deadline";
 import { emailConfigured, sendEmail } from "./email";
 import { sendSms, smsConfigured } from "./sms";
 import { PUSH_KINDS } from "./channels";
@@ -121,24 +122,36 @@ function emailCache(deps: PollerDeps) {
 }
 
 /**
- * Send one notification on each channel its recipient wants. A failed email
- * or text is logged and skipped rather than retried: the push (if any) has
- * already gone, and retrying the event would push it twice.
+ * How long one message may hold up the rest. Each sender has its own shorter
+ * time limit; this is the backstop for one that doesn't (SA-1).
+ */
+export const SEND_DEADLINE_MS = 30_000;
+
+/**
+ * Send one notification on each channel its recipient wants. A send that
+ * fails or runs out of time is logged and skipped rather than retried: another
+ * channel or device may already have it, and one recipient must never hold up
+ * everyone else's notifications.
  */
 async function deliver(
   deps: PollerDeps, emailFor: (p: string) => Promise<string | null>, n: NotificationEvent, eventKey: string,
 ): Promise<number> {
   let count = 0;
   if (PUSH_KINDS.includes(n.type) && n.pushOptIn && deps.wantsPush(n.principal, n.type)) {
-    await deps.dispatch(n.principal, n.payload);
-    count += 1;
+    try {
+      await withDeadline(deps.dispatch(n.principal, n.payload), SEND_DEADLINE_MS, "push");
+      count += 1;
+    } catch (err) {
+      console.error(`[poller] push for ${eventKey} failed:`, err instanceof Error ? err.message : err);
+      void reportFailure("push", `notification push failed: ${errorCode(err)}`);
+    }
   }
   if (deps.emailEnabled() && deps.wantsEmail(n.principal, n.type)) {
     try {
       const to = await emailFor(n.principal);
       // CD-16: past the daily cap the email is skipped, not retried.
       if (to && allowSend("email", n.principal, n.type)) {
-        await deps.sendEmail(to, n.payload, `${eventKey}:${n.principal}`);
+        await withDeadline(deps.sendEmail(to, n.payload, `${eventKey}:${n.principal}`), SEND_DEADLINE_MS, "email");
         count += 1;
       }
     } catch (err) {
@@ -149,7 +162,7 @@ async function deliver(
   const phone = deps.smsEnabled() ? deps.smsPhoneFor(n.principal, n.type) : null;
   if (phone && allowSend("sms", n.principal, n.type)) {
     try {
-      await deps.sendSms(phone, n.payload);
+      await withDeadline(deps.sendSms(phone, n.payload), SEND_DEADLINE_MS, "SMS");
       count += 1;
     } catch (err) {
       console.error(`[poller] SMS for ${eventKey} failed:`, err instanceof Error ? err.message : err);
@@ -258,6 +271,21 @@ export async function pollCanister(canisterId: string, deps: PollerDeps = defaul
 
 let polling = false;
 
+/** A pass normally takes seconds. This long without a finished one means the poller is stuck. */
+export const STALLED_AFTER_MS = 15 * 60_000;
+let lastProgressAt: number | null = null;
+
+/** Starts the clock pollerHealth measures from. */
+export function markPollerStarted(now: number = Date.now()): void {
+  lastProgressAt = now;
+}
+
+/** Whether passes are finishing, for /health and the hourly watchdog (SA-1). "off" when nothing is configured to poll. */
+export function pollerHealth(now: number = Date.now()): "off" | "ok" | "stalled" {
+  if (lastProgressAt === null) return "off";
+  return now - lastProgressAt > STALLED_AFTER_MS ? "stalled" : "ok";
+}
+
 /** One pass over every configured outbox. A failing canister doesn't stop the others. */
 export async function pollOnce(deps: PollerDeps = defaultDeps): Promise<void> {
   if (polling) return; // the previous pass is still running
@@ -280,6 +308,7 @@ export async function pollOnce(deps: PollerDeps = defaultDeps): Promise<void> {
         void reportFailure("outbox", `could not read ${envVar} outbox`);
       }
     }
+    if (lastProgressAt !== null) lastProgressAt = Date.now();
   } finally {
     polling = false;
   }
@@ -295,6 +324,7 @@ export function startPoller(): void {
     return;
   }
   console.log(`[poller] polling ${configured.join(", ")} every ${POLL_INTERVAL_MS}ms`);
+  markPollerStarted();
   void pollOnce();
   intervalHandle = setInterval(() => void pollOnce(), POLL_INTERVAL_MS);
 }

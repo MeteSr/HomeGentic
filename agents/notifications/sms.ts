@@ -13,6 +13,7 @@
  * Without all of these SMS is off: smsConfigured() is false and the Settings
  * SMS rows are hidden.
  */
+import { REQUEST_TIMEOUT_MS } from "./deadline";
 import type { PushPayload } from "./types";
 import { webPathFor } from "./links";
 
@@ -56,6 +57,7 @@ function auth(): string {
 async function twilio(url: string, form: Record<string, string>): Promise<any> {
   const res = await fetch(url, {
     method:  "POST",
+    signal:  AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     headers: { Authorization: auth(), "Content-Type": "application/x-www-form-urlencoded" },
     body:    new URLSearchParams(form).toString(),
   });

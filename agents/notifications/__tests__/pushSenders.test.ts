@@ -8,11 +8,13 @@
  * APNS.3 a non-200 mockAnswer rejects with "APNs <status>: <reason>", which the
  *        dispatcher's stale-token check reads (410 / BadDeviceToken)
  * APNS.4 a connection error rejects
+ * APNS.5 no answer within ten seconds rejects and drops the connection
  * FCM.1  without credentials nothing is sent
  * FCM.2  an RS256 service-account JWT is exchanged for an access token, then
  *        the message goes to the project's send endpoint with it
  * FCM.3  a failed token exchange or send rejects with the status and body
  *        (UNREGISTERED reaches the dispatcher's stale-token check)
+ * FCM.4  both requests carry a time limit
  */
 
 import { describe, it, expect, beforeEach, afterEach } from "@jest/globals";
@@ -46,7 +48,8 @@ type FakeReq = EventEmitter & {
 };
 let mockConnects: string[] = [];
 let mockRequests: FakeReq[] = [];
-let mockAnswer: { status: number; reason?: string } | { connectError: string } = { status: 200 };
+let mockAnswer: { status: number; reason?: string } | { connectError: string } | { silent: true } = { status: 200 };
+let mockDestroyed = 0;
 
 jest.mock("http2", () => ({
   __esModule: true,
@@ -56,6 +59,7 @@ jest.mock("http2", () => ({
       const { EventEmitter: EE } = require("events");
       const client: any = new EE();
       client.close = () => {};
+      client.destroy = () => { mockDestroyed += 1; };
       client.request = (headers: Record<string, string>) => {
         const req: any = new EE();
         req.headers = headers;
@@ -63,6 +67,7 @@ jest.mock("http2", () => ({
         req.write = (s: string) => (req.body += s);
         req.end = () =>
           setImmediate(() => {
+            if ("silent" in mockAnswer) return;
             if ("connectError" in mockAnswer) return client.emit("error", new Error(mockAnswer.connectError));
             req.emit("response", { ":status": mockAnswer.status });
             if (mockAnswer.status !== 200) {
@@ -103,6 +108,7 @@ beforeEach(() => {
   mockConnects = [];
   mockRequests = [];
   mockAnswer = { status: 200 };
+  mockDestroyed = 0;
   for (const k of [
     "APNS_KEY_ID",
     "APNS_TEAM_ID",
@@ -176,6 +182,20 @@ describe("sendApns", () => {
     await expect(sendApns("bad", payload)).rejects.toThrow(/BadDeviceToken/);
   });
 
+  it("APNS.5 gives up on a connection that never answers (SA-1)", async () => {
+    const { sendApns } = loadApns(apnsEnv());
+    mockAnswer = { silent: true };
+    jest.useFakeTimers();
+    try {
+      const send = expect(sendApns("devtoken", payload)).rejects.toThrow(/APNs timed out/);
+      await jest.advanceTimersByTimeAsync(10_001);
+      await send;
+    } finally {
+      jest.useRealTimers();
+    }
+    expect(mockDestroyed).toBe(1);
+  });
+
   it("APNS.4 a connection error rejects", async () => {
     const { sendApns } = loadApns(apnsEnv());
     mockAnswer = { connectError: "ECONNRESET" };
@@ -245,6 +265,13 @@ describe("sendFcm", () => {
         android: { notification: { sound: "default" } },
       },
     });
+  });
+
+  it("FCM.4 puts a time limit on both requests (SA-1)", async () => {
+    replies = [new Response(JSON.stringify({ access_token: "t" }), { status: 200 }), new Response("{}", { status: 200 })];
+    await loadFcm({ FCM_PROJECT_ID: "hg", FCM_SERVICE_ACCOUNT_JSON: JSON.stringify(sa()) }).sendFcm("device-1", payload);
+    expect(calls).toHaveLength(2);
+    for (const c of calls) expect(c.init.signal).toBeInstanceOf(AbortSignal);
   });
 
   it("FCM.3 a failed token exchange or send rejects with the status and body", async () => {
