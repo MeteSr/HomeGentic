@@ -29,7 +29,6 @@ import { proposeJob } from "./contractorJobProposal";
 import { queryHomeRecords } from "./homeRecords";
 import { prepareHomeTask } from "./assistantTasks";
 import { getHomeCheckup } from "./homeCheckups";
-import { compareOptions } from "./compareOptions";
 import { insuranceClaimService, validateClaim, EMPTY_CLAIM, type ClaimInput } from "./insuranceClaims";
 import { askContractorAgent, getContractorAgents, type AgentAnswer } from "./contractorAgents";
 import { serviceTypeKey } from "@homegentic/shared/serviceTypes";
@@ -793,8 +792,9 @@ export async function executeTool(
         return await getHomeCheckup(input);
 
       // ── The home simulator: repair, replace or wait (compareOptions.ts); read-only
+      // Loaded on first use, so the simulator stays out of the main bundle.
       case "compare_options":
-        return await compareOptions(input);
+        return await (await import("./compareOptions")).compareOptions(input);
 
       // ── Multi-step tasks (assistantPlan.ts / assistantTasks.ts) ─────────────
       // Read-only: gathers one home's facts and suggested writes for a plan.
