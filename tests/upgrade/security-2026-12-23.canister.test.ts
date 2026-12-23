@@ -16,6 +16,8 @@
  *   SA-7.1 a canister that's down during the sale is told later, and what the
  *          buyer added in between is left alone
  *   SA-7.2 hand-overs still owed survive an upgrade, and are made in order
+ *   SA-7.3 only an admin wires bills and report, and a hand-over made before
+ *          they were wired goes through afterwards
  *   SA-9.1 the seller's report links and risk profile stop working on a sale
  *          and on a succession
  *
@@ -330,6 +332,32 @@ describe("security audit 2026-12-23", () => {
     await wait(60);
     expect(errKey(await as("job", second).getJob(secondJob))).toBe("ok");
     expect(errKey(await as("job", first).getJob(firstJob))).not.toBe("ok");
+  });
+
+  it("SA-7.3 a sale made while bills and report weren't wired reaches them once an admin wires them", async () => {
+    const seller = await proUser("seller");
+    const buyer = await proUser("buyer");
+    const pid = await home(seller);
+    await expense(seller, pid, "Mortgage", "Seller Bank");
+    await verify(pid);
+    const link = await shareLink(seller, pid);
+    for (const who of [seller, buyer]) {
+      expect(errKey(await as("property", who).setBillsCanisterId(d.ids.bills))).toBe("NotAuthorized");
+      expect(errKey(await as("property", who).setReportCanisterId(d.ids.report))).toBe("NotAuthorized");
+    }
+
+    // The audit canister doesn't take these calls, as if the ids were wrong.
+    ok(await as("property", admin).setBillsCanisterId(d.ids.audit));
+    ok(await as("property", admin).setReportCanisterId(d.ids.audit));
+    await sell(seller, buyer, pid);
+    expect(await providers(buyer, pid)).toEqual(["Seller Bank"]);
+    expect(await openLink(link)).toBe("ok");
+
+    ok(await as("property", admin).setBillsCanisterId(d.ids.bills));
+    ok(await as("property", admin).setReportCanisterId(d.ids.report));
+    await wait(15);
+    expect(await providers(buyer, pid)).toEqual([]);
+    expect(await openLink(link)).not.toBe("ok");
   });
 
   it("SA-9.1 the previous owner's report links stop working when the home changes hands", async () => {
