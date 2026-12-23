@@ -59,8 +59,16 @@ describe("normalizeSubscription", () => {
 
   it("REG.1 accepts padded keys, and keeps nothing but the endpoint and keys", () => {
     const sub = browserSub(2);
-    const extra = { ...sub, expirationTime: null, note: "x".repeat(5000), keys: { ...sub.keys, auth: `${sub.keys.auth}==`, more: "y" } };
-    expect(normalizeSubscription(extra)).toEqual({ endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: `${sub.keys.auth}==` } });
+    const extra = {
+      ...sub,
+      expirationTime: null,
+      note: "x".repeat(5000),
+      keys: { ...sub.keys, auth: `${sub.keys.auth}==`, more: "y" },
+    };
+    expect(normalizeSubscription(extra)).toEqual({
+      endpoint: sub.endpoint,
+      keys: { p256dh: sub.keys.p256dh, auth: `${sub.keys.auth}==` },
+    });
   });
 });
 

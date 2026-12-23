@@ -46,7 +46,12 @@ it("waits for the app's scheme on an iPhone that can't return to a link", async 
 
 it("refuses a return that isn't for this sign-in's key", async () => {
   onVersion("18.2");
-  const someoneElses = btoa(JSON.stringify({ publicKey: "aa", delegations: [{ delegation: { pubkey: "bb", expiration: "ff" }, signature: "cc" }] }));
+  const someoneElses = btoa(
+    JSON.stringify({
+      publicKey: "aa",
+      delegations: [{ delegation: { pubkey: "bb", expiration: "ff" }, signature: "cc" }],
+    }),
+  );
   const state = await signIn({
     type: "success",
     url: `https://homegentic.app/mobile-auth/return#delegation=${encodeURIComponent(someoneElses)}&pubkey=aa`,

@@ -18,7 +18,7 @@ import type { DelegationChain } from "@icp-sdk/core/identity";
 
 const APP_LINK_ORIGIN = "https://homegentic.app";
 export const MOBILE_RETURN_LINK = `${APP_LINK_ORIGIN}/mobile-auth/return`;
-export const MOBILE_RETURN_SCHEME = "homegentic://auth";
+const MOBILE_RETURN_SCHEME = "homegentic://auth";
 
 /** Longest session the app may ask for (II's own cap is 30 days). */
 export const MAX_MOBILE_TTL_NS = BigInt(30 * 24 * 60 * 60) * BigInt(1_000_000_000);

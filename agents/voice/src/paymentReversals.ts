@@ -38,7 +38,12 @@ type Outcome = { purchase: string; needsPerson?: string };
 const idOf = (v: unknown): string | null =>
   typeof v === "string" ? v : typeof (v as any)?.id === "string" ? (v as any).id : null;
 
-export async function handlePaymentReversal(type: string, object: any, stripe: any, ledger: ReversalLedger): Promise<void> {
+export async function handlePaymentReversal(
+  type: string,
+  object: any,
+  stripe: any,
+  ledger: ReversalLedger,
+): Promise<void> {
   if (type === "charge.refunded") {
     // Part of the money back is goodwill, not a cancelled purchase.
     if (object?.refunded !== true) return;
@@ -52,7 +57,10 @@ export async function handlePaymentReversal(type: string, object: any, stripe: a
     return;
   }
   const { purchase, needsPerson } = await reverse(object, stripe, ledger);
-  await reportServiceError("stripe-dispute", `disputed ${purchase}: ${needsPerson ?? "access removed"}; answer in Stripe`);
+  await reportServiceError(
+    "stripe-dispute",
+    `disputed ${purchase}: ${needsPerson ?? "access removed"}; answer in Stripe`,
+  );
 }
 
 async function reverse(object: any, stripe: any, ledger: ReversalLedger): Promise<Outcome> {
@@ -87,7 +95,8 @@ async function reverseInvoice(invoiceId: string, stripe: any, ledger: ReversalLe
   const principal = sub.metadata?.icp_principal;
   if (!principal) return { purchase, needsPerson: "names no account" };
   // Cancel first: while it is active, the success page could activate it again.
-  if (sub.status !== "canceled" && sub.status !== "incomplete_expired") await stripe.subscriptions.cancel(subscriptionId);
+  if (sub.status !== "canceled" && sub.status !== "incomplete_expired")
+    await stripe.subscriptions.cancel(subscriptionId);
   await ledger.endPlan(principal, subscriptionId);
   return { purchase };
 }

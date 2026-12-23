@@ -16,7 +16,15 @@ import { handlePaymentReversal } from "../src/paymentReversals";
 const USER = "user-aaa";
 type Session = Record<string, any>;
 
-function fakeStripe({ invoice = null, sub = null, session = null }: { invoice?: any; sub?: any; session?: Session | null }) {
+function fakeStripe({
+  invoice = null,
+  sub = null,
+  session = null,
+}: {
+  invoice?: any;
+  sub?: any;
+  session?: Session | null;
+}) {
   return {
     invoicePayments: { list: jest.fn(async (_a: any) => ({ data: invoice ? [{ invoice: invoice.id }] : [] })) },
     invoices: { retrieve: jest.fn(async (_id: string) => invoice) },
@@ -67,7 +75,10 @@ describe("PR.1 subscription payments", () => {
     const s = fakeStripe({ invoice: invoice(), sub: subscription() });
     const l = ledger();
     await handlePaymentReversal(type, object, s, l);
-    expect(s.invoicePayments.list).toHaveBeenCalledWith({ payment: { type: "payment_intent", payment_intent: "pi_1" }, limit: 1 });
+    expect(s.invoicePayments.list).toHaveBeenCalledWith({
+      payment: { type: "payment_intent", payment_intent: "pi_1" },
+      limit: 1,
+    });
     expect(s.subscriptions.cancel).toHaveBeenCalledWith("sub_1");
     expect(l.endPlan).toHaveBeenCalledWith(USER, "sub_1");
   });
@@ -94,7 +105,12 @@ describe("PR.1 subscription payments", () => {
 
   it("reports a refunded plan with no account on it", async () => {
     const l = ledger();
-    await handlePaymentReversal("charge.refunded", refund(), fakeStripe({ invoice: invoice(), sub: subscription({ metadata: {} }) }), l);
+    await handlePaymentReversal(
+      "charge.refunded",
+      refund(),
+      fakeStripe({ invoice: invoice(), sub: subscription({ metadata: {} }) }),
+      l,
+    );
     expect(l.endPlan).not.toHaveBeenCalled();
     expect(sent.join()).toMatch(/stripe-refund/);
   });
@@ -111,7 +127,9 @@ describe("PR.1 subscription payments", () => {
 describe("PR.2 one-time purchases", () => {
   it("takes a credit pack back", async () => {
     const l = ledger();
-    const s = fakeStripe({ session: { id: "cs_9", metadata: { type: "agent_credits", principal: USER, pack_size: "25" } } });
+    const s = fakeStripe({
+      session: { id: "cs_9", metadata: { type: "agent_credits", principal: USER, pack_size: "25" } },
+    });
     await handlePaymentReversal("charge.refunded", refund(), s, l);
     expect(s.checkout.sessions.list).toHaveBeenCalledWith({ payment_intent: "pi_1", limit: 1 });
     expect(l.revokeCredits).toHaveBeenCalledWith(USER, 25, "credits:cs_9");
@@ -129,21 +147,29 @@ describe("PR.2 one-time purchases", () => {
     expect(sent.join()).toMatch(/stripe-refund: .*redeemed/);
   });
 
-  it.each(["platform_fee", "job_payment"])("a refunded %s needs nothing more; a disputed one is reported by name", async (type) => {
-    const l = ledger();
-    const s = fakeStripe({ session: { id: "cs_m", metadata: { type } } });
-    await handlePaymentReversal("charge.refunded", refund(), s, l);
-    expect(sent).toEqual([]);
-    await handlePaymentReversal("charge.dispute.created", dispute(), s, l);
-    expect(sent.join()).toMatch(new RegExp(`stripe-dispute: .*${type}`));
-    expect(l.endPlan).not.toHaveBeenCalled();
-    expect(l.revokeCredits).not.toHaveBeenCalled();
-  });
+  it.each(["platform_fee", "job_payment"])(
+    "a refunded %s needs nothing more; a disputed one is reported by name",
+    async (type) => {
+      const l = ledger();
+      const s = fakeStripe({ session: { id: "cs_m", metadata: { type } } });
+      await handlePaymentReversal("charge.refunded", refund(), s, l);
+      expect(sent).toEqual([]);
+      await handlePaymentReversal("charge.dispute.created", dispute(), s, l);
+      expect(sent.join()).toMatch(new RegExp(`stripe-dispute: .*${type}`));
+      expect(l.endPlan).not.toHaveBeenCalled();
+      expect(l.revokeCredits).not.toHaveBeenCalled();
+    },
+  );
 
   it("a refunded referral fee, by saved card or by invoice, needs nothing more", async () => {
     const byInvoice = fakeStripe({ invoice: invoice({ parent: null, metadata: { type: "referral_fee" } }) });
     await handlePaymentReversal("charge.refunded", refund(), byInvoice, ledger());
-    await handlePaymentReversal("charge.refunded", refund({ metadata: { type: "referral_fee" } }), fakeStripe({}), ledger());
+    await handlePaymentReversal(
+      "charge.refunded",
+      refund({ metadata: { type: "referral_fee" } }),
+      fakeStripe({}),
+      ledger(),
+    );
     expect(sent).toEqual([]);
   });
 
@@ -157,7 +183,12 @@ describe("PR.2 one-time purchases", () => {
 
 describe("PR.3 disputes", () => {
   it("reports every dispute, also when the plan was ended for it", async () => {
-    await handlePaymentReversal("charge.dispute.created", dispute(), fakeStripe({ invoice: invoice(), sub: subscription() }), ledger());
+    await handlePaymentReversal(
+      "charge.dispute.created",
+      dispute(),
+      fakeStripe({ invoice: invoice(), sub: subscription() }),
+      ledger(),
+    );
     expect(sent.join()).toMatch(/stripe-dispute: .*subscription.*Stripe/);
   });
 

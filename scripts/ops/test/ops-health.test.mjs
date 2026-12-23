@@ -11,7 +11,10 @@ test("a relay that answers 200 with a running, or no, poller is fine", () => {
 });
 
 test("a stuck poller is a problem even though /health answers 200", () => {
-  assert.match(healthProblem("Relay", 200, { ok: true, poller: "stalled" }), /Relay: notifications have stopped going out/);
+  assert.match(
+    healthProblem("Relay", 200, { ok: true, poller: "stalled" }),
+    /Relay: notifications have stopped going out/,
+  );
 });
 
 test("any other status is a problem", () => {

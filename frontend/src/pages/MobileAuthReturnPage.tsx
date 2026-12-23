@@ -18,12 +18,15 @@ export default function MobileAuthReturnPage() {
 
   return (
     <>
-      <PageHead><title>Go back to the app — HomeGentic</title></PageHead>
+      <PageHead>
+        <title>Go back to the app — HomeGentic</title>
+      </PageHead>
       <Main style={UI.page}>
         <div style={UI.card}>
           <h1 style={UI.h1}>Go back to the app</h1>
           <p style={{ ...UI.body, margin: 0 }}>
-            Your phone opened this page instead of the app, so you aren't signed in yet. Install the latest version of the HomeGentic app, open it and tap Sign in again.
+            Your phone opened this page instead of the app, so you aren't signed in yet. Install the latest version of
+            the HomeGentic app, open it and tap Sign in again.
           </p>
         </div>
       </Main>

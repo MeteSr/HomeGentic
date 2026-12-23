@@ -134,7 +134,7 @@ describe("listing canister — FSBO", () => {
       listing.setIdentity(bob);
       expect(errKey(await listing.requestShowing(propertyId, "Bob", "bob@example.com", "Saturday 10am"))).toBe("NotAuthorized");
       expect(errKey(await listing.relayRequestShowing(propertyId, bob.getPrincipal(), "Bob", "bob@example.com", "Sat"))).toBe("NotAuthorized");
-      expect(errKey(await listing.propertyTransferred(propertyId))).toBe("NotAuthorized");
+      expect(errKey(await listing.propertyTransferred(propertyId, []))).toBe("NotAuthorized");
     });
 
     it("refuses showings before the listing is live", async () => {

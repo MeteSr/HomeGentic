@@ -3,12 +3,12 @@ import { DelegationChain, Ed25519KeyIdentity } from "@icp-sdk/core/identity";
 import {
   MAX_MOBILE_TTL_NS,
   MOBILE_RETURN_LINK,
-  MOBILE_RETURN_SCHEME,
   mobileRedirectUrl,
   mobileReturnUri,
   parseMobileAuthRequest,
 } from "@/services/mobileAuth";
 
+const MOBILE_RETURN_SCHEME = "homegentic://auth";
 const toHex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 
 describe("parseMobileAuthRequest", () => {

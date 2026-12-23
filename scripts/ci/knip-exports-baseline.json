@@ -153,7 +153,6 @@
   "frontend/src/services/market.ts:DimensionScore",
   "frontend/src/services/market.ts:Priority",
   "frontend/src/services/mobileAuth.ts:MAX_MOBILE_TTL_NS",
-  "frontend/src/services/mobileAuth.ts:MOBILE_REDIRECT_URI",
   "frontend/src/services/monitoringService.ts:MethodCyclesSummary",
   "frontend/src/services/monitoringService.ts:MonitoringMetrics",
   "frontend/src/services/monitoringService.ts:TrackedCanister",

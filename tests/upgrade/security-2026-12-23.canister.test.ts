@@ -75,7 +75,19 @@ describe("security audit 2026-12-23", () => {
   const job = async (who: Identity, propertyId: string, title = "New roof") =>
     (
       ok(
-        await as("job", who).createJob(propertyId, title, { Roofing: null }, "Work", [], 1_000_000n, 0n, [], [], true, []),
+        await as("job", who).createJob(
+          propertyId,
+          title,
+          { Roofing: null },
+          "Work",
+          [],
+          1_000_000n,
+          0n,
+          [],
+          [],
+          true,
+          [],
+        ),
       ) as any
     ).id as string;
   const jobIds = async (who: Identity, propertyId: string) =>

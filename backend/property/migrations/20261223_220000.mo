@@ -2,8 +2,9 @@ import Map "mo:core/Map";
 
 // Security audit 2026-12-23, SA-3, SA-7 and SA-9: the bills and report
 // canisters are told when a home changes hands, and a call to any canister
-// that fails is kept in owedCalls and made again. Starts empty: hand-overs
-// before this build made their calls at the time.
+// that fails is kept in owedCalls and made again. Starts empty: homes that
+// changed hands before this build aren't cleaned up in bills and report, which
+// were never told. Only testnet had any; mainnet held no data.
 module {
   type Call = {
     #SealPhotos;
