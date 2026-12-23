@@ -52,7 +52,9 @@ describe("CAP.1 — the assistant's permission sets come from the catalogue", ()
     expect([...READ_ONLY_TOOLS].sort()).toEqual(toolsWithScope("read").sort());
     // The set before the catalogue existed, plus get_score and upload_photos
     // and open_app_page (ease-of-use 2026-12-16: they read the score or return a link),
-    // and step 4's house guide safety items and selling status.
+    // and step 4's house guide safety items and selling status, and the
+    // home simulator's compare_options (world model step 1: it runs a
+    // simulation in the browser and changes nothing).
     expect([...READ_ONLY_TOOLS].sort()).toEqual(
       [
         "classify_home_issue",
@@ -71,6 +73,7 @@ describe("CAP.1 — the assistant's permission sets come from the catalogue", ()
         "open_app_page",
         "get_home_safety_info",
         "get_selling_status",
+        "compare_options",
       ].sort(),
     );
   });

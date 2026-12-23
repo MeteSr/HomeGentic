@@ -562,6 +562,43 @@ After returning Critical or Soon predictions, offer to schedule a maintenance ta
   },
 
   {
+    name: "compare_options",
+    description: `Read-only. Simulate two to four options for one home system and compare them: repair, replace now or later, or wait. Each option is played forward over the horizon (default 5 years) hundreds of times from the home's own record: the system's age and rated life, typical replacement costs, the chance it breaks down (rising with age) and what a breakdown costs. Returns each option's likely total cost, its range, its breakdown chance and score change, the best option (lowest likely cost) and why. The user sees the same comparison on a card.
+
+Use it when the user weighs what to do about one system: "repair or replace my water heater?", "the tech quoted $350 to fix the AC, is it worth it?", "replace the roof now or in two years?". Include waiting whenever the system still works. A repair needs the quoted price; pass a replacement quote if the user has one, otherwise the typical range is used.
+
+Say only the figures this returns, as estimates: it is not a quote and not financial advice. Then offer the best option's next step (a quote request, or scheduling it).`,
+    parameters: {
+      type: "object" as const,
+      properties: {
+        property_id: { type: "string", description: "The home, as its [ID: ...] from the property list" },
+        system_name: {
+          type: "string",
+          enum: ["HVAC", "Roofing", "Water Heater", "Windows", "Electrical", "Plumbing", "Flooring", "Insulation", "Solar Panels"],
+          description: "The system the options are for",
+        },
+        horizon_years: { type: "integer", minimum: 1, maximum: 10, description: "Years to play forward; default 5" },
+        options: {
+          type: "array",
+          minItems: 2,
+          maxItems: 4,
+          items: {
+            type: "object",
+            properties: {
+              label: { type: "string", description: "A short name the user will read, e.g. \"Repair for $350\" or \"Replace in spring\"" },
+              action: { type: "string", enum: ["repair", "replace", "wait"] },
+              cost_dollars: { type: "number", description: "The quoted price in dollars; required for repair" },
+              start_in_months: { type: "integer", minimum: 0, description: "Replace only: months from now; omit or 0 for now" },
+            },
+            required: ["label", "action"],
+          },
+        },
+      },
+      required: ["property_id", "system_name", "options"],
+    },
+  },
+
+  {
     name: "list_bids",
     description: `List the bids (contractor quotes) submitted for an open quote request, sorted by price.
 

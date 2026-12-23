@@ -58,10 +58,14 @@ const DECISION_WORDS = [
   "lifespan", "life left", "worth", "repair", "fix", "new ", "upgrade", "when",
 ];
 
-/** The system a decision question is about, or null if it isn't one. */
+/** Weighing options or quoting a price: the assistant's compare_options answers these. */
+const COMPARISON_WORDS = [" or ", " vs", "versus", "compare", "$", "quote"];
+
+/** The system a decision question is about, or null if it isn't one (or it weighs options). */
 export function matchSystemQuestion(query: string): string | null {
   const q = ` ${query.toLowerCase()} `;
   if (!DECISION_WORDS.some((w) => q.includes(w))) return null;
+  if (COMPARISON_WORDS.some((w) => q.includes(w))) return null;
   return SYSTEM_WORDS.find((s) => s.words.some((w) => q.includes(w)))?.system ?? null;
 }
 

@@ -111,6 +111,11 @@ function hypotheticalJob(base: Partial<Job>, propertyId: string): Job {
   } as Job;
 }
 
+/** Points the score would gain today if this job were done and verified (the real formula, simulated). */
+export function scoreGainIfDone(jobs: Job[], property: Property, serviceType: string, amountCents: number): number {
+  return scoreChange(jobs, [...jobs, hypotheticalJob({ serviceType, amount: amountCents }, String(property.id))], [property]);
+}
+
 /**
  * The next things that would raise this property's score, cheapest first, each
  * with the points it would add today. Every number comes from simulating the

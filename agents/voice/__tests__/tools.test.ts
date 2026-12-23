@@ -380,6 +380,37 @@ describe("get_home_checkup — read-only checks for one home", () => {
   });
 });
 
+// ── compare_options: the home simulator (world model step 1) ────────────────
+
+describe("compare_options — simulate and compare options for one system", () => {
+  it("needs the home, the system and the options", () => {
+    expect(getRequired("compare_options")).toEqual(["property_id", "system_name", "options"]);
+  });
+
+  it("names the forecast's systems and a 1-10 year horizon", () => {
+    const props = getProperties("compare_options");
+    expect(props.system_name.enum).toEqual(getProperties("get_maintenance_forecast").system_name.enum);
+    expect(props.horizon_years.minimum).toBe(1);
+    expect(props.horizon_years.maximum).toBe(10);
+  });
+
+  it("takes 2 to 4 options, each repair, replace or wait", () => {
+    const options = getProperties("compare_options").options;
+    expect(options.minItems).toBe(2);
+    expect(options.maxItems).toBe(4);
+    expect(options.items.properties.action.enum).toEqual(["repair", "replace", "wait"]);
+    expect(options.items.required).toEqual(["label", "action"]);
+  });
+
+  it("says it is read-only, quotes only its figures and isn't a quote", () => {
+    const desc = getTool("compare_options").description;
+    expect(desc).toMatch(/read-only/i);
+    expect(desc).toMatch(/only the figures/i);
+    expect(desc).toMatch(/not a quote/i);
+    expect(desc).toMatch(/repair needs/i);
+  });
+});
+
 // ── Asking a contractor's agent (Phase 2, piece 3) ──────────────────────────
 
 describe("ask_contractor_agent_* tools", () => {

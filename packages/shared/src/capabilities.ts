@@ -41,6 +41,8 @@ export const ASSISTANT_TOOL_SCOPES: Readonly<Record<string, AssistantScope>> = {
   list_leads: "read",
   get_earnings_summary: "read",
   get_maintenance_forecast: "read",
+  // Runs the home simulator in the browser on the record it already has; changes nothing.
+  compare_options: "read",
   get_price_benchmark: "read",
   get_score: "read",
   // Returns a button to the page where the user does an app-only action.
@@ -264,12 +266,13 @@ export const CAPABILITIES: readonly Capability[] = [
     tools: [
       "query_home_records",
       "get_maintenance_forecast",
+      "compare_options",
       "schedule_maintenance_task",
       "complete_maintenance_task",
       "prepare_home_task",
     ],
     appOnly: [],
-    examples: ["What needs attention at my house?", "Schedule gutter cleaning for March", "Mark the gutter cleaning done"],
+    examples: ["What needs attention at my house?", "Repair or replace my water heater? It's a $350 fix", "Schedule gutter cleaning for March"],
   },
   {
     id: "recurring",

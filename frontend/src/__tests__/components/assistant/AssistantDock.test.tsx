@@ -47,6 +47,7 @@ function voice(overrides: Record<string, unknown> = {}) {
     pendingPlan: null,
     pendingApproval: null,
     actionLink: null,
+    comparison: null,
     fallbackNotice: false,
     reset: vi.fn(),
     ask: vi.fn(),
@@ -61,6 +62,15 @@ function voice(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
 }
+
+const COMPARISON = {
+  propertyId: "prop-1", system: "Water Heater", horizonYears: 5, best: "Replace now", bestAction: "replace",
+  why: "Replace now has the lowest likely cost over 5 years.", ageAssumed: false, assumptions: [],
+  options: [
+    { label: "Replace now", action: "replace", likelyDollars: 1055, lowDollars: 900, highDollars: 900, cashDollars: 1977, breakdownChancePct: 4, lifeLeftYears: 7.1, scorePoints: 0, best: true },
+    { label: "Wait", action: "wait", likelyDollars: 2485, lowDollars: 150, highDollars: 4868, cashDollars: 3250, breakdownChancePct: 66, lifeLeftYears: 6.1, scorePoints: 0, best: false },
+  ],
+} as const;
 
 function renderDock(path = "/properties/7?tab=bills", label = "Property") {
   return render(
@@ -139,6 +149,16 @@ describe("AssistantDock", () => {
     fireEvent.click(screen.getByRole("button", { name: "Transfer a home to a buyer" }));
     expect(mockNavigate).toHaveBeenCalledWith("/properties/7?tab=settings");
     expect(screen.queryByRole("dialog", { name: "Assistant" })).toBeNull();
+  });
+
+  it("AS.4b the options card shows in the panel; its next step asks the assistant", () => {
+    const v = voice({ transcript: "repair or replace?", response: "Replacing is likely cheaper.", comparison: COMPARISON });
+    mockUseVoiceAgent.mockReturnValue(v);
+    renderDock();
+    fireEvent.click(screen.getByRole("button", { name: /^ask the assistant/i }));
+    expect(screen.getByRole("region", { name: /Water Heater: your options/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Get quotes to replace it" }));
+    expect(v.ask).toHaveBeenCalledWith(expect.stringMatching(/^Open a quote request to replace the water heater/));
   });
 
   it("AS.5 the approval card and the plan card show in the panel", () => {

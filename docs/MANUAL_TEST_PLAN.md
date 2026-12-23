@@ -830,6 +830,7 @@ Run MT-06 with a real microphone.
 | 6 | Ask "I changed the locks" (with that move-in task) | Card "Tick off a move-in task"; the task is ticked on the move-in plan |
 | 7 | Ask "Where's my water shutoff?" | It answers from the house guide without a card; asking "what's my Wi-Fi password?" gets a button to the house guide instead of the password |
 | 8 | Ask "How is my Bid to List going?" | It answers without a card (not listed, or the request's deadline and how many agents bid) and offers a button to the listing page |
+| 9 | Ask "The plumber quoted $350 to fix my water heater. Repair or replace?" | It answers without an approval card; a "Your options" card shows repair, replace and wait with a likely cost, a range and a breakdown chance each, marks one Best and says why; "How this was worked out" lists the assumptions and says it's an estimate, not a quote; **Get quotes to replace it** (or the best option's button) brings up the normal approval card |
 ---
 
 ## 17. Contractors (CON)

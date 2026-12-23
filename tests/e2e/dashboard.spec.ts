@@ -335,6 +335,39 @@ test.describe("DashboardPage — approval card and links", () => {
     });
   });
 
+  test("repair or replace runs the home simulator without a card and shows the options", async ({ page }) => {
+    const bodies: any[] = [];
+    await page.route("**/api/agent", async (route) => {
+      bodies.push(route.request().postDataJSON());
+      const reply = bodies.length === 1
+        ? toolCall("compare_options", {
+            property_id: "1",
+            system_name: "Water Heater",
+            options: [
+              { label: "Repair for $350", action: "repair", cost_dollars: 350 },
+              { label: "Replace now", action: "replace", cost_dollars: 1800 },
+              { label: "Wait", action: "wait" },
+            ],
+          })
+        : { type: "answer", text: "Replacing it now is likely cheaper over five years." };
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(reply) });
+    });
+
+    await page.goto("/dashboard");
+    await page.getByPlaceholder(/ask about your home/i).fill("should I repair or replace my water heater? the plumber quoted $350");
+    await page.keyboard.press("Enter");
+
+    const card = page.getByRole("region", { name: /Water Heater: your options over 5 years/ });
+    await expect(card).toBeVisible();
+    await expect(card.getByRole("listitem")).toHaveCount(3);
+    await expect(card.getByText("Best")).toBeVisible();
+    await expect(page.getByText("Replacing it now is likely cheaper over five years.")).toBeVisible();
+    const result = JSON.parse(bodies[1].messages.at(-1).content[0].content);
+    expect(result.success).toBe(true);
+    expect(result.data.comparison.options).toHaveLength(3);
+    await assertNoA11yViolations(page);
+  });
+
   test("where the water shutoff is comes from the house guide without a card, and never the Wi-Fi password", async ({ page }) => {
     await page.addInitScript(() => {
       (window as any).__e2e_house_guides = {

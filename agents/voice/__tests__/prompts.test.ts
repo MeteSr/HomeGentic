@@ -331,6 +331,20 @@ describe("PROMPT.16 — get_home_checkup guidance", () => {
   });
 });
 
+// ── PROMPT.17 — compare_options ──────────────────────────────────────────────
+
+describe("PROMPT.17 — compare_options guidance", () => {
+  const prompt = buildSystemPrompt(base);
+  it("points repair-replace-or-wait questions at the simulator", () => {
+    expect(prompt).toMatch(/repair, replace or wait[^\n]*call compare_options/i);
+  });
+  it("only quotes its figures, calls them estimates and offers the next step", () => {
+    expect(prompt).toMatch(/compare_options[^\n]*only (the )?figures/i);
+    expect(prompt).toMatch(/compare_options[^\n]*estimate/i);
+    expect(prompt).toMatch(/compare_options[^\n]*(quote request|create_quote_request)/i);
+  });
+});
+
 // ── PROMPT.15 — multi-step tasks ─────────────────────────────────────────────
 
 describe("PROMPT.15 — multi-step tasks", () => {

@@ -114,6 +114,6 @@ A question is answered in a loop: the model asks for tools, the app runs them an
 - So a refused question gets no free turns, and the worst case per counted call is five requests (about $0.065).
 - Follow-ups are new questions. The web assistant sends the last three questions and answers with a follow-up (`MEMORY_EXCHANGES`), which adds tokens but not calls.
 
-The read tools `query_home_records` (OQL over job, bills, property, maintenance, recurring and sensor) and `get_home_checkup` run inside the question that asked for them, and a `query_home_records` result is capped at 6,000 characters (`packages/shared/src/homeRecords.ts`).
+The read tools `query_home_records` (OQL over job, bills, property, maintenance, recurring and sensor), `get_home_checkup` and `compare_options` (the home simulator, run in the browser) run inside the question that asked for them, and a `query_home_records` result is capped at 6,000 characters (`packages/shared/src/homeRecords.ts`).
 
 Multi-step tasks (storm prep, insurance claim packet, closing handoff check, insurance renewal prep, finding a contractor) usually take three round trips: `prepare_home_task` (a read-only gather in the browser), one `propose_plan` with every write, and the answer after the user's review card. That is one question, so a Free account's 10 weekly questions cover ten tasks. Only the four curated writes in `PLAN_STEP_TOOLS` (`frontend/src/services/assistantPlan.ts`) can be plan steps, and none runs until the user approves it on the card.

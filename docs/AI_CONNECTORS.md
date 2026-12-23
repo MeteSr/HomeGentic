@@ -53,6 +53,10 @@ OQL on bills and property, and the in-app read tool (2026-11-10):
   pages already work out for one home: the document vault's file names, kinds and dates (never contents or
   links), Florida 4-point and wind mitigation readiness, the reserve target, and possible CPSC recalls. Each
   uses the page's own function and caveat.
+- `compare_options` (read-only, `frontend/src/services/compareOptions.ts`) runs the home simulator
+  (`packages/shared/src/simulate.ts`) on one system: two to four options (repair, replace now or later, wait)
+  played forward 500 times with a fixed seed from the home's own forecast, ranked by likely total cost. The
+  answer card shows the same figures. In-app web only for now; the phone and the MCP server come in a later step.
 - The mobile assistant runs the tools in `MOBILE_ASSISTANT_TOOLS` (`packages/shared/src/capabilities.ts`): the
   lookups, plus everyday changes (log a job, open a quote request, schedule a task, add a room, bill, appliance or
   recurring service, mark a task done, log a service visit, save the insurance policy). The phone sends

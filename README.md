@@ -163,7 +163,8 @@ User speaks
   → Worker builds a scoped system prompt, calls Claude (tool-use loop / streaming SSE)
   → Claude can call read tools such as query_home_records (OQL over the job, bills, property,
     maintenance, recurring and sensor canisters) and get_home_checkup (saved documents, inspection
-    readiness, reserve target, recalls)
+    readiness, reserve target, recalls) and compare_options (the home simulator: plays repair,
+    replace or wait forward over a few years from the home's record and ranks them by likely cost)
   → For multi-step tasks (storm prep, claim packet, closing check, insurance renewal prep,
     finding a contractor) Claude proposes one plan;
     the user approves its writes on one review card before anything is saved

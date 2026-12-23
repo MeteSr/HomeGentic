@@ -40,6 +40,7 @@ vi.mock("@/services/homeRecords", () => ({
 }));
 
 vi.mock("@/services/homeCheckups", () => ({ getHomeCheckup: vi.fn() }));
+vi.mock("@/services/compareOptions", () => ({ compareOptions: vi.fn() }));
 vi.mock("@/services/assistantTasks", () => ({
   prepareHomeTask: vi.fn(),
 }));
@@ -58,6 +59,7 @@ vi.mock("@/services/insuranceClaims", async (orig) => ({
 import { executeTool, toolActionLabel, type ToolName } from "@/services/agentTools";
 import { queryHomeRecords } from "@/services/homeRecords";
 import { getHomeCheckup } from "@/services/homeCheckups";
+import { compareOptions } from "@/services/compareOptions";
 import { prepareHomeTask } from "@/services/assistantTasks";
 import { insuranceClaimService } from "@/services/insuranceClaims";
 import { jobService }          from "@/services/job";
@@ -566,6 +568,23 @@ describe("executeTool — get_home_checkup", () => {
 
   it("has an action label", () => {
     expect(toolActionLabel("get_home_checkup")).toBe("checking your home's records");
+  });
+});
+
+// ──────────────────────────────────────────────────────────────────────────────
+// compare_options (the home simulator)
+// ──────────────────────────────────────────────────────────────────────────────
+
+describe("executeTool — compare_options", () => {
+  it("hands the input to compareOptions and returns its result", async () => {
+    vi.mocked(compareOptions).mockResolvedValue({ success: true, data: { summary: "Replace now" } });
+    const input = { property_id: "home-1", system_name: "HVAC", options: [] };
+    expect(await executeTool("compare_options", input)).toEqual({ success: true, data: { summary: "Replace now" } });
+    expect(compareOptions).toHaveBeenCalledWith(input);
+  });
+
+  it("has an action label", () => {
+    expect(toolActionLabel("compare_options")).toBe("comparing your options");
   });
 });
 
