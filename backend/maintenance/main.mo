@@ -26,6 +26,7 @@ import Inspect "../shared/Inspect";
 import Errors "../shared/Errors";
 import Runtime "mo:core/Runtime";
 import Oql "../shared/Oql";
+import Dates "../shared/Dates";
 import MaintenanceOql "MaintenanceOql";
 import ApiDoc "ApiDoc";
 
@@ -263,11 +264,7 @@ persistent actor Maintenance {
     await* Canisters.authorize(propCanisterId, propertyId, caller, requireWrite)
   };
 
-  private func currentYear() : Nat {
-    let secsPerYear : Nat = 31_536_000;
-    let secsSinceEpoch = Int.abs(Time.now()) / 1_000_000_000;
-    1970 + secsSinceEpoch / secsPerYear
-  };
+  private func currentYear() : Nat = Dates.yearOf(Time.now());
 
   private func urgencyFor(pctUsed: Nat) : UrgencyLevel {
     if      (pctUsed >= 100) #Critical
