@@ -68,6 +68,7 @@ import Succession "Succession";
 import Notify "../shared/Notify";
 import Runtime "mo:core/Runtime";
 import Oql "../shared/Oql";
+import Score "../shared/Score";
 import PropertyOql "PropertyOql";
 
 persistent actor Property {
@@ -1315,9 +1316,9 @@ persistent actor Property {
       return #err(#InvalidInput("zipCode must be 5 digits or ZIP+4 format (e.g. 12345 or 12345-6789)"));
     if (args.squareFeet == 0 or args.squareFeet > 100_000)
       return #err(#InvalidInput("squareFeet must be between 1 and 100,000"));
-    let currentYear = Int.abs(Time.now()) / 1_000_000_000 / 31_536_000 + 1970;
-    if (args.yearBuilt < 1600 or args.yearBuilt > currentYear)
-      return #err(#InvalidInput("yearBuilt must be between 1600 and " # currentYear.toText()));
+    let thisYear = currentYear();
+    if (args.yearBuilt < 1600 or args.yearBuilt > thisYear)
+      return #err(#InvalidInput("yearBuilt must be between 1600 and " # thisYear.toText()));
 
     let caller = msg.caller;
     let key    = addressKey(args.address, args.city, args.state, args.zipCode);
@@ -4330,7 +4331,7 @@ persistent actor Property {
 
   // ─── System install years ─────────────────────────────────────────────────
 
-  private func currentYear() : Nat = Int.abs(Time.now()) / 1_000_000_000 / 31_536_000 + 1970;
+  private func currentYear() : Nat = Score.yearOf(Time.now());
 
   /// Replace the year each main system was installed (an empty list clears
   /// them). Needs write access. Each year must fall between the year the

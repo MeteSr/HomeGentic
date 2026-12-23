@@ -77,19 +77,18 @@ describe("first week on the property canister", () => {
     await pic.advanceTime(61_000);
     await pic.tick();
   };
-  const register = async (who: Identity, address: string) =>
-    ok<any>(
-      await prop(who).registerProperty({
-        address,
-        city: "Orlando",
-        state: "FL",
-        zipCode: "32801",
-        propertyType: { SingleFamily: null },
-        yearBuilt: 1990n,
-        squareFeet: 1800n,
-        tier: { Pro: null },
-      }),
-    ).id as string;
+  const tryRegister = (who: Identity, address: string, yearBuilt = 1990n) =>
+    prop(who).registerProperty({
+      address,
+      city: "Orlando",
+      state: "FL",
+      zipCode: "32801",
+      propertyType: { SingleFamily: null },
+      yearBuilt,
+      squareFeet: 1800n,
+      tier: { Pro: null },
+    });
+  const register = async (who: Identity, address: string) => ok<any>(await tryRegister(who, address)).id as string;
   const events = async () => ok<any>(await prop(relay).getNotificationEvents(0n, 200n)).events as any[];
   const yearsOf = async (who: Identity, pid: string) => ok<any[]>(await prop(who).getSystemYears(pid));
   const thisYear = BigInt(new Date().getUTCFullYear());
@@ -239,5 +238,17 @@ describe("first week on the property canister", () => {
     const setup = ok<any[]>(await prop(relay).getPulseSetup(buyer.getPrincipal()));
     expect(setup).toEqual([]);
     expect(errKey(await prop(buyer).getSystemYears(home))).toBe("NotFound");
+  });
+
+  // Counting 365-day years put the canister in next year from mid-December on.
+  it("FW.7 still knows which year it is in the last days of December", async () => {
+    const now = await pic.getTime();
+    const lateDecember = Date.UTC(new Date(now).getUTCFullYear(), 11, 30, 12);
+    if (lateDecember > now) await pic.setTime(lateDecember);
+    await pic.tick();
+    const year = BigInt(new Date(await pic.getTime()).getUTCFullYear());
+    const unbuilt = await tryRegister(owner, "56 Pine St", year + 1n);
+    expect(errKey(unbuilt)).toBe("InvalidInput");
+    expect(errKey(await tryRegister(owner, "56 Pine St", year))).toBe("ok");
   });
 });
