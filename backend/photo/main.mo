@@ -961,12 +961,16 @@ persistent actor Photo {
   /// papers on it (closing, title, deed, insurance, HOA and other documents,
   /// insurance-claim and inventory photos) become private to whoever uploaded
   /// them; work records and job photos stay with the home. Returns how many
-  /// files were sealed. The property canister and admins only.
-  public shared(msg) func propertyTransferred(propertyId: Text) : async Result.Result<Nat, Error> {
+  /// files were sealed. `at` is when it happened, so a call made late (SA-7,
+  /// security audit 2026-12-23) leaves what the new owner has filed since
+  /// alone; without it, everything filed so far is sealed. The property
+  /// canister and admins only.
+  public shared(msg) func propertyTransferred(propertyId: Text, at: ?Int) : async Result.Result<Nat, Error> {
     if (msg.caller.toText() != propCanisterId and not isAdmin(msg.caller)) return #err(#NotAuthorized);
     var sealed = 0;
     for (p in Index.records(photosByProperty, propertyId, photoStore)) {
-      if (isPersonal(p) and not isSealed(p)) {
+      let before = switch (at) { case (?t) p.createdAt <= t; case null true };
+      if (before and isPersonal(p) and not isSealed(p)) {
         sealedIds.add(p.id, ());
         sealed += 1;
       };

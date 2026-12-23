@@ -1613,14 +1613,23 @@ persistent actor Listing {
   /// Property canister only: the home changed hands. M-6, 2026-10-28 audit:
   /// the seller's live listing, draft, showings (buyers' contact details) and
   /// offers come down, and the listing photo lists are freed for the new owner.
-  public shared(msg) func propertyTransferred(propertyId: Text) : async Result.Result<(), Error> {
+  /// `to` is the new owner: a call made late (SA-7, security audit 2026-12-23)
+  /// leaves what they have already put up themselves.
+  public shared(msg) func propertyTransferred(propertyId: Text, to: ?Principal) : async Result.Result<(), Error> {
     if (Text.size(propCanisterId) == 0 or msg.caller.toText() != propCanisterId) return #err(#NotAuthorized);
-    fsboListings.remove(propertyId);
-    clearFsboState(propertyId);
-    listingPhotos.remove(propertyId);
-    listingPhotoOwners.remove(propertyId);
-    listingPanoramas.remove(propertyId);
-    listingPanoramaOwners.remove(propertyId);
+    let isTheirs = func(owner : ?Principal) : Bool { to != null and owner == to };
+    if (not isTheirs(fsboSeller(propertyId))) {
+      fsboListings.remove(propertyId);
+      clearFsboState(propertyId);
+    };
+    if (not isTheirs(listingPhotoOwners.get(propertyId))) {
+      listingPhotos.remove(propertyId);
+      listingPhotoOwners.remove(propertyId);
+    };
+    if (not isTheirs(listingPanoramaOwners.get(propertyId))) {
+      listingPanoramas.remove(propertyId);
+      listingPanoramaOwners.remove(propertyId);
+    };
     await* recordSaleCloses(propertyId);
     #ok(())
   };

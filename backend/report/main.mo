@@ -336,6 +336,7 @@ persistent actor Report {
       #issueCert : Any;
       #listShareLinks : Any;
       #pause : Any;
+      #propertyTransferred : Any;
       #refreshAttestationKey : Any;
       #removeAdmin : Any;
       #removeTrustedCanister : Any;
@@ -1379,6 +1380,24 @@ persistent actor Report {
         #ok(())
       };
     }
+  };
+
+  /// SA-9 (security audit 2026-12-23): the property canister reports that the
+  /// home changed hands at `at`. The share links and risk profiles made before
+  /// then stop working: the new owner can't see or revoke them, and they show
+  /// the home's record as the previous owner chose to. Returns how many ended.
+  /// The property canister and admins only.
+  public shared(msg) func propertyTransferred(propertyId: Text, at: Int) : async Result.Result<Nat, Error> {
+    if (msg.caller.toText() != propCanisterId and not isAdmin(msg.caller)) return #err(#NotAuthorized);
+    let theirs = Index.records(linksByProperty, propertyId, links)
+      .filter(func(l : ShareLink) : Bool { l.isActive and l.createdAt <= at }).toArray();
+    for (l in theirs.values()) { Index.put(links, linksIndexes, l.token, { l with isActive = false }) };
+    let profiles = riskProfiles.values()
+      .filter(func(p : RiskProfile) : Bool { p.propertyId == propertyId and p.generatedAt <= at })
+      .map(func(p : RiskProfile) : Text { p.token })
+      .toArray();
+    for (token in profiles.values()) { riskProfiles.remove(token) };
+    #ok(theirs.size() + profiles.size())
   };
 
   // ─── Account Deletion ─────────────────────────────────────────────────────────

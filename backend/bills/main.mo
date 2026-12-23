@@ -237,6 +237,7 @@ persistent actor Bills {
       #getUsageTrend : Any;
       #metrics : Any;
       #pause : Any;
+      #propertyTransferred : Any;
       #removeAdmin : Any;
       #schema : Any;
       #setBootstrapNonce : Any;
@@ -859,6 +860,30 @@ persistent actor Bills {
     if (recurringExpenses.get(id) == null) return #err(#NotFound);
     Index.delete(recurringExpenses, expenseIndexes, id);
     #ok(())
+  };
+
+  /// SA-3 (security audit 2026-12-23): the property canister reports that the
+  /// home was sold at `at`. The recurring costs entered before then (mortgage,
+  /// insurance, property tax and other contracts) are the seller's own and are
+  /// removed; HOA dues and utility bills describe the home and stay. An heir
+  /// inherits them all, so a succession isn't reported. Returns how many were
+  /// removed. The property canister and admins only.
+  public shared(msg) func propertyTransferred(propertyId: Text, at: Int) : async Result.Result<Nat, Error> {
+    if (msg.caller.toText() != propCanisterId and not isAdmin(msg.caller)) return #err(#NotAuthorized);
+    let sellers = Index.records(expensesByProperty, propertyId, recurringExpenses)
+      .filter(func(e : RecurringExpense) : Bool { e.createdAt <= at and isSellersOwn(e.category) })
+      .map(func(e : RecurringExpense) : Text { e.id })
+      .toArray();
+    for (id in sellers.values()) { Index.delete(recurringExpenses, expenseIndexes, id) };
+    #ok(sellers.size())
+  };
+
+  /// Whether a recurring cost belongs to the household rather than the home.
+  private func isSellersOwn(category: ExpenseCategory) : Bool {
+    switch (category) {
+      case (#Mortgage or #HomeInsurance or #PropertyTax or #Other) true;
+      case (#HOA) false;
+    }
   };
 
   // ─── Account deletion ─────────────────────────────────────────────────────────
