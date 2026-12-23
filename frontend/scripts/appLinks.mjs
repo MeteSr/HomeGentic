@@ -8,16 +8,19 @@
  * appLinks.test.ts checks both.
  *
  * Each file is written only when its ids are set (they come from the Apple and
- * Play developer accounts):
+ * Play developer accounts). Phone sign-in on homegentic.app needs them too: it
+ * returns through /mobile-auth/return, which only the app named here can open.
  *   APPLE_TEAM_ID            e.g. ABCDE12345
  *   ANDROID_CERT_SHA256      the Play app-signing certificate's SHA-256
  *                            fingerprint(s), comma-separated, AA:BB:… form
  */
 export const BUNDLE_ID = "app.homegentic.mobile";
-export const PATHS = ["/dashboard", "/people", "/report/*", "/my-listing/*"];
+export const PATHS = ["/dashboard", "/people", "/report/*", "/my-listing/*", "/mobile-auth/return"];
 
 export function appleAppSiteAssociation(teamId) {
   return {
+    // Lets iOS hand a finished sign-in back to /mobile-auth/return (SA-14).
+    webcredentials: { apps: [`${teamId}.${BUNDLE_ID}`] },
     applinks: {
       details: [{ appIDs: [`${teamId}.${BUNDLE_ID}`], components: PATHS.map((p) => ({ "/": p })) }],
     },

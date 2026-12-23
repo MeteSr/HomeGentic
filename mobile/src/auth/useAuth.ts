@@ -1,11 +1,12 @@
 import { useState, useEffect, useCallback } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
 import { Ed25519KeyIdentity } from "@icp-sdk/core/identity";
 import { DelegationChain, DelegationIdentity } from "@icp-sdk/core/identity";
 import { HttpAgent } from "@icp-sdk/core/agent";
-import { buildIIAuthUrl, parseAuthCallback, isDelegationExpired, delegationExpiryMs, delegationTargetsKey, REDIRECT_URI } from "./authUtils";
+import { buildIIAuthUrl, parseAuthCallback, isDelegationExpired, delegationExpiryMs, delegationTargetsKey, signInReturnUri, WEB_URL } from "./authUtils";
+import { AUTH_RETURN_LINK, isAuthCallback } from "../services/deepLinks";
 import { saveAuth, loadAuth, clearAuth, StoredAuth } from "./authStorage";
 import { authenticateWithBiometrics } from "./biometricService";
 import { loadProfile, register, UserProfile } from "../services/authService";
@@ -149,21 +150,22 @@ export function useAuth() {
       // Set up deep-link listener BEFORE opening the browser
       let resolved = false;
       const subscription = Linking.addEventListener("url", async ({ url }) => {
-        if (resolved || !url.startsWith(REDIRECT_URI)) return;
+        if (resolved || !isAuthCallback(url)) return;
         resolved = true;
         subscription.remove();
         WebBrowser.dismissBrowser();
         handleCallback(url, sessionIdentity);
       });
 
-      const result = await WebBrowser.openAuthSessionAsync(authUrl, REDIRECT_URI);
+      const returnUri = signInReturnUri({ webUrl: WEB_URL, os: Platform.OS, osVersion: Platform.Version });
+      const result = await WebBrowser.openAuthSessionAsync(authUrl, returnUri, { preferUniversalLinks: returnUri === AUTH_RETURN_LINK });
 
       if (!resolved) {
         resolved = true;
         subscription.remove();
         // iOS (ASWebAuthenticationSession) hands the redirect back here rather
         // than as a Linking event.
-        if (result.type === "success" && result.url.startsWith(REDIRECT_URI)) {
+        if (result.type === "success" && isAuthCallback(result.url)) {
           await handleCallback(result.url, sessionIdentity);
         } else {
           setAuthState({ status: "idle" });

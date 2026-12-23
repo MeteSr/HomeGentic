@@ -26,7 +26,7 @@
         ],
         "NSFaceIDUsageDescription": "HomeGentic uses Face ID to unlock your session when you re-open the app."
       },
-      "associatedDomains": ["applinks:homegentic.app"],
+      "associatedDomains": ["applinks:homegentic.app", "webcredentials:homegentic.app"],
       "entitlements": {
         "aps-environment": "production"
       },
@@ -126,6 +126,7 @@
           "data": [
             { "scheme": "https", "host": "homegentic.app", "path": "/dashboard" },
             { "scheme": "https", "host": "homegentic.app", "path": "/people" },
+            { "scheme": "https", "host": "homegentic.app", "path": "/mobile-auth/return" },
             { "scheme": "https", "host": "homegentic.app", "pathPrefix": "/report/" },
             { "scheme": "https", "host": "homegentic.app", "pathPrefix": "/my-listing/" }
           ],

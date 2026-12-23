@@ -16,4 +16,10 @@ test.describe("MobileAuthPage — /mobile-auth", () => {
     await expect(page.getByRole("heading", { name: /sign in to the homegentic app/i })).toBeVisible();
     await expect(page.getByRole("button", { name: /continue with internet identity/i })).toBeEnabled();
   });
+
+  test("tells someone whose phone opened the return link in the browser what to do", async ({ page }) => {
+    await page.goto("/mobile-auth/return#delegation=abc&pubkey=def");
+    await expect(page.getByRole("heading", { name: /go back to the app/i })).toBeVisible();
+    await expect(page).toHaveURL(/\/mobile-auth\/return$/);
+  });
 });

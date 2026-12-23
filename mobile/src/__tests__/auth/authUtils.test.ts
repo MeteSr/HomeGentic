@@ -7,9 +7,10 @@ import {
   isDelegationExpired,
   delegationTargetsKey,
   AUTH_BRIDGE_URL,
-  REDIRECT_URI,
+  signInReturnUri,
   delegationExpiryMs,
 } from "../../auth/authUtils";
+import { AUTH_RETURN_LINK as RETURN_LINK, AUTH_RETURN_SCHEME as RETURN_SCHEME } from "../../services/deepLinks";
 
 // ── buildIIAuthUrl ────────────────────────────────────────────────────────────
 
@@ -24,7 +25,7 @@ describe("buildIIAuthUrl", () => {
 
   it("does not let the URL choose where the delegation is sent", () => {
     expect(buildIIAuthUrl(SESSION_KEY)).not.toContain("redirect_uri");
-    expect(REDIRECT_URI).toBe("homegentic://auth");
+    expect([RETURN_LINK, RETURN_SCHEME]).toEqual(["https://homegentic.app/mobile-auth/return", "homegentic://auth"]);
   });
 
   it("includes the session public key as pubkey param", () => {
@@ -38,6 +39,24 @@ describe("buildIIAuthUrl", () => {
 
   it("accepts a custom bridge URL", () => {
     expect(buildIIAuthUrl(SESSION_KEY, "http://localhost:3000/mobile-auth")).toMatch(/^http:\/\/localhost:3000\/mobile-auth\?/);
+  });
+});
+
+// ── signInReturnUri (SA-14): must agree with mobileReturnUri on the web page ──
+
+describe("signInReturnUri", () => {
+  const at = (os: string, osVersion: string | number, webUrl = "https://homegentic.app") => signInReturnUri({ webUrl, os, osVersion });
+
+  it("waits for the verified link on Android and on iOS 17.4 and later", () => {
+    for (const [os, v] of [["android", 24], ["android", 36], ["ios", "17.4"], ["ios", "17.6.1"], ["ios", "18.0"], ["ios", "26.1"]] as const) {
+      expect(at(os, v)).toBe(RETURN_LINK);
+    }
+  });
+
+  it("waits for the scheme on older iPhones and against a test deployment", () => {
+    expect(at("ios", "17.3.1")).toBe(RETURN_SCHEME);
+    expect(at("ios", "16.4")).toBe(RETURN_SCHEME);
+    expect(at("android", 36, "https://abcde-cai.icp0.io")).toBe(RETURN_SCHEME);
   });
 });
 
@@ -66,6 +85,11 @@ describe("parseAuthCallback", () => {
     expect(result).not.toBeNull();
     expect(result!.delegationChainJSON).toBe(DELEGATION_JSON);
     expect(result!.userPublicKey).toBe("aabbcc");
+  });
+
+  it("reads the chain from the verified link's fragment", () => {
+    const url = `${RETURN_LINK}#delegation=${encodeURIComponent(btoa(DELEGATION_JSON))}&pubkey=aabbcc`;
+    expect(parseAuthCallback(url)).toEqual({ delegationChainJSON: DELEGATION_JSON, userPublicKey: "aabbcc" });
   });
 
   it("returns null when delegation param is missing", () => {

@@ -8,6 +8,8 @@ import { resolve } from "path";
 // @ts-expect-error — plain .mjs build helper, no types
 import { BUNDLE_ID, PATHS, wellKnownFiles } from "../../../scripts/appLinks.mjs";
 
+import { MOBILE_RETURN_LINK } from "@/services/mobileAuth";
+
 const MOBILE = resolve(__dirname, "../../../../mobile");
 
 describe("universal links", () => {
@@ -24,6 +26,16 @@ describe("universal links", () => {
     expect(app.expo.android.package).toBe(BUNDLE_ID);
   });
 
+  it("the app claims the sign-in return link on both systems", () => {
+    const { ios, android } = JSON.parse(readFileSync(resolve(MOBILE, "app.json"), "utf8")).expo;
+    const { host, pathname } = new URL(MOBILE_RETURN_LINK);
+    expect(ios.associatedDomains).toEqual(expect.arrayContaining([`applinks:${host}`, `webcredentials:${host}`]));
+    const verified = android.intentFilters.find((f: { autoVerify?: boolean }) => f.autoVerify);
+    expect(verified.data).toContainEqual({ scheme: "https", host, path: pathname });
+    // Only the return link: if the app also claimed the sign-in page, Chrome would stay on it.
+    expect(verified.data.some((d: { path?: string }) => d.path === "/mobile-auth")).toBe(false);
+  });
+
   it("writes nothing until the store ids are set", () => {
     expect(wellKnownFiles({})).toEqual({});
   });
@@ -34,6 +46,8 @@ describe("universal links", () => {
       appIDs: ["TEAM123.app.homegentic.mobile"],
       components: PATHS.map((p: string) => ({ "/": p })),
     });
+    // iOS hands a sign-in back to an https link only for a webcredentials domain (SA-14).
+    expect(files["apple-app-site-association"].webcredentials).toEqual({ apps: ["TEAM123.app.homegentic.mobile"] });
     expect(files["assetlinks.json"][0].target.sha256_cert_fingerprints).toEqual(["AA:BB", "CC:DD"]);
   });
 });

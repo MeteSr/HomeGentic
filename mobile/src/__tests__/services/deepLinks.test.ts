@@ -75,6 +75,8 @@ describe("notification routes", () => {
 
   it("recognises sign-in callbacks so they aren't treated as navigation", () => {
     expect(isAuthCallback("homegentic://auth?delegation=x&pubkey=y")).toBe(true);
+    expect(isAuthCallback("https://homegentic.app/mobile-auth/return#delegation=x&pubkey=y")).toBe(true);
+    expect(isAuthCallback("https://homegentic.app/report/T1")).toBe(false);
     expect(isAuthCallback("homegentic://jobs/1")).toBe(false);
   });
 });

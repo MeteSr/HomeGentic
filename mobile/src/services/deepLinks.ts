@@ -17,11 +17,15 @@ export const APP_SCHEME = "homegentic://";
  * /.well-known (frontend/scripts/appLinks.mjs).
  */
 export const UNIVERSAL_LINK_ORIGIN = "https://homegentic.app";
-export const UNIVERSAL_LINK_PATHS = ["/dashboard", "/people", "/report/*", "/my-listing/*"] as const;
+export const UNIVERSAL_LINK_PATHS = ["/dashboard", "/people", "/report/*", "/my-listing/*", "/mobile-auth/return"] as const;
 
-/** Internet Identity sign-in callbacks share the scheme but aren't navigation. */
+/** Where a sign-in comes back to; see signInReturnUri in auth/authUtils.ts. */
+export const AUTH_RETURN_LINK = `${UNIVERSAL_LINK_ORIGIN}/mobile-auth/return`;
+export const AUTH_RETURN_SCHEME = `${APP_SCHEME}auth`;
+
+/** Sign-in callbacks arrive as links too, but aren't navigation. */
 export function isAuthCallback(url: string): boolean {
-  return url.startsWith(`${APP_SCHEME}auth`);
+  return url.startsWith(AUTH_RETURN_LINK) || url.startsWith(AUTH_RETURN_SCHEME);
 }
 
 export type LinkTarget =

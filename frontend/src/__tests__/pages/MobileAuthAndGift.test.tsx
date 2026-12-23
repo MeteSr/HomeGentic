@@ -9,6 +9,7 @@ import { MemoryRouter } from "react-router-dom";
 const m = vi.hoisted(() => ({
   parse: vi.fn(),
   redirect: vi.fn(),
+  returnUri: vi.fn(),
   openChannel: vi.fn(),
   requestDelegation: vi.fn(),
   closeChannel: vi.fn(),
@@ -20,7 +21,12 @@ const m = vi.hoisted(() => ({
   setReturnPath: vi.fn(),
 }));
 
-vi.mock("@/services/mobileAuth", () => ({ parseMobileAuthRequest: m.parse, mobileRedirectUrl: m.redirect }));
+vi.mock("@/services/mobileAuth", () => ({
+  parseMobileAuthRequest: m.parse,
+  mobileRedirectUrl: m.redirect,
+  mobileReturnUri: m.returnUri,
+  MOBILE_RETURN_LINK: "https://homegentic.app/mobile-auth/return",
+}));
 vi.mock("@/services/actor", () => ({ II_URL: "https://id.ai", iiDerivationOrigin: () => "https://app.example" }));
 vi.mock("@icp-sdk/signer", () => ({
   Signer: class {
@@ -46,6 +52,7 @@ vi.mock("@/utils/returnPath", () => ({ setReturnPath: m.setReturnPath }));
 
 import { canisterError } from "@/services/candid";
 import MobileAuthPage from "@/pages/MobileAuthPage";
+import MobileAuthReturnPage from "@/pages/MobileAuthReturnPage";
 import RedeemGiftPage from "@/pages/RedeemGiftPage";
 
 const realLocation = window.location;
@@ -54,6 +61,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   m.signerOpts.length = 0;
   m.closeChannel.mockResolvedValue(undefined);
+  m.returnUri.mockReturnValue("homegentic://auth");
   m.auth.isAuthenticated = false;
   assigned = [];
   Object.defineProperty(window, "location", {
@@ -95,7 +103,9 @@ describe("MobileAuthPage", () => {
       publicKey: { der: REQUEST.publicKeyDer },
       maxTimeToLive: REQUEST.maxTimeToLive,
     });
-    expect(m.redirect).toHaveBeenCalledWith({ chain: true });
+    // The return address follows the origin the principal belongs to.
+    expect(m.returnUri).toHaveBeenCalledWith("https://app.example", window.navigator.userAgent);
+    expect(m.redirect).toHaveBeenCalledWith({ chain: true }, "homegentic://auth");
     expect(assigned).toEqual(["homegentic://auth?delegation=x"]);
     expect(screen.getByRole("link", { name: "Open HomeGentic" })).toHaveAttribute(
       "href",
@@ -114,6 +124,17 @@ describe("MobileAuthPage", () => {
     expect(screen.getByRole("button", { name: "Continue with Internet Identity" })).toBeEnabled();
     expect(m.closeChannel).toHaveBeenCalled();
     expect(assigned).toEqual([]);
+  });
+});
+
+describe("MobileAuthReturnPage", () => {
+  it("says what to do when the page opens instead of the app, and drops the sign-in from the address", () => {
+    const replace = vi.spyOn(window.history, "replaceState").mockImplementation(() => {});
+    render(<MobileAuthReturnPage />);
+    expect(screen.getByRole("heading", { name: "Go back to the app" })).toBeInTheDocument();
+    expect(screen.getByText(/latest version of the HomeGentic app/)).toBeInTheDocument();
+    expect(replace).toHaveBeenCalledWith(null, "", "/mobile-auth/return");
+    replace.mockRestore();
   });
 });
 
