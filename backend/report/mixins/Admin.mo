@@ -32,26 +32,10 @@ import AccountDeletionMixin "../mixins/AccountDeletion";
 import Types "../Types";
 
 mixin (
+  canisterIds : Types.CanisterIds,
+  settings : Types.Settings,
   isAdmin : Principal -> Bool,
-  readPropCanisterId : () -> Text,
-  writePropCanisterId : Text -> (),
-  readMaxUpdatesPerMin : () -> Nat,
-  writeMaxUpdatesPerMin : Nat -> (),
-  readAdminInitialized : () -> Bool,
-  writeAdminInitialized : Bool -> (),
-  readAdminListEntries : () -> [Principal],
-  writeAdminListEntries : [Principal] -> (),
-  auditLog : (Text, ?Principal, Text) -> async (),
-  readAuditCanisterId : () -> ?Principal,
-  writeAuditCanisterId : ?Principal -> (),
-  readTrustedCanisterEntries : () -> [Principal],
-  writeTrustedCanisterEntries : [Principal] -> (),
-  readIsPaused : () -> Bool,
-  writeIsPaused : Bool -> (),
-  readPauseExpiryNs : () -> ?Int,
-  writePauseExpiryNs : ?Int -> (),
-  readBootstrapNonce : () -> ?Text,
-  writeBootstrapNonce : ?Text -> ()
+  auditLog : (Text, ?Principal, Text) -> async ()
 ) {
   // ─── Admin Functions ──────────────────────────────────────────────────────────
 
@@ -60,31 +44,31 @@ mixin (
   /// Once set, generateReport() enforces the verification gate.
   public shared (msg) func setPropertyCanisterId(id : Text) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writePropCanisterId(id);
+    canisterIds.propCanisterId := id;
     #ok(())
   };
 
   /// Set the update-call rate limit (admin only). Pass 0 to disable enforcement.
   public shared (msg) func setUpdateRateLimit(n : Nat) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeMaxUpdatesPerMin(n);
+    settings.maxUpdatesPerMin := n;
     #ok(())
   };
 
   /// H-20: Set the one-time bootstrap nonce before calling addAdmin() the first time.
   /// Ignored once adminInitialized = true, and can only be set once.
   public shared (msg) func setBootstrapNonce(nonce : Text) : async () {
-    if Admin.canSetNonce(msg.caller, readAdminInitialized(), readBootstrapNonce()) { writeBootstrapNonce(?nonce) }
+    if Admin.canSetNonce(msg.caller, settings.adminInitialized, settings.bootstrapNonce) { settings.bootstrapNonce := ?nonce }
   };
 
   public shared (msg) func addAdmin(newAdmin : Principal, nonce : Text) : async Result.Result<(), Types.Error> {
-    switch Admin.authorizeAdd(readAdminInitialized(), isAdmin(msg.caller), readBootstrapNonce(), nonce) {
+    switch Admin.authorizeAdd(settings.adminInitialized, isAdmin(msg.caller), settings.bootstrapNonce, nonce) {
       case #denied { return #err(#NotAuthorized) }
-      case #bootstrap { writeBootstrapNonce(null) } // the nonce is single use
+      case #bootstrap { settings.bootstrapNonce := null } // the nonce is single use
       case #admin {}
     };
-    writeAdminListEntries(Admin.add(readAdminListEntries(), newAdmin));
-    writeAdminInitialized(true);
+    settings.adminListEntries := Admin.add(settings.adminListEntries, newAdmin);
+    settings.adminInitialized := true;
     try { await auditLog("AdminAdded", ?newAdmin, "caller=" # msg.caller.toText()) } catch _ { Debug.print("[report] fire-and-forget call failed") };
     #ok(())
   };
@@ -92,14 +76,14 @@ mixin (
   /// Remove an existing admin principal (existing admin only).
   public shared (msg) func removeAdmin(target : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeAdminListEntries(Admin.remove(readAdminListEntries(), target));
+    settings.adminListEntries := Admin.remove(settings.adminListEntries, target);
     #ok(())
   };
 
   public shared (msg) func setAuditCanisterId(id : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     try { await auditLog("AuditCanisterSet", ?id, "caller=" # msg.caller.toText()) } catch _ { Debug.print("[report] fire-and-forget call failed") };
-    writeAuditCanisterId(?id);
+    canisterIds.auditCanisterId := ?id;
     #ok(())
   };
 
@@ -107,35 +91,35 @@ mixin (
   /// Trusted canisters bypass per-principal rate limiting. Admin only.
   public shared (msg) func addTrustedCanister(p : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeTrustedCanisterEntries(Admin.add(readTrustedCanisterEntries(), p));
+    settings.trustedCanisterEntries := Admin.add(settings.trustedCanisterEntries, p);
     try { await auditLog("TrustedCanisterAdded", ?p, "caller=" # msg.caller.toText()) } catch _ { Debug.print("[report] fire-and-forget call failed") };
     #ok(())
   };
 
   public shared (msg) func removeTrustedCanister(p : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeTrustedCanisterEntries(Admin.remove(readTrustedCanisterEntries(), p));
+    settings.trustedCanisterEntries := Admin.remove(settings.trustedCanisterEntries, p);
     #ok(())
   };
 
   public query func getTrustedCanisters() : async [Principal] {
-    readTrustedCanisterEntries()
+    settings.trustedCanisterEntries
   };
 
   /// Pause the canister. Pass durationSeconds = null for an indefinite pause.
   /// 14.4.4 — timed pauses auto-expire without requiring admin action.
   public shared (msg) func pause(durationSeconds : ?Nat) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeIsPaused(true);
-    writePauseExpiryNs(Admin.pauseExpiry(durationSeconds, Time.now()));
+    settings.isPaused := true;
+    settings.pauseExpiryNs := Admin.pauseExpiry(durationSeconds, Time.now());
     try { await auditLog("CanisterPaused", null, "caller=" # msg.caller.toText()) } catch _ { Debug.print("[report] fire-and-forget call failed") };
     #ok(())
   };
 
   public shared (msg) func unpause() : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeIsPaused(false);
-    writePauseExpiryNs(null);
+    settings.isPaused := false;
+    settings.pauseExpiryNs := null;
     try { await auditLog("CanisterUnpaused", null, "caller=" # msg.caller.toText()) } catch _ { Debug.print("[report] fire-and-forget call failed") };
     #ok(())
   }

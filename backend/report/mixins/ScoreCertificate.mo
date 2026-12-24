@@ -34,14 +34,13 @@ import RiskProfileMixin "../mixins/RiskProfile";
 import Types "../Types";
 
 mixin (
+  canisterIds : Types.CanisterIds,
   fetchProperty : Text -> async { #ok : Types.PropFacts; #missing; #unavailable },
   certs : Map.Map<Text, Types.CertRecord>,
   jsonStr : Text -> Text,
   requireActive : Principal -> Result.Result<(), Types.Error>,
   MAX_CERT_PAYLOAD_CHARS : Nat,
   isAdmin : Principal -> Bool,
-  readRiskJobCanisterId : () -> Text,
-  readMarketCanisterId : () -> Text,
   levelText : { #Unverified; #PendingReview; #Basic; #Premium } -> Text,
   attest : (Text, Text) -> async* (),
   propertySlotFull : (Map.Map<Text, (Nat, Int)>, Text, Nat) -> Bool,
@@ -89,9 +88,9 @@ mixin (
     // later stays unsigned until it is listed here.
     switch prop.verificationLevel { case #Basic or #Premium {} case _ { return #err(#UnverifiedProperty) } };
 
-    if Text.size(readRiskJobCanisterId()) == 0 { return #err(#Unavailable("Certificates are unavailable right now. Please try again later.")) };
-    if Text.size(readMarketCanisterId()) == 0 { return #err(#Unavailable("Certificates are unavailable right now. Please try again later.")) };
-    let jobActor = actor (readRiskJobCanisterId()) : actor {
+    if Text.size(canisterIds.riskJobCanisterId) == 0 { return #err(#Unavailable("Certificates are unavailable right now. Please try again later.")) };
+    if Text.size(canisterIds.marketCanisterId) == 0 { return #err(#Unavailable("Certificates are unavailable right now. Please try again later.")) };
+    let jobActor = actor (canisterIds.riskJobCanisterId) : actor {
       getCertificationData : query (Text) -> async {
         verifiedJobCount : Nat;
         verifiedKeySystems : [Text];
@@ -101,7 +100,7 @@ mixin (
     let cert = try { await jobActor.getCertificationData(propertyId) } catch _ {
       return #err(#Unavailable("Could not load job history; try again later"))
     };
-    let marketActor = actor (readMarketCanisterId()) : actor {
+    let marketActor = actor (canisterIds.marketCanisterId) : actor {
       computePropertyScore : (Text) -> async ?Nat
     };
     let score : ?Nat = try { await marketActor.computePropertyScore(propertyId) } catch _ {

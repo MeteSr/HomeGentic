@@ -40,6 +40,8 @@ import InvitesMixin "../mixins/Invites";
 import Types "../Types";
 
 mixin (
+  canisterIds : Types.CanisterIds,
+  counters : Types.Counters,
   pendingProposalCounts : (Text, Principal) -> (Nat, Nat),
   jobsByHomeowner : Index.Index,
   jobs : Map.Map<Text, Types.Job>,
@@ -55,11 +57,8 @@ mixin (
   optTooLong : (?Text, Nat) -> Bool,
   MAX_PENDING_PROPOSALS_PER_CONTRACTOR : Nat,
   isAdmin : Principal -> Bool,
-  readPropCanisterId : () -> Text,
   isPropertyParty : (Text, Principal) -> async* Result.Result<Bool, Types.Error>,
   jobsByProperty : Index.Index,
-  readNotifyLatestSeq : () -> Nat,
-  writeNotifyLatestSeq : Nat -> (),
   MAX_PERMIT_CHARS : Nat,
   MAX_PENDING_PROPOSALS_PER_PROPERTY : Nat,
   contractorStatus : Principal -> async ?(Bool, Bool),
@@ -131,15 +130,15 @@ mixin (
 
     // Look up the property owner via cross-canister call (if property canister is wired).
     // Falls back to anonymous when not wired — useful in tests without a full deploy.
-    let homeowner : Principal = if Text.size(readPropCanisterId()) > 0 {
-      switch (await* Canisters.ownerOf(readPropCanisterId(), propertyId)) {
+    let homeowner : Principal = if Text.size(canisterIds.propCanisterId) > 0 {
+      switch (await* Canisters.ownerOf(canisterIds.propCanisterId, propertyId)) {
         case #err(e) { return #err(e) }
         case #ok(null) { return #err(#InvalidInput("Property not found")) }
         case #ok(?owner) { owner }
       }
     } else {
       // Property canister not wired — for testability only.
-      // In production readPropCanisterId() must always be set before this is called.
+      // In production canisterIds.propCanisterId must always be set before this is called.
       Principal.fromText("2vxsx-fae") // anonymous principal as sentinel
     };
 
@@ -195,14 +194,14 @@ mixin (
     };
     // M-9: the push text is fixed, not the contractor-supplied title, so a
     // proposal can't carry phishing text into the homeowner's notifications.
-    writeNotifyLatestSeq(Notify.record(
+    counters.notifyLatestSeq := Notify.record(
       notifyLog,
-      readNotifyLatestSeq(),
+      counters.notifyLatestSeq,
       "job_awaiting_signature",
       ?job.homeowner,
       job.id,
       "New " # serviceTypeText(job.serviceType) # " job proposal awaiting your review"
-    ));
+    );
     #ok(job)
   };
 

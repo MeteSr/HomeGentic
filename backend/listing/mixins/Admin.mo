@@ -32,113 +32,89 @@ import AccountDeletionMixin "../mixins/AccountDeletion";
 import Types "../Types";
 
 mixin (
+  canisterIds : Types.CanisterIds,
+  settings : Types.Settings,
   isAdmin : Principal -> Bool,
-  readPropCanisterId : () -> Text,
-  writePropCanisterId : Text -> (),
-  readJobCanisterId : () -> Text,
-  writeJobCanisterId : Text -> (),
-  readReportCanisterId : () -> Text,
-  writeReportCanisterId : Text -> (),
-  readMarketCanisterId : () -> Text,
-  writeMarketCanisterId : Text -> (),
-  readAgentCanisterId : () -> Text,
-  writeAgentCanisterId : Text -> (),
-  readFeeCanisterId : () -> Text,
-  writeFeeCanisterId : Text -> (),
-  readPhotoCanisterId : () -> Text,
-  writePhotoCanisterId : Text -> (),
-  readMaxUpdatesPerMin : () -> Nat,
-  writeMaxUpdatesPerMin : Nat -> (),
-  readAdminInitialized : () -> Bool,
-  writeAdminInitialized : Bool -> (),
-  readAdminListEntries : () -> [Principal],
-  writeAdminListEntries : [Principal] -> (),
-  readIsPaused : () -> Bool,
-  writeIsPaused : Bool -> (),
-  readPauseExpiryNs : () -> ?Int,
-  writePauseExpiryNs : ?Int -> (),
   requests : Map.Map<Text, Types.ListingBidRequest>,
-  readBootstrapNonce : () -> ?Text,
-  writeBootstrapNonce : ?Text -> (),
   proposals : Map.Map<Text, Types.ListingProposal>
 ) {
   // ─── Admin Controls ───────────────────────────────────────────────────────────
 
   public shared (msg) func setPropertyCanisterId(id : Text) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writePropCanisterId(id);
+    canisterIds.propCanisterId := id;
     #ok(())
   };
   public shared (msg) func setJobCanisterId(id : Text) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeJobCanisterId(id);
+    canisterIds.jobCanisterId := id;
     #ok(())
   };
   public shared (msg) func setReportCanisterId(id : Text) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeReportCanisterId(id);
+    canisterIds.reportCanisterId := id;
     #ok(())
   };
   public shared (msg) func setMarketCanisterId(id : Text) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeMarketCanisterId(id);
+    canisterIds.marketCanisterId := id;
     #ok(())
   };
   public shared (msg) func setAgentCanisterId(id : Text) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeAgentCanisterId(id);
+    canisterIds.agentCanisterId := id;
     #ok(())
   };
   public shared (msg) func setFeeCanisterId(id : Text) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeFeeCanisterId(id);
+    canisterIds.feeCanisterId := id;
     #ok(())
   };
   public shared (msg) func setPhotoCanisterId(id : Text) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writePhotoCanisterId(id);
+    canisterIds.photoCanisterId := id;
     #ok(())
   };
   public shared (msg) func setUpdateRateLimit(n : Nat) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeMaxUpdatesPerMin(n);
+    settings.maxUpdatesPerMin := n;
     #ok(())
   };
 
   /// H-20: Set the one-time bootstrap nonce before calling addAdmin() the first time.
   /// Ignored once adminInitialized = true, and can only be set once.
   public shared (msg) func setBootstrapNonce(nonce : Text) : async () {
-    if Admin.canSetNonce(msg.caller, readAdminInitialized(), readBootstrapNonce()) { writeBootstrapNonce(?nonce) }
+    if Admin.canSetNonce(msg.caller, settings.adminInitialized, settings.bootstrapNonce) { settings.bootstrapNonce := ?nonce }
   };
 
   public shared (msg) func addAdmin(newAdmin : Principal, nonce : Text) : async Result.Result<(), Types.Error> {
-    switch Admin.authorizeAdd(readAdminInitialized(), isAdmin(msg.caller), readBootstrapNonce(), nonce) {
+    switch Admin.authorizeAdd(settings.adminInitialized, isAdmin(msg.caller), settings.bootstrapNonce, nonce) {
       case #denied { return #err(#NotAuthorized) }
-      case #bootstrap { writeBootstrapNonce(null) } // the nonce is single use
+      case #bootstrap { settings.bootstrapNonce := null } // the nonce is single use
       case #admin {}
     };
-    writeAdminListEntries(Admin.add(readAdminListEntries(), newAdmin));
-    writeAdminInitialized(true);
+    settings.adminListEntries := Admin.add(settings.adminListEntries, newAdmin);
+    settings.adminInitialized := true;
     #ok(())
   };
 
   public shared (msg) func removeAdmin(target : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeAdminListEntries(Admin.remove(readAdminListEntries(), target));
+    settings.adminListEntries := Admin.remove(settings.adminListEntries, target);
     #ok(())
   };
 
   public shared (msg) func pause(durationSeconds : ?Nat) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeIsPaused(true);
-    writePauseExpiryNs(Admin.pauseExpiry(durationSeconds, Time.now()));
+    settings.isPaused := true;
+    settings.pauseExpiryNs := Admin.pauseExpiry(durationSeconds, Time.now());
     #ok(())
   };
 
   public shared (msg) func unpause() : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeIsPaused(false);
-    writePauseExpiryNs(null);
+    settings.isPaused := false;
+    settings.pauseExpiryNs := null;
     #ok(())
   };
 
@@ -149,7 +125,7 @@ mixin (
       if r.status == #Open { open += 1 };
       if r.status == #Awarded { awarded += 1 }
     };
-    { totalRequests = requests.size(); openRequests = open; awardedRequests = awarded; totalProposals = proposals.size(); isPaused = readIsPaused() }
+    { totalRequests = requests.size(); openRequests = open; awardedRequests = awarded; totalProposals = proposals.size(); isPaused = settings.isPaused }
   }
 
 }

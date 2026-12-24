@@ -42,10 +42,7 @@ import PropertyOql "../PropertyOql";
 import Types "../Types";
 
 mixin (
-  readRoomCounter : () -> Nat,
-  writeRoomCounter : Nat -> (),
-  readFixtureCounter : () -> Nat,
-  writeFixtureCounter : Nat -> (),
+  counters : Types.Counters,
   requireActive : Principal -> Result.Result<(), Types.Error>,
   checkAuthorized : (Text, Principal, Bool) -> Bool,
   roomsByProperty : Index.Index,
@@ -60,13 +57,13 @@ mixin (
   // ─── Room / Fixture CRUD (merged from room canister) ─────────────────────
 
   private func nextRoomId() : Text {
-    writeRoomCounter(readRoomCounter() + 1);
-    "ROOM_" # readRoomCounter().toText()
+    counters.roomCounter := counters.roomCounter + 1;
+    "ROOM_" # counters.roomCounter.toText()
   };
 
   private func nextFixtureId() : Text {
-    writeFixtureCounter(readFixtureCounter() + 1);
-    "FIX_" # readFixtureCounter().toText()
+    counters.fixtureCounter := counters.fixtureCounter + 1;
+    "FIX_" # counters.fixtureCounter.toText()
   };
 
   /// Create a new room for a property. Caller becomes the owner.

@@ -265,5 +265,33 @@ module {
     contingencies : [Text];
     closeDate : Time.Time;
     hasEscalationClause : Bool
+  };
+
+  /// Stored values the mixins read and change (main.mo passes the record to each).
+  public type CanisterIds = {
+    var agentCanisterId : Text;
+    var feeCanisterId : Text;
+    var propCanisterId : Text;
+    var jobCanisterId : Text;
+    var reportCanisterId : Text;
+    var marketCanisterId : Text;
+    var photoCanisterId : Text
+  };
+
+  /// Stored values the mixins read and change (main.mo passes the record to each).
+  public type Settings = {
+    var platformFeeCents : Nat;
+    var showingRelayEntries : [Principal];
+    var isPaused : Bool;
+    var pauseExpiryNs : ?Int;
+    var maxUpdatesPerMin : Nat;
+    var adminInitialized : Bool;
+    var adminListEntries : [Principal];
+    var bootstrapNonce : ?Text
+  };
+
+  /// Stored values the mixins read and change (main.mo passes the record to each).
+  public type Counters = {
+    var notifyLatestSeq : Nat
   }
 }

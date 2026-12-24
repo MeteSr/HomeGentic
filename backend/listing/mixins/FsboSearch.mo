@@ -27,13 +27,10 @@ import FsboMediaMixin "../mixins/FsboMedia";
 import Types "../Types";
 
 mixin (
+  canisterIds : Types.CanisterIds,
   requireActive : Principal -> Result.Result<(), Types.Error>,
   tooLong : (Text, Nat) -> Bool,
   listTooBig : [Text] -> Bool,
-  readPropCanisterId : () -> Text,
-  readJobCanisterId : () -> Text,
-  readReportCanisterId : () -> Text,
-  readMarketCanisterId : () -> Text,
   fsboScoreHidden : Map.Map<Text, ()>,
   fsboListings : Map.Map<Text, Types.PublicFsboListing>,
   addPricePoint : (Text, Nat) -> (),
@@ -75,11 +72,11 @@ mixin (
     var resolvedVerifiedJobCount : Nat = 0;
     var resolvedHasPublicReport : Bool = false;
 
-    if Text.size(readPropCanisterId()) == 0 {
+    if Text.size(canisterIds.propCanisterId) == 0 {
       return #err(#Unavailable("Ownership checks are unavailable right now. Please try again later."))
     };
-    let propActor = Canisters.property(readPropCanisterId());
-    switch (await* Canisters.ownerOf(readPropCanisterId(), listing.propertyId)) {
+    let propActor = Canisters.property(canisterIds.propCanisterId);
+    switch (await* Canisters.ownerOf(canisterIds.propCanisterId, listing.propertyId)) {
       case #err(e) { return #err(e) }
       case #ok(null) { return #err(#NotFound) }
       case #ok(?owner) { if owner != msg.caller { return #err(#NotAuthorized) } }
@@ -90,22 +87,22 @@ mixin (
       case ?level { resolvedVerificationLevel := level }
     };
 
-    if readJobCanisterId() != "" {
-      let jobActor = actor (readJobCanisterId()) : actor {
+    if canisterIds.jobCanisterId != "" {
+      let jobActor = actor (canisterIds.jobCanisterId) : actor {
         getCertificationData : query (Text) -> async { verifiedJobCount : Nat; verifiedKeySystems : [Text]; meetsStructural : Bool }
       };
       let certData = try { await jobActor.getCertificationData(listing.propertyId) } catch _ { return #err(#Unavailable(Canisters.unavailable("job"))) };
       resolvedVerifiedJobCount := certData.verifiedJobCount
     };
 
-    if readReportCanisterId() != "" {
-      let reportActor = actor (readReportCanisterId()) : actor { hasActivePublicShareLink : query (Text) -> async Bool };
+    if canisterIds.reportCanisterId != "" {
+      let reportActor = actor (canisterIds.reportCanisterId) : actor { hasActivePublicShareLink : query (Text) -> async Bool };
       resolvedHasPublicReport := try { await reportActor.hasActivePublicShareLink(listing.propertyId) } catch _ { return #err(#Unavailable(Canisters.unavailable("report"))) }
     };
 
     var resolvedScore : ?Nat = null;
-    if readMarketCanisterId() != "" and fsboScoreHidden.get(listing.propertyId) == null {
-      let marketActor = actor (readMarketCanisterId()) : actor { computePropertyScore : (Text) -> async ?Nat };
+    if canisterIds.marketCanisterId != "" and fsboScoreHidden.get(listing.propertyId) == null {
+      let marketActor = actor (canisterIds.marketCanisterId) : actor { computePropertyScore : (Text) -> async ?Nat };
       resolvedScore := try { await marketActor.computePropertyScore(listing.propertyId) } catch _ { return #err(#Unavailable(Canisters.unavailable("market"))) }
     };
 

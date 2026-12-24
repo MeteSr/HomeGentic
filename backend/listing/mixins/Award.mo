@@ -24,15 +24,13 @@ import ProposalsMixin "../mixins/Proposals";
 import Types "../Types";
 
 mixin (
+  canisterIds : Types.CanisterIds,
+  settings : Types.Settings,
+  counters : Types.Counters,
   requireActive : Principal -> Result.Result<(), Types.Error>,
-  readFeeCanisterId : () -> Text,
   proposals : Map.Map<Text, Types.ListingProposal>,
-  readAgentCanisterId : () -> Text,
   isAdmin : Principal -> Bool,
   requests : Map.Map<Text, Types.ListingBidRequest>,
-  readPlatformFeeCents : () -> Nat,
-  readNotifyLatestSeq : () -> Nat,
-  writeNotifyLatestSeq : Nat -> (),
   proposalsIndexes : [Index.Keyed<Types.ListingProposal>],
   proposalsFor : Text -> [Types.ListingProposal],
   requestsIndexes : [Index.Keyed<Types.ListingBidRequest>],
@@ -49,7 +47,7 @@ mixin (
   /// invariant 04.
   public shared (msg) func acceptProposal(proposalId : Text) : async Result.Result<Text, Types.Error> {
     switch requireActive(msg.caller) { case #err(e) { return #err(e) } case _ {} };
-    if Text.size(readFeeCanisterId()) == 0 { return #err(#Unavailable("Platform fees are unavailable right now. Please try again later.")) };
+    if Text.size(canisterIds.feeCanisterId) == 0 { return #err(#Unavailable("Platform fees are unavailable right now. Please try again later.")) };
     switch proposals.get(proposalId) {
       case null { #err(#NotFound) }
       case ?p {
@@ -73,10 +71,10 @@ mixin (
               case _ { return #err(#NotFound) }
             };
 
-            let feeActor = actor (readFeeCanisterId()) : actor {
+            let feeActor = actor (canisterIds.feeCanisterId) : actor {
               recordFeeOwed : (Text, Text, Principal, Principal, Nat) -> async Result.Result<{ id : Text }, Canisters.FeeError>
             };
-            let result = try { await feeActor.recordFeeOwed(req.id, p.id, p.agentId, req.homeowner, readPlatformFeeCents()) }
+            let result = try { await feeActor.recordFeeOwed(req.id, p.id, p.agentId, req.homeowner, settings.platformFeeCents) }
                          catch _ { return #err(#Unavailable(Canisters.unavailable("fee"))) };
             switch result {
               case #err(#NotFound) { #err(#NotFound) }
@@ -88,7 +86,7 @@ mixin (
               case #err(#Unavailable m) { #err(#Unavailable(m)) }
               case #ok(fee) {
                 // Tell the winning agent to pay; their details stay masked until they do.
-                writeNotifyLatestSeq(Notify.record(notifyLog, readNotifyLatestSeq(), "bid_chosen", ?p.agentId, p.id, req.city));
+                counters.notifyLatestSeq := Notify.record(notifyLog, counters.notifyLatestSeq, "bid_chosen", ?p.agentId, p.id, req.city);
                 #ok(fee.id)
               }
             }
@@ -101,8 +99,8 @@ mixin (
   /// Whether the agent canister still has `agentId` as verified. Fails closed
   /// when the agent canister isn't wired (submitProposal needs it anyway).
   private func agentStillVerified(agentId : Principal) : async Bool {
-    if Text.size(readAgentCanisterId()) == 0 { return false };
-    let agentActor = actor (readAgentCanisterId()) : actor { isVerifiedAgent : query (Principal) -> async Bool };
+    if Text.size(canisterIds.agentCanisterId) == 0 { return false };
+    let agentActor = actor (canisterIds.agentCanisterId) : actor { isVerifiedAgent : query (Principal) -> async Bool };
     try { await agentActor.isVerifiedAgent(agentId) } catch _ { false }
   };
 
@@ -116,7 +114,7 @@ mixin (
   /// proposal, and the request/proposal must still be open/pending.
   public shared (msg) func markListingFeePaid(requestId : Text, proposalId : Text) : async Result.Result<(), Types.Error> {
     // The fee canister calls this when the Worker reports the Stripe payment.
-    let fromFee = Text.size(readFeeCanisterId()) > 0 and msg.caller.toText() == readFeeCanisterId();
+    let fromFee = Text.size(canisterIds.feeCanisterId) > 0 and msg.caller.toText() == canisterIds.feeCanisterId;
     if not isAdmin(msg.caller) and not fromFee { return #err(#NotAuthorized) };
     switch requests.get(requestId) {
       case null { return #err(#NotFound) }
@@ -127,7 +125,7 @@ mixin (
         }
       }
     };
-    if Text.size(readFeeCanisterId()) == 0 { return #err(#Unavailable("Platform fees are unavailable right now. Please try again later.")) };
+    if Text.size(canisterIds.feeCanisterId) == 0 { return #err(#Unavailable("Platform fees are unavailable right now. Please try again later.")) };
     type FeeRec = {
       id : Text;
       requestId : Text;
@@ -139,7 +137,7 @@ mixin (
       createdAt : Int;
       updatedAt : Int
     };
-    let feeActor = actor (readFeeCanisterId()) : actor { getFeeForRequest : query (Text) -> async ?FeeRec };
+    let feeActor = actor (canisterIds.feeCanisterId) : actor { getFeeForRequest : query (Text) -> async ?FeeRec };
     let feeRec = try { await feeActor.getFeeForRequest(requestId) } catch _ { return #err(#Unavailable(Canisters.unavailable("fee"))) };
     let fee = switch feeRec {
       case null { return #err(#InvalidInput("no fee record for this request")) }
@@ -195,7 +193,7 @@ mixin (
     homeowner : Principal;
     awarded : Bool
   } {
-    if not isAdmin(msg.caller) and msg.caller.toText() != readAgentCanisterId() { return null };
+    if not isAdmin(msg.caller) and msg.caller.toText() != canisterIds.agentCanisterId { return null };
     switch proposals.get(proposalId) {
       case null { null }
       case ?p {

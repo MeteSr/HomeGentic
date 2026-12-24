@@ -95,21 +95,16 @@ actor Report {
 
   // ─── Stable State ─────────────────────────────────────────────────────────────
 
-  private var isPaused : Bool;
-  private var pauseExpiryNs : ?Int;
-  private var adminListEntries : [Principal];
-  private var adminInitialized : Bool;
+  /// Values the mixins read and change, one record per kind (motoko-commandments 9).
+  private let canisterIds : Types.CanisterIds;
+  private let settings : Types.Settings;
   /// H-20: Bootstrap nonce — must be set via setBootstrapNonce() before the
   /// first addAdmin() call. Consumed on first successful use.
-  private var bootstrapNonce : ?Text;
-  private var trustedCanisterEntries : [Principal];
-  private var auditCanisterId : ?Principal;
   /// 14.4.3 — bump when the snapshot schema changes.
   /// 3 = property facts and the job list are read on-chain from the property
   ///     and job canisters (J-2/H-3); rooms and recurring services are still
   ///     owner-supplied (self-reported).
   private transient let SNAPSHOT_SCHEMA_VERSION : Nat = 3;
-  private var propCanisterId : Text;
 
   // Cert state — new; starts empty so no migration needed.
 
@@ -154,7 +149,6 @@ actor Report {
   // ─── Signed attestations ─────────────────────────────────────────────────────
   public type Attestation = Types.Attestation;
   /// "test_key_1" until deploy.sh sets "key_1" on mainnet (like quote/market's vetKD key).
-  private var attestKeyName : Text;
   /// "report:<snapshotId>" / "cert:<certId>" → attestation.
   private let attestations : Map.Map<Text, Attestation>;
   /// keyName → this canister's derived public key (cached; it never changes).
@@ -168,7 +162,6 @@ actor Report {
 
   private let updateCallLimits : Map.Map<Text, (Nat, Int)>;
   /// Admin-adjustable rate limit — default 30/min.
-  private var maxUpdatesPerMin : Nat;
   // ── Ingress inspection ────────────────────────────────────────────────────
   /// Refuse anonymous, empty and oversized ingress before it is charged
   /// (shared/Inspect.mo, cycle-drain CD-5). Only `generateReport` may send up to
@@ -251,27 +244,27 @@ actor Report {
 
   private func tryConsumeUpdateSlot(caller : Principal) : Bool {
     if isAdmin(caller) or isTrustedCanister(caller) { return true };
-    RateLimit.tryConsume(updateCallLimits, caller.toText(), Time.now(), maxUpdatesPerMin)
+    RateLimit.tryConsume(updateCallLimits, caller.toText(), Time.now(), settings.maxUpdatesPerMin)
   };
 
   /// Read-only twin of tryConsumeUpdateSlot for `system func inspect`: true
   /// when the caller has already used this minute's update allowance.
   private func overUpdateLimit(caller : Principal) : Bool {
     if isAdmin(caller) or isTrustedCanister(caller) { return false };
-    RateLimit.isOver(updateCallLimits, caller.toText(), Time.now(), maxUpdatesPerMin)
+    RateLimit.isOver(updateCallLimits, caller.toText(), Time.now(), settings.maxUpdatesPerMin)
   };
 
   private func isAdmin(p : Principal) : Bool {
-    Admin.contains(adminListEntries, p)
+    Admin.contains(settings.adminListEntries, p)
   };
 
   private func isTrustedCanister(p : Principal) : Bool {
-    Admin.contains(trustedCanisterEntries, p)
+    Admin.contains(settings.trustedCanisterEntries, p)
   };
 
   private func requireActive(caller : Principal) : Result.Result<(), Error> {
     if caller.isAnonymous() { return #err(#NotAuthorized) };
-    if Admin.pausedNow(isPaused, pauseExpiryNs, Time.now()) { return #err(#Paused) };
+    if Admin.pausedNow(settings.isPaused, settings.pauseExpiryNs, Time.now()) { return #err(#Paused) };
     if not tryConsumeUpdateSlot(caller) {
       return #err(#RateLimited)
     };
@@ -332,8 +325,8 @@ actor Report {
   /// #unavailable = the property canister didn't answer (M-4), which callers
   /// report as #Unavailable rather than as a permission denial.
   private func fetchProperty(propertyId : Text) : async { #ok : PropFacts; #missing; #unavailable } {
-    if Text.size(propCanisterId) == 0 { return #missing };
-    let propActor = actor (propCanisterId) : actor {
+    if Text.size(canisterIds.propCanisterId) == 0 { return #missing };
+    let propActor = actor (canisterIds.propCanisterId) : actor {
       getProperty : query (Text) -> async { #ok : PropFacts; #err : Any }
     };
     try {
@@ -348,8 +341,8 @@ actor Report {
   /// profile (job.getUnattestedJobIds) come back with verified = false, so
   /// they don't count as verified in snapshots or risk profiles.
   private func fetchJobs(propertyId : Text) : async ?[JobRec] {
-    if Text.size(riskJobCanisterId) == 0 { return null };
-    let jobActor = actor (riskJobCanisterId) : actor {
+    if Text.size(canisterIds.riskJobCanisterId) == 0 { return null };
+    let jobActor = actor (canisterIds.riskJobCanisterId) : actor {
       getJobsForProperty : (Text) -> async { #ok : [JobRec]; #err : Any };
       getUnattestedJobIds : query (Text) -> async [Text]
     };
@@ -370,8 +363,8 @@ actor Report {
   /// #716: the job canister's close-outs for a property. Null when it isn't
   /// wired or doesn't answer (the report is still made, without a summary).
   private func fetchCloseouts(propertyId : Text) : async ?[CloseoutRec] {
-    if Text.size(riskJobCanisterId) == 0 { return null };
-    let jobActor = actor (riskJobCanisterId) : actor {
+    if Text.size(canisterIds.riskJobCanisterId) == 0 { return null };
+    let jobActor = actor (canisterIds.riskJobCanisterId) : actor {
       getCloseoutsForProperty : query (Text) -> async [CloseoutRec]
     };
     try { ?(await jobActor.getCloseoutsForProperty(propertyId)) } catch _ { null }
@@ -611,7 +604,7 @@ actor Report {
   };
 
   private func attest(ref : Text, message : Text) : async* () {
-    let name = attestKeyName;
+    let name = settings.attestKeyName;
     if not takeAttestSlot() {
       Debug.print("attest " # ref # " skipped: daily signing budget used");
       return
@@ -831,7 +824,7 @@ actor Report {
 
   public type PublicReportMatch = Types.PublicReportMatch;
   private func auditLog(action : Text, subject : ?Principal, detail : Text) : async () {
-    await* Canisters.auditLog(auditCanisterId, "report", action, subject, detail)
+    await* Canisters.auditLog(canisterIds.auditCanisterId, "report", action, subject, detail)
   };
 
   // ─── Risk Profile API (#278) ──────────────────────────────────────────────────
@@ -846,12 +839,9 @@ actor Report {
 
   // ─── Risk Profile Stable State ───────────────────────────────────────────────
 
-  private var sensorCanisterId : Text;
-  private var riskJobCanisterId : Text;
   /// R2: market canister — issueCert reads the on-chain score from
   /// market.computePropertyScore (report must be wired there with
   /// market.setReportCanisterId).
-  private var marketCanisterId : Text;
 
   private let riskProfiles : Map.Map<Text, RiskProfile>;
 
@@ -863,14 +853,14 @@ actor Report {
   /// Re-read sibling IDs from icp-cli's PUBLIC_CANISTER_ID:<name> variables;
   /// see Canisters.envId. Runs on install and on every upgrade.
   func syncCanisterIds<system>() {
-    auditCanisterId := Canisters.envPrincipal<system>("audit", auditCanisterId);
-    propCanisterId := Canisters.envId<system>("property", propCanisterId);
-    sensorCanisterId := Canisters.envId<system>("sensor", sensorCanisterId);
-    riskJobCanisterId := Canisters.envId<system>("job", riskJobCanisterId);
-    marketCanisterId := Canisters.envId<system>("market", marketCanisterId)
+    canisterIds.auditCanisterId := Canisters.envPrincipal<system>("audit", canisterIds.auditCanisterId);
+    canisterIds.propCanisterId := Canisters.envId<system>("property", canisterIds.propCanisterId);
+    canisterIds.sensorCanisterId := Canisters.envId<system>("sensor", canisterIds.sensorCanisterId);
+    canisterIds.riskJobCanisterId := Canisters.envId<system>("job", canisterIds.riskJobCanisterId);
+    canisterIds.marketCanisterId := Canisters.envId<system>("market", canisterIds.marketCanisterId)
   };
-  func readMarketCanisterId() : Text { marketCanisterId };
   include GenerateMixin(
+    canisterIds,
     fetchProperty,
     levelText,
     nextIds,
@@ -888,7 +878,6 @@ actor Report {
     snapshotsByCreator,
     billsSummaries,
     closeoutSummaries,
-    readMarketCanisterId,
     reportScores,
     attest,
     MAX_LINKS_PER_PROPERTY,
@@ -913,8 +902,8 @@ actor Report {
     linksIndexes,
     applyDisclosure
   );
-  func readPropCanisterId() : Text { propCanisterId };
   include ShareLinksMixin(
+    canisterIds,
     linksByProperty,
     links,
     requireActive,
@@ -926,8 +915,7 @@ actor Report {
     isAdmin,
     linksIndexes,
     auditLog,
-    riskProfiles,
-    readPropCanisterId
+    riskProfiles
   );
   include AccountDeletionMixin(
     requireActive,
@@ -943,76 +931,31 @@ actor Report {
     publicReportsOff,
     linksIndexes
   );
-  func writePropCanisterId(v : Text) { propCanisterId := v };
-  func readMaxUpdatesPerMin() : Nat { maxUpdatesPerMin };
-  func writeMaxUpdatesPerMin(v : Nat) { maxUpdatesPerMin := v };
-  func readAdminInitialized() : Bool { adminInitialized };
-  func writeAdminInitialized(v : Bool) { adminInitialized := v };
-  func readAdminListEntries() : [Principal] { adminListEntries };
-  func writeAdminListEntries(v : [Principal]) { adminListEntries := v };
-  func readAuditCanisterId() : ?Principal { auditCanisterId };
-  func writeAuditCanisterId(v : ?Principal) { auditCanisterId := v };
-  func readTrustedCanisterEntries() : [Principal] { trustedCanisterEntries };
-  func writeTrustedCanisterEntries(v : [Principal]) { trustedCanisterEntries := v };
-  func readIsPaused() : Bool { isPaused };
-  func writeIsPaused(v : Bool) { isPaused := v };
-  func readPauseExpiryNs() : ?Int { pauseExpiryNs };
-  func writePauseExpiryNs(v : ?Int) { pauseExpiryNs := v };
-  func readBootstrapNonce() : ?Text { bootstrapNonce };
-  func writeBootstrapNonce(v : ?Text) { bootstrapNonce := v };
   include AdminMixin(
+    canisterIds,
+    settings,
     isAdmin,
-    readPropCanisterId,
-    writePropCanisterId,
-    readMaxUpdatesPerMin,
-    writeMaxUpdatesPerMin,
-    readAdminInitialized,
-    writeAdminInitialized,
-    readAdminListEntries,
-    writeAdminListEntries,
-    auditLog,
-    readAuditCanisterId,
-    writeAuditCanisterId,
-    readTrustedCanisterEntries,
-    writeTrustedCanisterEntries,
-    readIsPaused,
-    writeIsPaused,
-    readPauseExpiryNs,
-    writePauseExpiryNs,
-    readBootstrapNonce,
-    writeBootstrapNonce
+    auditLog
   );
-  func readSensorCanisterId() : Text { sensorCanisterId };
-  func writeSensorCanisterId(v : Text) { sensorCanisterId := v };
-  func writeMarketCanisterId(v : Text) { marketCanisterId := v };
-  func readRiskJobCanisterId() : Text { riskJobCanisterId };
-  func writeRiskJobCanisterId(v : Text) { riskJobCanisterId := v };
   include RiskProfileMixin(
+    canisterIds,
     blobToHex,
     riskProfiles,
     isAdmin,
-    readSensorCanisterId,
-    writeSensorCanisterId,
-    readMarketCanisterId,
-    writeMarketCanisterId,
-    readRiskJobCanisterId,
-    writeRiskJobCanisterId,
     requireActive,
-    readPropCanisterId,
     fetchJobs,
     consumePropertySlot,
     riskWindowByProperty,
     MAX_RISK_PER_PROPERTY_DAY
   );
   include ScoreCertificateMixin(
+    canisterIds,
     fetchProperty,
     certs,
     jsonStr,
     requireActive,
     MAX_CERT_PAYLOAD_CHARS,
     isAdmin,
-    readRiskJobCanisterId,
-    readMarketCanisterId,
     levelText,
     attest,
     propertySlotFull,
@@ -1021,21 +964,17 @@ actor Report {
     certWindowByProperty,
     MAX_CERTS_PER_PROPERTY_DAY
   );
-  func readAttestKeyName() : Text { attestKeyName };
-  func writeAttestKeyName(v : Text) { attestKeyName := v };
   include AttestationMixin(
+    settings,
     links,
     attestations,
     attestPublicKeys,
     isAdmin,
     attestPublicKey,
-    readAttestKeyName,
-    writeAttestKeyName,
     snapshots,
     isExpired,
     effectiveVisibility,
-    reportScores,
-    readIsPaused
+    reportScores
   );
   syncCanisterIds<system>()
 }

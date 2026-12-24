@@ -472,5 +472,40 @@ module {
     reviews : Nat;
     assessments : Nat;
     warrantyClaims : Nat
+  };
+
+  /// Stored values the mixins read and change (main.mo passes the record to each).
+  public type CanisterIds = {
+    var payCanisterId : Text;
+    var jobCanisterId : ?Principal;
+    var quoteCanisterId : Text;
+    var listingCanisterId : Text;
+    var photoCanisterId : Text;
+    var billsCanisterId : Text;
+    var reportCanisterId : Text;
+    var auditCanisterId : ?Principal
+  };
+
+  /// Stored values the mixins read and change (main.mo passes the record to each).
+  public type Settings = {
+    var notifierEntries : [Principal];
+    var isPaused : Bool;
+    var pauseExpiryNs : ?Int;
+    var admins : [Principal];
+    var identityRelayEntries : [Principal];
+    var maxUpdatesPerMin : Nat;
+    var adminInitialized : Bool;
+    var trustedCanisterEntries : [Principal];
+    var bootstrapNonce : ?Text
+  };
+
+  /// Stored values the mixins read and change (main.mo passes the record to each).
+  public type Counters = {
+    var roomCounter : Nat;
+    var fixtureCounter : Nat;
+    var approvalCounter : Nat;
+    var successionClaimCounter : Nat;
+    var notifyLatestSeq : Nat;
+    var moveInTaskCounter : Nat
   }
 }

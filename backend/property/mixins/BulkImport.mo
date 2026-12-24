@@ -55,7 +55,7 @@ import AccountDeletionMixin "../mixins/AccountDeletion";
 import Types "../Types";
 
 mixin (
-  readIsPaused : () -> Bool,
+  settings : Types.Settings,
   isAdmin : Principal -> Bool,
   addressKey : (Text, Text, Text, Text) -> Text,
   addressIdx : Map.Map<Text, Text>,
@@ -78,7 +78,7 @@ mixin (
   public shared (msg) func bulkRegisterProperties(
     rows : [Types.RegisterPropertyArgs]
   ) : async Types.BulkImportResult {
-    if readIsPaused() { return { succeeded = []; failed = [] } };
+    if settings.isPaused { return { succeeded = []; failed = [] } };
     if not isAdmin(msg.caller) { return { succeeded = []; failed = [] } };
 
     let succeeded = List.empty<Text>();

@@ -97,26 +97,17 @@ actor Listing {
   private var bidCounter : Nat;
   private var proposalCounter : Nat;
   private var messageCounter : Nat;
-  private var isPaused : Bool;
-  private var pauseExpiryNs : ?Int;
-  private var adminListEntries : [Principal];
-  private var adminInitialized : Bool;
+  /// Values the mixins read and change, one record per kind (motoko-commandments 9).
+  private let canisterIds : Types.CanisterIds;
+  private let settings : Types.Settings;
+  private let counters : Types.Counters;
   /// H-20: Bootstrap nonce — must be set via setBootstrapNonce() before the
   /// first addAdmin() call. Consumed on first successful use.
-  private var bootstrapNonce : ?Text;
   /// Canister IDs for cross-canister resolution — set post-deploy via setXxxCanisterId().
-  private var propCanisterId : Text;
-  private var jobCanisterId : Text;
-  private var reportCanisterId : Text;
-  private var marketCanisterId : Text;
-  private var agentCanisterId : Text;
-  private var feeCanisterId : Text;
   /// Photo canister: addListingPhoto/addPanorama check the photo really is a
   /// listing photo of that property. Empty (local dev) skips the check.
-  private var photoCanisterId : Text;
   /// Bid to List platform fee, in cents. $399.00 default — a tweakable parameter,
   /// not a literal (design handoff explicitly calls this out as configuration).
-  private var platformFeeCents : Nat;
 
   private let requests : Map.Map<Text, ListingBidRequest>;
 
@@ -167,12 +158,10 @@ actor Listing {
   /// Push/email outbox read by the notification relay (shared/Notify.mo):
   /// "showing_request" to the seller when a buyer asks to see the home.
   private let notifyLog : Map.Map<Nat, Notify.Event>;
-  private var notifyLatestSeq : Nat;
   private var notifierEntries : [Principal];
   /// The voice Worker: files buyers' showing requests after its per-IP limits
   /// (relayRequestShowing). M-2, 2026-10-28 audit: direct calls let anyone
   /// mint keys and flood a listing.
-  private var showingRelayEntries : [Principal];
   /// propertyId → ordered list of photo IDs (first = cover image)
   private let listingPhotos : Map.Map<Text, [Text]>;
   /// propertyId → the principal who first added a photo (owner lock)
@@ -218,7 +207,6 @@ actor Listing {
   // ─── Rate Limit (cycle-drain protection) ────────────────────────────────────
 
   private let updateCallLimits : Map.Map<Text, (Nat, Int)>;
-  private var maxUpdatesPerMin : Nat;
 
   system func inspect({
     caller : Principal;
@@ -329,23 +317,23 @@ actor Listing {
 
   private func tryConsumeUpdateSlot(caller : Principal) : Bool {
     if isAdmin(caller) { return true };
-    RateLimit.tryConsume(updateCallLimits, caller.toText(), Time.now(), maxUpdatesPerMin)
+    RateLimit.tryConsume(updateCallLimits, caller.toText(), Time.now(), settings.maxUpdatesPerMin)
   };
 
   /// Read-only twin of tryConsumeUpdateSlot for `system func inspect`: true
   /// when the caller has already used this minute's update allowance.
   private func overUpdateLimit(caller : Principal) : Bool {
     if isAdmin(caller) { return false };
-    RateLimit.isOver(updateCallLimits, caller.toText(), Time.now(), maxUpdatesPerMin)
+    RateLimit.isOver(updateCallLimits, caller.toText(), Time.now(), settings.maxUpdatesPerMin)
   };
 
   private func isAdmin(caller : Principal) : Bool {
-    Admin.contains(adminListEntries, caller)
+    Admin.contains(settings.adminListEntries, caller)
   };
 
   private func requireActive(caller : Principal) : Result.Result<(), Error> {
     if caller.isAnonymous() { return #err(#NotAuthorized) };
-    if Admin.pausedNow(isPaused, pauseExpiryNs, Time.now()) { return #err(#Paused) };
+    if Admin.pausedNow(settings.isPaused, settings.pauseExpiryNs, Time.now()) { return #err(#Paused) };
     if not tryConsumeUpdateSlot(caller) {
       return #err(#RateLimited)
     };
@@ -429,8 +417,8 @@ actor Listing {
   /// Fails closed when the property canister isn't wired; #Unavailable when
   /// it didn't answer (M-4).
   private func isPropertyOwner(propertyId : Text, caller : Principal) : async* Result.Result<(), Error> {
-    if propCanisterId == "" { return #err(#NotAuthorized) };
-    switch (await* Canisters.ownerOf(propCanisterId, propertyId)) {
+    if canisterIds.propCanisterId == "" { return #err(#NotAuthorized) };
+    switch (await* Canisters.ownerOf(canisterIds.propCanisterId, propertyId)) {
       case #err(e) { #err(e) }
       case #ok(?owner) { if owner == caller { #ok(()) } else { #err(#NotAuthorized) } }
       case #ok(null) { #err(#NotAuthorized) }
@@ -441,8 +429,8 @@ actor Listing {
   /// Fails closed when the property canister isn't wired; #Unavailable when
   /// it didn't answer (M-4).
   private func canManageProperty(propertyId : Text, caller : Principal) : async* Result.Result<(), Error> {
-    if propCanisterId == "" { return #err(#NotAuthorized) };
-    await* Canisters.authorize(propCanisterId, propertyId, caller, true)
+    if canisterIds.propCanisterId == "" { return #err(#NotAuthorized) };
+    await* Canisters.authorize(canisterIds.propCanisterId, propertyId, caller, true)
   };
 
   /// Whether `photoId` was uploaded to the photo canister as a listing photo
@@ -450,8 +438,8 @@ actor Listing {
   /// claim another seller's next ids for their own listing and lock the
   /// seller out of adding them ("Photo belongs to another listing").
   private func isListingPhotoOf(propertyId : Text, photoId : Text) : async Bool {
-    if Text.size(photoCanisterId) == 0 { return true };
-    let photoActor = actor (photoCanisterId) : actor {
+    if Text.size(canisterIds.photoCanisterId) == 0 { return true };
+    let photoActor = actor (canisterIds.photoCanisterId) : actor {
       getPublicListingPhotos : query (Text) -> async [{ id : Text }]
     };
     let photos = try { await photoActor.getPublicListingPhotos(propertyId) } catch _ { return false };
@@ -609,11 +597,11 @@ actor Listing {
   public shared (msg) func setPlatformFeeCents(cents : Nat) : async Result.Result<(), Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     if cents == 0 { return #err(#InvalidInput("platform fee must be positive")) };
-    platformFeeCents := cents;
+    settings.platformFeeCents := cents;
     #ok(())
   };
 
-  public query func getPlatformFee() : async Nat { platformFeeCents };
+  public query func getPlatformFee() : async Nat { settings.platformFeeCents };
 
   private func addPricePoint(propertyId : Text, priceCents : Nat) {
     let h = switch fsboPriceHistory.get(propertyId) { case null { [] } case ?h { h } };
@@ -667,7 +655,7 @@ actor Listing {
   /// Notifiers and admins only.
   public query (msg) func getNotificationEvents(afterSeq : Nat, limit : Nat) : async Result.Result<Notify.Page, Error> {
     if not isNotifier(msg.caller) and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    #ok(Notify.page(notifyLog, notifyLatestSeq, afterSeq, limit))
+    #ok(Notify.page(notifyLog, counters.notifyLatestSeq, afterSeq, limit))
   };
 
   // ─── Sibling canister IDs (M-5) ─────────────────────────────────────────────
@@ -675,13 +663,13 @@ actor Listing {
   /// Re-read sibling IDs from icp-cli's PUBLIC_CANISTER_ID:<name> variables;
   /// see Canisters.envId. Runs on install and on every upgrade.
   func syncCanisterIds<system>() {
-    propCanisterId := Canisters.envId<system>("property", propCanisterId);
-    jobCanisterId := Canisters.envId<system>("job", jobCanisterId);
-    reportCanisterId := Canisters.envId<system>("report", reportCanisterId);
-    marketCanisterId := Canisters.envId<system>("market", marketCanisterId);
-    agentCanisterId := Canisters.envId<system>("agent", agentCanisterId);
-    feeCanisterId := Canisters.envId<system>("fee", feeCanisterId);
-    photoCanisterId := Canisters.envId<system>("photo", photoCanisterId)
+    canisterIds.propCanisterId := Canisters.envId<system>("property", canisterIds.propCanisterId);
+    canisterIds.jobCanisterId := Canisters.envId<system>("job", canisterIds.jobCanisterId);
+    canisterIds.reportCanisterId := Canisters.envId<system>("report", canisterIds.reportCanisterId);
+    canisterIds.marketCanisterId := Canisters.envId<system>("market", canisterIds.marketCanisterId);
+    canisterIds.agentCanisterId := Canisters.envId<system>("agent", canisterIds.agentCanisterId);
+    canisterIds.feeCanisterId := Canisters.envId<system>("fee", canisterIds.feeCanisterId);
+    canisterIds.photoCanisterId := Canisters.envId<system>("photo", canisterIds.photoCanisterId)
   };
   include BidRequestsMixin(
     nextBidId,
@@ -711,12 +699,11 @@ actor Listing {
     photoReviews,
     canManageProperty
   );
-  func readAgentCanisterId() : Text { agentCanisterId };
   include ProposalsMixin(
+    canisterIds,
     requireActive,
     tooLong,
     listTooBig,
-    readAgentCanisterId,
     requests,
     proposals,
     proposalsByAgent,
@@ -732,20 +719,14 @@ actor Listing {
     MAX_PROPOSALS_PER_REQUEST,
     scrubbed
   );
-  func readFeeCanisterId() : Text { feeCanisterId };
-  func readPlatformFeeCents() : Nat { platformFeeCents };
-  func readNotifyLatestSeq() : Nat { notifyLatestSeq };
-  func writeNotifyLatestSeq(v : Nat) { notifyLatestSeq := v };
   include AwardMixin(
+    canisterIds,
+    settings,
+    counters,
     requireActive,
-    readFeeCanisterId,
     proposals,
-    readAgentCanisterId,
     isAdmin,
     requests,
-    readPlatformFeeCents,
-    readNotifyLatestSeq,
-    writeNotifyLatestSeq,
     proposalsIndexes,
     proposalsFor,
     requestsIndexes,
@@ -778,18 +759,11 @@ actor Listing {
     MAX_SHORT_TEXT,
     canManageProperty
   );
-  func readPropCanisterId() : Text { propCanisterId };
-  func readJobCanisterId() : Text { jobCanisterId };
-  func readReportCanisterId() : Text { reportCanisterId };
-  func readMarketCanisterId() : Text { marketCanisterId };
   include FsboSearchMixin(
+    canisterIds,
     requireActive,
     tooLong,
     listTooBig,
-    readPropCanisterId,
-    readJobCanisterId,
-    readReportCanisterId,
-    readMarketCanisterId,
     fsboScoreHidden,
     fsboListings,
     addPricePoint,
@@ -805,6 +779,7 @@ actor Listing {
     MAX_ADDRESS_TEXT
   );
   include FsboSellerMixin(
+    canisterIds,
     requireActive,
     tooLong,
     isAdmin,
@@ -813,7 +788,6 @@ actor Listing {
     isFsboSeller,
     clearFsboState,
     fsboScoreHidden,
-    readPropCanisterId,
     fsboSeller,
     listingPhotoOwners,
     listingPanoramaOwners,
@@ -822,28 +796,20 @@ actor Listing {
     MAX_SHORT_TEXT,
     isPropertyOwner,
     addPricePoint,
-    readMarketCanisterId,
     listingPhotos,
     listingPanoramas,
     requests,
-    readAgentCanisterId,
     closesRecorded,
     awardedAt,
     proposalsFor
   );
-  func readShowingRelayEntries() : [Principal] { showingRelayEntries };
-  func writeShowingRelayEntries(v : [Principal]) { showingRelayEntries := v };
-  func readIsPaused() : Bool { isPaused };
-  func readPauseExpiryNs() : ?Int { pauseExpiryNs };
   include FsboShowingsMixin(
+    settings,
+    counters,
     requireActive,
     isAdmin,
-    readShowingRelayEntries,
-    writeShowingRelayEntries,
-    readIsPaused,
     fsboListings,
     fsboShowings,
-    readPauseExpiryNs,
     showingDayWindow,
     isFsboSeller,
     tooLong,
@@ -853,8 +819,6 @@ actor Listing {
     DAY_NS,
     MAX_SHOWINGS_PER_DAY,
     MAX_SHOWINGS_PER_PROPERTY,
-    readNotifyLatestSeq,
-    writeNotifyLatestSeq,
     notifyLog
   );
   include FsboOffersMixin(
@@ -870,6 +834,7 @@ actor Listing {
     MAX_LONG_TEXT
   );
   include AccountDeletionMixin(
+    canisterIds,
     proposals,
     threads,
     requestsByHomeowner,
@@ -882,7 +847,6 @@ actor Listing {
     listingPhotoOwners,
     listingPanoramaOwners,
     requireActive,
-    readFeeCanisterId,
     proposalsFor,
     requestsIndexes,
     clearFsboState,
@@ -891,53 +855,11 @@ actor Listing {
     listingPhotos,
     listingPanoramas
   );
-  func writePropCanisterId(v : Text) { propCanisterId := v };
-  func writeJobCanisterId(v : Text) { jobCanisterId := v };
-  func writeReportCanisterId(v : Text) { reportCanisterId := v };
-  func writeMarketCanisterId(v : Text) { marketCanisterId := v };
-  func writeAgentCanisterId(v : Text) { agentCanisterId := v };
-  func writeFeeCanisterId(v : Text) { feeCanisterId := v };
-  func readPhotoCanisterId() : Text { photoCanisterId };
-  func writePhotoCanisterId(v : Text) { photoCanisterId := v };
-  func readMaxUpdatesPerMin() : Nat { maxUpdatesPerMin };
-  func writeMaxUpdatesPerMin(v : Nat) { maxUpdatesPerMin := v };
-  func readAdminInitialized() : Bool { adminInitialized };
-  func writeAdminInitialized(v : Bool) { adminInitialized := v };
-  func readAdminListEntries() : [Principal] { adminListEntries };
-  func writeAdminListEntries(v : [Principal]) { adminListEntries := v };
-  func writeIsPaused(v : Bool) { isPaused := v };
-  func writePauseExpiryNs(v : ?Int) { pauseExpiryNs := v };
-  func readBootstrapNonce() : ?Text { bootstrapNonce };
-  func writeBootstrapNonce(v : ?Text) { bootstrapNonce := v };
   include AdminMixin(
+    canisterIds,
+    settings,
     isAdmin,
-    readPropCanisterId,
-    writePropCanisterId,
-    readJobCanisterId,
-    writeJobCanisterId,
-    readReportCanisterId,
-    writeReportCanisterId,
-    readMarketCanisterId,
-    writeMarketCanisterId,
-    readAgentCanisterId,
-    writeAgentCanisterId,
-    readFeeCanisterId,
-    writeFeeCanisterId,
-    readPhotoCanisterId,
-    writePhotoCanisterId,
-    readMaxUpdatesPerMin,
-    writeMaxUpdatesPerMin,
-    readAdminInitialized,
-    writeAdminInitialized,
-    readAdminListEntries,
-    writeAdminListEntries,
-    readIsPaused,
-    writeIsPaused,
-    readPauseExpiryNs,
-    writePauseExpiryNs,
     requests,
-    readBootstrapNonce,
-    writeBootstrapNonce,
     proposals
   );
   syncCanisterIds<system>()

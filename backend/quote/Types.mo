@@ -229,5 +229,19 @@ module {
     serviceZips : [Text]
   };
 
-  public type ActingAgent = { contractor : Principal; stamp : AgentStamp; maxQuoteCents : ?Nat }
+  public type ActingAgent = { contractor : Principal; stamp : AgentStamp; maxQuoteCents : ?Nat };
+
+  /// Stored values the mixins read and change (main.mo passes the record to each).
+  public type CanisterIds = {
+    var contrCanisterId : Text;
+    var feeCanisterId : Text;
+    var payCanisterId : Text;
+    var propCanisterId : Text
+  };
+
+  /// Stored values the mixins read and change (main.mo passes the record to each).
+  public type Settings = {
+    var vetkdKeyName : Text;
+    var paymentRelayEntries : [Principal]
+  }
 }

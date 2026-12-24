@@ -29,14 +29,12 @@ import FsboSellerMixin "../mixins/FsboSeller";
 import Types "../Types";
 
 mixin (
+  settings : Types.Settings,
+  counters : Types.Counters,
   requireActive : Principal -> Result.Result<(), Types.Error>,
   isAdmin : Principal -> Bool,
-  readShowingRelayEntries : () -> [Principal],
-  writeShowingRelayEntries : [Principal] -> (),
-  readIsPaused : () -> Bool,
   fsboListings : Map.Map<Text, Types.PublicFsboListing>,
   fsboShowings : Map.Map<Text, [Types.ShowingRequest]>,
-  readPauseExpiryNs : () -> ?Int,
   showingDayWindow : Map.Map<Text, (Nat, Int)>,
   isFsboSeller : (Text, Principal) -> Bool,
   tooLong : (Text, Nat) -> Bool,
@@ -46,8 +44,6 @@ mixin (
   DAY_NS : Int,
   MAX_SHOWINGS_PER_DAY : Nat,
   MAX_SHOWINGS_PER_PROPERTY : Nat,
-  readNotifyLatestSeq : () -> Nat,
-  writeNotifyLatestSeq : Nat -> (),
   notifyLog : Map.Map<Nat, Notify.Event>
 ) {
   // ─── FSBO showings ───────────────────────────────────────────────────────────
@@ -68,8 +64,8 @@ mixin (
   /// is the signed-in buyer, or a per-IP principal the Worker derives for a
   /// signed-out visitor; it keys the per-buyer limit.
   public shared (msg) func relayRequestShowing(propertyId : Text, requester : Principal, name : Text, contact : Text, preferredTime : Text) : async Result.Result<Types.ShowingRequest, Types.Error> {
-    if not Admin.contains(readShowingRelayEntries(), msg.caller) { return #err(#NotAuthorized) };
-    if Admin.pausedNow(readIsPaused(), readPauseExpiryNs(), Time.now()) { return #err(#Paused) };
+    if not Admin.contains(settings.showingRelayEntries, msg.caller) { return #err(#NotAuthorized) };
+    if Admin.pausedNow(settings.isPaused, settings.pauseExpiryNs, Time.now()) { return #err(#Paused) };
     if requester.isAnonymous() { return #err(#InvalidInput("requester required")) };
     await* fileShowing(requester, propertyId, name, contact, preferredTime)
   };
@@ -77,13 +73,13 @@ mixin (
   public shared (msg) func addShowingRelay(p : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     if p.isAnonymous() { return #err(#InvalidInput("anonymous principal")) };
-    writeShowingRelayEntries(Admin.add(readShowingRelayEntries(), p));
+    settings.showingRelayEntries := Admin.add(settings.showingRelayEntries, p);
     #ok(())
   };
 
   public shared (msg) func removeShowingRelay(p : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeShowingRelayEntries(Admin.remove(readShowingRelayEntries(), p));
+    settings.showingRelayEntries := Admin.remove(settings.showingRelayEntries, p);
     #ok(())
   };
 
@@ -127,7 +123,7 @@ mixin (
     };
     fsboShowings.add(propertyId, kept.concat([req]));
     showingDayWindow.add(propertyId, (count + 1, dayStart));
-    writeNotifyLatestSeq(Notify.record(notifyLog, readNotifyLatestSeq(), "showing_request", ?listing.homeowner, propertyId, name));
+    counters.notifyLatestSeq := Notify.record(notifyLog, counters.notifyLatestSeq, "showing_request", ?listing.homeowner, propertyId, name);
     #ok(req)
   };
 

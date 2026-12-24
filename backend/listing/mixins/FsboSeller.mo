@@ -28,6 +28,7 @@ import FsboSearchMixin "../mixins/FsboSearch";
 import Types "../Types";
 
 mixin (
+  canisterIds : Types.CanisterIds,
   requireActive : Principal -> Result.Result<(), Types.Error>,
   tooLong : (Text, Nat) -> Bool,
   isAdmin : Principal -> Bool,
@@ -36,7 +37,6 @@ mixin (
   isFsboSeller : (Text, Principal) -> Bool,
   clearFsboState : Text -> (),
   fsboScoreHidden : Map.Map<Text, ()>,
-  readPropCanisterId : () -> Text,
   fsboSeller : Text -> ?Principal,
   listingPhotoOwners : Map.Map<Text, Principal>,
   listingPanoramaOwners : Map.Map<Text, Principal>,
@@ -45,11 +45,9 @@ mixin (
   MAX_SHORT_TEXT : Nat,
   isPropertyOwner : (Text, Principal) -> async* Result.Result<(), Types.Error>,
   addPricePoint : (Text, Nat) -> (),
-  readMarketCanisterId : () -> Text,
   listingPhotos : Map.Map<Text, [Text]>,
   listingPanoramas : Map.Map<Text, [Types.PanoramaEntry]>,
   requests : Map.Map<Text, Types.ListingBidRequest>,
-  readAgentCanisterId : () -> Text,
   closesRecorded : Map.Map<Text, ()>,
   awardedAt : Map.Map<Text, Int>,
   proposalsFor : Text -> [Types.ListingProposal]
@@ -132,8 +130,8 @@ mixin (
     };
     fsboScoreHidden.remove(propertyId);
     var score : ?Nat = null;
-    if readMarketCanisterId() != "" {
-      let marketActor = actor (readMarketCanisterId()) : actor { computePropertyScore : (Text) -> async ?Nat };
+    if canisterIds.marketCanisterId != "" {
+      let marketActor = actor (canisterIds.marketCanisterId) : actor { computePropertyScore : (Text) -> async ?Nat };
       score := try { await marketActor.computePropertyScore(propertyId) } catch _ { return #err(#Unavailable(Canisters.unavailable("market"))) }
     };
     // The listing may have changed during the await, and a "hide" sent in the
@@ -161,7 +159,7 @@ mixin (
   /// `to` is the new owner: a call made late (SA-7, security audit 2026-12-23)
   /// leaves what they have already put up themselves.
   public shared (msg) func propertyTransferred(propertyId : Text, to : ?Principal) : async Result.Result<(), Types.Error> {
-    if Text.size(readPropCanisterId()) == 0 or msg.caller.toText() != readPropCanisterId() { return #err(#NotAuthorized) };
+    if Text.size(canisterIds.propCanisterId) == 0 or msg.caller.toText() != canisterIds.propCanisterId { return #err(#NotAuthorized) };
     let isTheirs = func(owner : ?Principal) : Bool { to != null and owner == to };
     if not isTheirs(fsboSeller(propertyId)) {
       fsboListings.remove(propertyId);
@@ -187,9 +185,9 @@ mixin (
   /// each award once. Best effort: a failed call leaves it uncounted so a
   /// later transfer can't double count it, and is logged.
   private func recordSaleCloses(propertyId : Text) : async* () {
-    if Text.size(readAgentCanisterId()) == 0 { return };
+    if Text.size(canisterIds.agentCanisterId) == 0 { return };
     let now = Time.now();
-    let agentActor = actor (readAgentCanisterId()) : actor {
+    let agentActor = actor (canisterIds.agentCanisterId) : actor {
       recordListingClose : (Principal, Nat) -> async { #ok; #err : Any }
     };
     let awarded = Index.records(requestsByProperty, propertyId, requests).filter(

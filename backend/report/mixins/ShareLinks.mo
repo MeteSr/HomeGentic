@@ -30,6 +30,7 @@ import ViewMixin "../mixins/View";
 import Types "../Types";
 
 mixin (
+  canisterIds : Types.CanisterIds,
   linksByProperty : Index.Index,
   links : Map.Map<Text, Types.ShareLink>,
   requireActive : Principal -> Result.Result<(), Types.Error>,
@@ -41,8 +42,7 @@ mixin (
   isAdmin : Principal -> Bool,
   linksIndexes : [Index.Keyed<Types.ShareLink>],
   auditLog : (Text, ?Principal, Text) -> async (),
-  riskProfiles : Map.Map<Text, Types.RiskProfile>,
-  readPropCanisterId : () -> Text
+  riskProfiles : Map.Map<Text, Types.RiskProfile>
 ) {
   // ─── Share Link Management ────────────────────────────────────────────────────
 
@@ -198,7 +198,7 @@ mixin (
   /// the home's record as the previous owner chose to. Returns how many ended.
   /// The property canister and admins only.
   public shared (msg) func propertyTransferred(propertyId : Text, at : Int) : async Result.Result<Nat, Types.Error> {
-    if msg.caller.toText() != readPropCanisterId() and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    if msg.caller.toText() != canisterIds.propCanisterId and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     let theirs = Index.records(linksByProperty, propertyId, links)
       .filter(func(l : Types.ShareLink) : Bool { l.isActive and l.createdAt <= at }).toArray();
     for l in theirs.values() { Index.put(links, linksIndexes, l.token, { l with isActive = false }) };

@@ -48,6 +48,8 @@ import HomeDocsMixin "../mixins/HomeDocs";
 import Types "../Types";
 
 mixin (
+  settings : Types.Settings,
+  counters : Types.Counters,
   properties : Map.Map<Text, Types.Property>,
   successorTokenIdx : Map.Map<Text, Text>,
   hasFullControl : (Text, Principal) -> Bool,
@@ -55,19 +57,15 @@ mixin (
   successionClaims : Map.Map<Text, Succession.Claim>,
   isAdmin : Principal -> Bool,
   successionProofs : Map.Map<Text, Succession.Proof>,
-  readNotifierEntries : () -> [Principal],
   notifyLog : Map.Map<Nat, Notify.Event>,
   requireActive : Principal -> Result.Result<(), Types.Error>,
   dropSuccessor : Text -> (),
   blobToHex : Blob -> Text,
   successors : Map.Map<Text, Succession.Successor>,
-  readSuccessionClaimCounter : () -> Nat,
-  writeSuccessionClaimCounter : Nat -> (),
   closeClaim : (Types.SuccessionClaim, Types.SuccessionClaimStatus) -> Types.SuccessionClaim,
   addressOf : Text -> Text,
   moveRecord : (Types.Property, Principal, Text, Int, Bool) -> Types.Property,
   household : (Text, Principal) -> [Principal],
-  readNotifyLatestSeq : () -> Nat,
   redactProperty : Types.Property -> Types.Property,
   notify : (Text, Principal, Text, Text) -> (),
   auditLog : (Text, ?Principal, Text) -> async (),
@@ -161,8 +159,8 @@ mixin (
       return #err(#InvalidInput("This home has had too many claims; contact HomeGentic support"))
     };
 
-    writeSuccessionClaimCounter(readSuccessionClaimCounter() + 1);
-    let id = "sc-" # readSuccessionClaimCounter().toText();
+    counters.successionClaimCounter := counters.successionClaimCounter + 1;
+    let id = "sc-" # counters.successionClaimCounter.toText();
     let claim = Succession.open(id, pid, msg.caller, c, proof.size(), Time.now());
     successionClaims.add(id, claim);
     successionProofs.add(id, { fileName = c.fileName; mimeType = c.mimeType; data = proof });
@@ -271,7 +269,7 @@ mixin (
   /// #724: for a waiting-period reminder: the claim, the address and who is
   /// in the household now. Notifiers and admins only.
   public query (msg) func getSuccessionNotice(claimId : Text) : async Result.Result<?Types.SuccessionNotice, Types.Error> {
-    if not Admin.contains(readNotifierEntries(), msg.caller) and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    if not Admin.contains(settings.notifierEntries, msg.caller) and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     switch successionClaims.get(claimId) {
       case null { #ok(null) }
       case ?c {
@@ -286,8 +284,8 @@ mixin (
   /// Outbox events with seq > afterSeq, oldest first (at most 200 per call).
   /// Notifiers and admins only.
   public query (msg) func getNotificationEvents(afterSeq : Nat, limit : Nat) : async Result.Result<Notify.Page, Types.Error> {
-    if not Admin.contains(readNotifierEntries(), msg.caller) and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    #ok(Notify.page(notifyLog, readNotifyLatestSeq(), afterSeq, limit))
+    if not Admin.contains(settings.notifierEntries, msg.caller) and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    #ok(Notify.page(notifyLog, counters.notifyLatestSeq, afterSeq, limit))
   }
 
 }

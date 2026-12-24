@@ -28,6 +28,7 @@ import ApiDoc "../ApiDoc";
 import Types "../Types";
 
 mixin (
+  canisterIds : Types.CanisterIds,
   fetchProperty : Text -> async { #ok : Types.PropFacts; #missing; #unavailable },
   levelText : { #Unverified; #PendingReview; #Basic; #Premium } -> Text,
   nextIds : () -> async (Text, Text),
@@ -45,7 +46,6 @@ mixin (
   snapshotsByCreator : Index.Index,
   billsSummaries : Map.Map<Text, Types.BillsSummary>,
   closeoutSummaries : Map.Map<Text, Types.CloseoutSummary>,
-  readMarketCanisterId : () -> Text,
   reportScores : Map.Map<Text, Nat>,
   attest : (Text, Text) -> async* (),
   MAX_LINKS_PER_PROPERTY : Nat,
@@ -212,8 +212,8 @@ mixin (
 
     // The on-chain score at this moment, then a signature over what this
     // link shows. Both are best-effort: the report is already saved.
-    let score : ?Nat = if Text.size(readMarketCanisterId()) == 0 { null } else {
-      let marketActor = actor (readMarketCanisterId()) : actor { computePropertyScore : (Text) -> async ?Nat };
+    let score : ?Nat = if Text.size(canisterIds.marketCanisterId) == 0 { null } else {
+      let marketActor = actor (canisterIds.marketCanisterId) : actor { computePropertyScore : (Text) -> async ?Nat };
       try { await marketActor.computePropertyScore(propertyId) } catch _ { null }
     };
     switch score { case ?n { reportScores.add(snapshotId, n) } case null {} };

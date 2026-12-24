@@ -50,6 +50,7 @@ import MoveInMixin "../mixins/MoveIn";
 import Types "../Types";
 
 mixin (
+  canisterIds : Types.CanisterIds,
   addressKey : (Text, Text, Text, Text) -> Text,
   nextPropertyId : () -> async Text,
   requireActive : Principal -> Result.Result<(), Types.Error>,
@@ -62,7 +63,6 @@ mixin (
   countError : Text -> (),
   addressIdx : Map.Map<Text, Text>,
   properties : Map.Map<Text, Types.Property>,
-  readPayCanisterId : () -> Text,
   countOwnerProperties : Principal -> Nat,
   putProperty : Types.Property -> (),
   addressClaimSince : Map.Map<Text, Int>,
@@ -157,8 +157,8 @@ mixin (
     // ── Tier limit check ────────────────────────────────────────────────────
     // When payment canister is wired, tier comes from getTierForPrincipal();
     // otherwise falls back to the local admin-grant map.
-    let callerTier : Types.SubscriptionTier = if readPayCanisterId() != "" {
-      let payActor = Canisters.payment(readPayCanisterId());
+    let callerTier : Types.SubscriptionTier = if canisterIds.payCanisterId != "" {
+      let payActor = Canisters.payment(canisterIds.payCanisterId);
       await payActor.getTierForPrincipal(caller)
     } else {
       #Free // payment canister not wired: no tier source, fail closed

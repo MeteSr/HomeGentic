@@ -38,12 +38,12 @@ import AdminMixin "../mixins/Admin";
 import Types "../Types";
 
 mixin (
+  canisterIds : Types.CanisterIds,
   newJobId : () -> async Text,
   requireActive : Principal -> Result.Result<(), Types.Error>,
   isAdmin : Principal -> Bool,
   MAX_JOB_AMOUNT_CENTS : Nat,
   optTooLong : (?Text, Nat) -> Bool,
-  readPropCanisterId : () -> Text,
   jobsByProperty : Index.Index,
   jobs : Map.Map<Text, Types.Job>,
   putJob : Types.Job -> (),
@@ -91,7 +91,7 @@ mixin (
     if completedDate > Time.now() { return #err(#InvalidInput("completedDate cannot be in the future")) };
 
     // Attribute the job to the property's current owner so they can read it.
-    let homeowner : Principal = if Text.size(readPropCanisterId()) > 0 {
+    let homeowner : Principal = if Text.size(canisterIds.propCanisterId) > 0 {
       switch (await* propertyOwner(propertyId)) {
         case #err(e) { return #err(e) }
         case #ok(owner) { owner }

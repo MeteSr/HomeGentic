@@ -41,6 +41,7 @@ import AccountDeletionMixin "../mixins/AccountDeletion";
 import Types "../Types";
 
 mixin (
+  canisterIds : Types.CanisterIds,
   tierOpenLimit : Types.SubscriptionTier -> Nat,
   requests : Map.Map<Text, Types.QuoteRequest>,
   requireActive : Principal -> Result.Result<(), Types.Error>,
@@ -58,7 +59,6 @@ mixin (
   putQuote : Types.Quote -> (),
   notify : (Text, ?Principal, Text, Text) -> (),
   putRequest : Types.QuoteRequest -> (),
-  readFeeCanisterId : () -> Text,
   dailyRequestCapError : (Principal, Nat) -> ?Types.Error,
   canCreateFor : (Text, Principal) -> async* Result.Result<(), Types.Error>,
   requestTier : (Text, Principal) -> async* Result.Result<Types.SubscriptionTier, Types.Error>,
@@ -332,9 +332,9 @@ mixin (
                     putRequest(closed);
 
                     // Opens the referral fee when the bid carried one.
-                    if readFeeCanisterId() != "" {
+                    if canisterIds.feeCanisterId != "" {
                       try {
-                        switch (await Canisters.fee(readFeeCanisterId()).recordReferralAccepted(quoteId)) {
+                        switch (await Canisters.fee(canisterIds.feeCanisterId).recordReferralAccepted(quoteId)) {
                           case #err(_) { Debug.print("quote: fee.recordReferralAccepted rejected " # quoteId) }
                           case #ok(_) {}
                         }

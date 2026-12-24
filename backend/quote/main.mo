@@ -111,18 +111,17 @@ actor Quote {
   /// Payment canister ID — set post-deploy via setPaymentCanisterId().
   /// When set, createQuoteRequest() cross-calls getTierForPrincipal(); without it every
   /// caller is treated as #Free (fail closed).
-  private var payCanisterId : Text;
+  /// Values the mixins read and change, one record per kind (motoko-commandments 9).
+  private let canisterIds : Types.CanisterIds;
+  private let settings : Types.Settings;
   /// Property canister ID — set post-deploy via setPropertyCanisterId().
   /// When set, quote creation uses the property owner's tier when the caller
   /// is a delegated manager, so managers don't need their own subscription.
-  private var propCanisterId : Text;
   /// Contractor canister ID — set post-deploy via setContractorCanisterId().
   /// When set, getOpenRequestsForMe() filters requests by the caller's serviceZips.
-  private var contrCanisterId : Text;
   /// Fee canister ID — set post-deploy via setFeeCanisterId(). When set, a
   /// contractor without ContractorPro needs a saved card to bid, and each of
   /// their bids and acceptances is recorded for the 3% referral fee.
-  private var feeCanisterId : Text;
 
   private var reqCounter : Nat;
   private var quoteCounter : Nat;
@@ -196,7 +195,6 @@ actor Quote {
 
   /// In-app payments: the voice Worker's identity (paymentRelayEntries) opens
   /// checkouts and reports Stripe events.
-  private var paymentRelayEntries : [Principal];
   private let payoutAccounts : Map.Map<Principal, PayoutAccount>;
   private let jobPayments : Map.Map<Text, JobPayment>;
   /// S-2 (security audit 2026-11-30): quoteId → the last checkouts opened
@@ -223,10 +221,9 @@ actor Quote {
   /// vetKD master key. "test_key_1" is the IC's test key; production deploys set
   /// "key_1" via setVetkdKeyName (scripts/deploy.sh does this for ic). Stored —
   /// not a constant — so it can be changed without reinstalling.
-  private var vetkdKeyName : Text;
   /// H2/V-1: vetkd_derive_key fee, as the IC prices it for this key (a flat
   /// 10B made every key_1 reveal fail). Unused cycles are refunded.
-  private func vetkdDeriveCycles() : Nat { ThresholdCost.vetkdDerive(vetkdKeyName) };
+  private func vetkdDeriveCycles() : Nat { ThresholdCost.vetkdDerive(settings.vetkdKeyName) };
   /// L1: per-request IBE identity. Contractors encrypt to the UTF-8 bytes of
   /// the requestId (not the homeowner principal), so one reveal key opens one
   /// request's bids only — and bidders never need the homeowner's principal.
@@ -428,7 +425,7 @@ actor Quote {
   /// Registered-contractor stats from the contractor canister (null = not a contractor).
   /// #Unavailable when the contractor canister didn't answer (M-4).
   private func contractorStats(p : Principal) : async* Result.Result<?ContractorStats, Error> {
-    let contrActor = actor (contrCanisterId) : actor {
+    let contrActor = actor (canisterIds.contrCanisterId) : actor {
       getContractorStats : shared query (Principal) -> async ?ContractorStats
     };
     try { #ok(await contrActor.getContractorStats(p)) }
@@ -470,8 +467,8 @@ actor Quote {
   /// when it is not wired, local dev). A property canister
   /// that didn't answer is #Unavailable, not an opaque reject (M-4).
   private func authorize(propertyId : Text, owner : Principal, caller : Principal, requireWrite : Bool) : async* Result.Result<(), Error> {
-    if propCanisterId == "" { return if caller == owner { #ok(()) } else { #err(#NotAuthorized) } };
-    await* Canisters.authorize(propCanisterId, propertyId, caller, requireWrite)
+    if canisterIds.propCanisterId == "" { return if caller == owner { #ok(()) } else { #err(#NotAuthorized) } };
+    await* Canisters.authorize(canisterIds.propCanisterId, propertyId, caller, requireWrite)
   };
 
   /// L8/H1: strangers (contractors browsing leads) don't get the homeowner
@@ -488,8 +485,8 @@ actor Quote {
   /// request is created against it. Without the property canister (local dev
   /// only — deploy.sh always wires it) there is nothing to check against.
   private func canCreateFor(propertyId : Text, caller : Principal) : async* Result.Result<(), Error> {
-    if propCanisterId == "" { return #ok(()) };
-    await* Canisters.authorize(propCanisterId, propertyId, caller, true)
+    if canisterIds.propCanisterId == "" { return #ok(()) };
+    await* Canisters.authorize(canisterIds.propCanisterId, propertyId, caller, true)
   };
 
   /// M2: only registered contractors the request is visible to (zip + quality
@@ -497,7 +494,7 @@ actor Quote {
   /// deploy.sh always wires it) the gate can't be evaluated.
   private func canBidOn(r : QuoteRequest, caller : Principal) : async* Result.Result<(), Error> {
     if caller == r.homeowner { return #err(#NotAuthorized) };
-    if contrCanisterId == "" { return #ok(()) };
+    if canisterIds.contrCanisterId == "" { return #ok(()) };
     switch (await* contractorStats(caller)) {
       case #err(e) { #err(e) }
       case #ok(null) { #err(#NotAuthorized) }
@@ -510,15 +507,15 @@ actor Quote {
   /// when payment isn't wired (fail closed); #Unavailable when a callee
   /// didn't answer (M-4).
   private func requestTier(propertyId : Text, caller : Principal) : async* Result.Result<SubscriptionTier, Error> {
-    let effective : Principal = if propCanisterId != "" {
-      switch (await* Canisters.ownerOf(propCanisterId, propertyId)) {
+    let effective : Principal = if canisterIds.propCanisterId != "" {
+      switch (await* Canisters.ownerOf(canisterIds.propCanisterId, propertyId)) {
         case #err(e) { return #err(e) }
         case #ok(?owner) { owner }
         case #ok(null) { caller }
       }
     } else { caller };
-    if payCanisterId == "" { return #ok(#Free) };
-    await* Canisters.tierOf(payCanisterId, effective)
+    if canisterIds.payCanisterId == "" { return #ok(#Free) };
+    await* Canisters.tierOf(canisterIds.payCanisterId, effective)
   };
 
   private func nextReqId() : Text {
@@ -645,7 +642,7 @@ actor Quote {
 
     );
 
-    if Text.size(contrCanisterId) == 0 { return allOpen };
+    if Text.size(canisterIds.contrCanisterId) == 0 { return allOpen };
 
     let stats = switch (await* contractorStats(caller)) {
       case #ok(st) { st }
@@ -666,15 +663,15 @@ actor Quote {
   /// Whether `caller`'s bid carries the referral fee (the plan at bid time
   /// decides), or why they can't bid yet. No fee while `fee` isn't wired.
   private func referralGate(caller : Principal) : async* Result.Result<Bool, Error> {
-    if feeCanisterId == "" { return #ok(false) };
-    let tier : SubscriptionTier = if payCanisterId != "" {
-      switch (await* Canisters.tierOf(payCanisterId, caller)) {
+    if canisterIds.feeCanisterId == "" { return #ok(false) };
+    let tier : SubscriptionTier = if canisterIds.payCanisterId != "" {
+      switch (await* Canisters.tierOf(canisterIds.payCanisterId, caller)) {
         case #err(e) { return #err(e) }
         case #ok(t) { t }
       }
     } else { #ContractorFree };
     if tier == #ContractorPro { return #ok(false) };
-    let allowed = try { await Canisters.fee(feeCanisterId).referralBidAllowed(caller) }
+    let allowed = try { await Canisters.fee(canisterIds.feeCanisterId).referralBidAllowed(caller) }
                   catch _ { return #err(#Unavailable(Canisters.unavailable("fee"))) };
     switch allowed {
       case #ok { #ok(true) }
@@ -687,7 +684,7 @@ actor Quote {
   /// printed, not returned: the bid is already stored.
   private func recordReferralBid(q : Quote, req : QuoteRequest) : async* () {
     try {
-      switch (await Canisters.fee(feeCanisterId).recordReferralBid({
+      switch (await Canisters.fee(canisterIds.feeCanisterId).recordReferralBid({
         quoteId = q.id;
         requestId = req.id;
         contractor = q.contractor;
@@ -908,7 +905,7 @@ actor Quote {
   /// mark, so buying a home back restores the view. Property canister and
   /// admins only.
   public shared (msg) func propertyTransferred(propertyId : Text, from : Principal, to : Principal) : async Result.Result<(), Error> {
-    if msg.caller.toText() != propCanisterId and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    if msg.caller.toText() != canisterIds.propCanisterId and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     if propertyId.size() == 0 or propertyId.size() > 100 { return #err(#InvalidInput("invalid propertyId")) };
     let list = (homeSellers.get(propertyId) ?? []).filter(func(x : Principal) : Bool { x != from and x != to });
     let grown = if from == to { list } else { list.concat([from]) };
@@ -989,7 +986,7 @@ actor Quote {
   /// canister's getContractorEmail. Contact details stay hidden while a
   /// request is open, as the app shows them. Contractor canister only.
   public query (msg) func hasBidFrom(homeowner : Principal, contractor : Principal) : async Bool {
-    if contrCanisterId == "" or msg.caller.toText() != contrCanisterId { return false };
+    if canisterIds.contrCanisterId == "" or msg.caller.toText() != canisterIds.contrCanisterId { return false };
     let key = contractor.toText();
     for r in Index.records(requestsByHomeowner, homeowner.toText(), requests) {
       if r.status != #Open and r.status != #Quoted {
@@ -1031,13 +1028,13 @@ actor Quote {
   /// Re-read sibling IDs from icp-cli's PUBLIC_CANISTER_ID:<name> variables;
   /// see Canisters.envId. Runs on install and on every upgrade.
   func syncCanisterIds<system>() {
-    payCanisterId := Canisters.envId<system>("payment", payCanisterId);
-    propCanisterId := Canisters.envId<system>("property", propCanisterId);
-    contrCanisterId := Canisters.envId<system>("contractor", contrCanisterId);
-    feeCanisterId := Canisters.envId<system>("fee", feeCanisterId)
+    canisterIds.payCanisterId := Canisters.envId<system>("payment", canisterIds.payCanisterId);
+    canisterIds.propCanisterId := Canisters.envId<system>("property", canisterIds.propCanisterId);
+    canisterIds.contrCanisterId := Canisters.envId<system>("contractor", canisterIds.contrCanisterId);
+    canisterIds.feeCanisterId := Canisters.envId<system>("fee", canisterIds.feeCanisterId)
   };
-  func readVetkdKeyName() : Text { vetkdKeyName };
   include SealedBidsMixin(
+    settings,
     tierOpenLimit,
     requireActive,
     MAX_CIPHERTEXT_BYTES,
@@ -1045,7 +1042,6 @@ actor Quote {
     requests,
     referralGate,
     sealedBidsByContractor,
-    readVetkdKeyName,
     revealedBids,
     nextReqId,
     TIMELINE_TOO_LONG,
@@ -1072,7 +1068,7 @@ actor Quote {
     sealedBidsByBidder
   );
   include VetKeysMixin(
-    readVetkdKeyName,
+    settings,
     requireActive,
     requests,
     managementCanister,
@@ -1090,15 +1086,14 @@ actor Quote {
     MAX_REVEALS_PER_REQUEST_PER_DAY,
     MAX_REVEALS_PER_HOMEOWNER_PER_DAY
   );
-  func readContrCanisterId() : Text { contrCanisterId };
   include UsageSharingMixin(
+    canisterIds,
     requireActive,
     requests,
     isRequester,
     usageSummaries,
     quotesFor,
     isAdmin,
-    readContrCanisterId,
     contractorStats,
     contractorMatches
   );
@@ -1117,7 +1112,7 @@ actor Quote {
     requesterOfQuote
   );
   include ContractorAgentsMixin(
-    readContrCanisterId,
+    canisterIds,
     tryConsumeUpdateSlot,
     agentOffersOff,
     requests,
@@ -1133,46 +1128,27 @@ actor Quote {
     visitOfferedByAgent,
     isAdmin
   );
-  func readPaymentRelayEntries() : [Principal] { paymentRelayEntries };
-  func writePaymentRelayEntries(v : [Principal]) { paymentRelayEntries := v };
-  func readFeeCanisterId() : Text { feeCanisterId };
   include PaymentsMixin(
+    canisterIds,
+    settings,
     isAdmin,
-    readPaymentRelayEntries,
-    writePaymentRelayEntries,
     payoutAccounts,
     acceptedQuote,
     jobPayments,
-    readFeeCanisterId,
     checkoutAttempts,
     notify,
     isNotifier,
     isRequester,
     requests
   );
-  func writeVetkdKeyName(v : Text) { vetkdKeyName := v };
-  func readPayCanisterId() : Text { payCanisterId };
-  func writePayCanisterId(v : Text) { payCanisterId := v };
-  func writeContrCanisterId(v : Text) { contrCanisterId := v };
-  func writeFeeCanisterId(v : Text) { feeCanisterId := v };
-  func readPropCanisterId() : Text { propCanisterId };
-  func writePropCanisterId(v : Text) { propCanisterId := v };
   include AccountDeletionMixin(
+    canisterIds,
+    settings,
     sealedBids,
     jobPayments,
     checkoutAttempts,
     quotesByContractor,
     isAdmin,
-    readVetkdKeyName,
-    writeVetkdKeyName,
-    readPayCanisterId,
-    writePayCanisterId,
-    readContrCanisterId,
-    writeContrCanisterId,
-    readFeeCanisterId,
-    writeFeeCanisterId,
-    readPropCanisterId,
-    writePropCanisterId,
     sealedBidsByBidder,
     sealedBidsByContractor,
     sealedBidsByRequest,
@@ -1195,6 +1171,7 @@ actor Quote {
     putRequest
   );
   include QuotesMixin(
+    canisterIds,
     tierOpenLimit,
     requests,
     requireActive,
@@ -1212,7 +1189,6 @@ actor Quote {
     putQuote,
     notify,
     putRequest,
-    readFeeCanisterId,
     dailyRequestCapError,
     canCreateFor,
     requestTier,

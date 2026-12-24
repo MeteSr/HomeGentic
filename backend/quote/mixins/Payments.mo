@@ -39,13 +39,12 @@ import ContractorAgentsMixin "../mixins/ContractorAgents";
 import Types "../Types";
 
 mixin (
+  canisterIds : Types.CanisterIds,
+  settings : Types.Settings,
   isAdmin : Principal -> Bool,
-  readPaymentRelayEntries : () -> [Principal],
-  writePaymentRelayEntries : [Principal] -> (),
   payoutAccounts : Map.Map<Principal, Types.PayoutAccount>,
   acceptedQuote : Text -> Result.Result<(Types.Quote, Types.QuoteRequest), Types.Error>,
   jobPayments : Map.Map<Text, Types.JobPayment>,
-  readFeeCanisterId : () -> Text,
   checkoutAttempts : Map.Map<Text, [JobPayments.CheckoutAttempt]>,
   notify : (Text, ?Principal, Text, Text) -> (),
   isNotifier : Principal -> Bool,
@@ -55,7 +54,7 @@ mixin (
   // ─── In-app payments (Stripe Connect) ────────────────────────────────────────
 
   private func isPaymentRelay(p : Principal) : Bool {
-    isAdmin(p) or Admin.contains(readPaymentRelayEntries(), p)
+    isAdmin(p) or Admin.contains(settings.paymentRelayEntries, p)
   };
 
   /// The card price: the bid grossed up so a 2.9% + 30¢ card fee leaves the
@@ -65,13 +64,13 @@ mixin (
   /// Admin: allow or revoke the Worker's identity for payments.
   public shared (msg) func addPaymentRelay(p : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writePaymentRelayEntries(Admin.add(readPaymentRelayEntries(), p));
+    settings.paymentRelayEntries := Admin.add(settings.paymentRelayEntries, p);
     #ok(())
   };
 
   public shared (msg) func removePaymentRelay(p : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writePaymentRelayEntries(Admin.remove(readPaymentRelayEntries(), p));
+    settings.paymentRelayEntries := Admin.remove(settings.paymentRelayEntries, p);
     #ok(())
   };
 
@@ -144,8 +143,8 @@ mixin (
     switch payable(quoteId, payer) { case #err(e) { return #err(e) } case #ok(_) {} };
     var referral = 0;
     var held = false;
-    if readFeeCanisterId() != "" {
-      let res = try { await Canisters.fee(readFeeCanisterId()).holdReferralFeeInApp(quoteId) } catch _ {
+    if canisterIds.feeCanisterId != "" {
+      let res = try { await Canisters.fee(canisterIds.feeCanisterId).holdReferralFeeInApp(quoteId) } catch _ {
         return #err(#Unavailable("Payments are unavailable right now. Please try again."))
       };
       switch res {
@@ -163,7 +162,7 @@ mixin (
         // A bid accepted before the F1 maximum existed is checked here too.
         if not Money.validBid(q.amount) or not Money.chargeable(q.amount, referral) {
           if held and not paymentInProgress(quoteId) {
-            try { ignore await Canisters.fee(readFeeCanisterId()).releaseReferralFeeInApp(quoteId) } catch _ {}
+            try { ignore await Canisters.fee(canisterIds.feeCanisterId).releaseReferralFeeInApp(quoteId) } catch _ {}
           };
           return #err(#InvalidInput(
             if q.amount > Money.MAX_BID_CENTS { "This job's price is above what can be paid in the app. Please pay your contractor directly." }
@@ -186,7 +185,7 @@ mixin (
         // would only delay the usual charge. A payment already on its way
         // keeps it.
         if held and not paymentInProgress(quoteId) {
-          try { ignore await Canisters.fee(readFeeCanisterId()).releaseReferralFeeInApp(quoteId) } catch _ {}
+          try { ignore await Canisters.fee(canisterIds.feeCanisterId).releaseReferralFeeInApp(quoteId) } catch _ {}
         };
         #err(e)
       }
@@ -252,8 +251,8 @@ mixin (
   /// 2026-11-30) and reports a refund that is still owed again.
   private func settleFee(p : Types.JobPayment) : async* Result.Result<Types.PaymentUpdate, Types.Error> {
     let none = { payment = p; refundCents = 0; refundPayment = false };
-    if readFeeCanisterId() == "" or p.referralFeeCents == 0 { return #ok(none) };
-    let settled = try { await Canisters.fee(readFeeCanisterId()).settleReferralFeeInApp(p.quoteId, "inapp:" # p.paymentRef) } catch _ {
+    if canisterIds.feeCanisterId == "" or p.referralFeeCents == 0 { return #ok(none) };
+    let settled = try { await Canisters.fee(canisterIds.feeCanisterId).settleReferralFeeInApp(p.quoteId, "inapp:" # p.paymentRef) } catch _ {
       return #err(#Unavailable("Could not record the referral fee"))
     };
     switch settled {
@@ -291,8 +290,8 @@ mixin (
         switch next.status {
           case #Paid { await* settleFee(next) }
           case #Failed {
-            if readFeeCanisterId() != "" and next.referralFeeCents > 0 {
-              try { ignore await Canisters.fee(readFeeCanisterId()).releaseReferralFeeInApp(quoteId) } catch _ {}
+            if canisterIds.feeCanisterId != "" and next.referralFeeCents > 0 {
+              try { ignore await Canisters.fee(canisterIds.feeCanisterId).releaseReferralFeeInApp(quoteId) } catch _ {}
             };
             #ok({ unchanged with payment = next })
           }

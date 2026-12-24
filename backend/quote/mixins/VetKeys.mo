@@ -35,7 +35,7 @@ import SealedBidsMixin "../mixins/SealedBids";
 import Types "../Types";
 
 mixin (
-  readVetkdKeyName : () -> Text,
+  settings : Types.Settings,
   requireActive : Principal -> Result.Result<(), Types.Error>,
   requests : Map.Map<Text, Types.QuoteRequest>,
   managementCanister : actor { vetkd_public_key : Types.VetKdPublicKeyRequest -> async Types.VetKdPublicKeyResponse; vetkd_derive_key : Types.VetKdDeriveKeyRequest -> async Types.VetKdDeriveKeyResponse },
@@ -60,10 +60,10 @@ mixin (
   /// vetkd_public_key requires no cycles.
   public func getIbePublicKey() : async Blob {
     switch ibePublicKeyCache {
-      case ?(name, key) { if name == readVetkdKeyName() { return key } }
+      case ?(name, key) { if name == settings.vetkdKeyName { return key } }
       case null {}
     };
-    let name = readVetkdKeyName();
+    let name = settings.vetkdKeyName;
     let response = await managementCanister.vetkd_public_key({
       canister_id = null;
       context = IBE_CONTEXT;
@@ -163,7 +163,7 @@ mixin (
           input = bidIdentity(requestId);
           context = IBE_CONTEXT;
           transport_public_key = transportPublicKey;
-          key_id = { curve = #bls12_381_g2; name = readVetkdKeyName() }
+          key_id = { curve = #bls12_381_g2; name = settings.vetkdKeyName }
         });
 
         // Collect all sealed bids for this request (bidIds read above; no

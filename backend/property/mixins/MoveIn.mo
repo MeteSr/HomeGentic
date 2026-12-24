@@ -49,20 +49,15 @@ import SuccessorMixin "../mixins/Successor";
 import Types "../Types";
 
 mixin (
+  settings : Types.Settings,
+  counters : Types.Counters,
   requireActive : Principal -> Result.Result<(), Types.Error>,
   properties : Map.Map<Text, Types.Property>,
   checkAuthorized : (Text, Principal, Bool) -> Bool,
   moveInPlans : Map.Map<Text, MoveIn.Plan>,
   systemYears : Map.Map<Text, [SystemYears.SystemYear]>,
-  readNotifierEntries : () -> [Principal],
   ownedBy : Principal -> Iter.Iter<Types.Property>,
-  readMoveInTaskCounter : () -> Nat,
-  writeMoveInTaskCounter : Nat -> (),
   isAdmin : Principal -> Bool,
-  readIsPaused : () -> Bool,
-  writeIsPaused : Bool -> (),
-  readPauseExpiryNs : () -> ?Int,
-  writePauseExpiryNs : ?Int -> (),
   auditLog : (Text, ?Principal, Text) -> async (),
   currentYear : () -> Nat,
   houseGuides : Map.Map<Text, HouseGuide.HouseGuide>
@@ -122,7 +117,7 @@ mixin (
   /// homes was added, its system install years, and whether the house guide
   /// says where the water shutoff is (not what it says). Notifiers and admins only.
   public query (msg) func getPulseSetup(owner : Principal) : async Result.Result<[Types.PulseSetup], Types.Error> {
-    if not Admin.contains(readNotifierEntries(), msg.caller) and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    if not Admin.contains(settings.notifierEntries, msg.caller) and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     #ok(ownedBy(owner).filter(func(p : Types.Property) : Bool { p.isActive }).map(func(p : Types.Property) : Types.PulseSetup {
       {
         propertyId = p.id;
@@ -167,8 +162,8 @@ mixin (
     };
     let now = Time.now();
     let added = cleaned.map(func(t : MoveIn.TaskInput) : MoveIn.Task {
-      writeMoveInTaskCounter(readMoveInTaskCounter() + 1);
-      { id = "mt-" # readMoveInTaskCounter().toText(); title = t.title; detail = t.detail; area = t.area; urgency = t.urgency; createdAt = now }
+      counters.moveInTaskCounter := counters.moveInTaskCounter + 1;
+      { id = "mt-" # counters.moveInTaskCounter.toText(); title = t.title; detail = t.detail; area = t.area; urgency = t.urgency; createdAt = now }
     });
     let next = { plan with tasks = plan.tasks.concat(added); updatedAt = now };
     moveInPlans.add(propertyId, next);
@@ -196,16 +191,16 @@ mixin (
 
   public shared (msg) func pause(durationSeconds : ?Nat) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeIsPaused(true);
-    writePauseExpiryNs(Admin.pauseExpiry(durationSeconds, Time.now()));
+    settings.isPaused := true;
+    settings.pauseExpiryNs := Admin.pauseExpiry(durationSeconds, Time.now());
     try { await auditLog("CanisterPaused", null, "caller=" # msg.caller.toText()) } catch _ { Debug.print("[property] fire-and-forget call failed") };
     #ok(())
   };
 
   public shared (msg) func unpause() : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeIsPaused(false);
-    writePauseExpiryNs(null);
+    settings.isPaused := false;
+    settings.pauseExpiryNs := null;
     try { await auditLog("CanisterUnpaused", null, "caller=" # msg.caller.toText()) } catch _ { Debug.print("[property] fire-and-forget call failed") };
     #ok(())
   }

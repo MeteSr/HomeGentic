@@ -39,15 +39,14 @@ import SubcontractorImportMixin "../mixins/SubcontractorImport";
 import Types "../Types";
 
 mixin (
+  canisterIds : Types.CanisterIds,
   jobs : Map.Map<Text, Types.Job>,
   inviteTokens : Map.Map<Text, Types.InviteToken>,
   requireActive : Principal -> Result.Result<(), Types.Error>,
   authorize : (Text, Principal, Principal, Bool) -> async* Result.Result<(), Types.Error>,
-  readPropCanisterId : () -> Text,
   serviceTypeText : Types.ServiceType -> Text,
   optTooLong : (?Text, Nat) -> Bool,
   isPropertyParty : (Text, Principal) -> async* Result.Result<Bool, Types.Error>,
-  readContrCanisterId : () -> Text,
   contractorStatus : Principal -> async ?(Bool, Bool),
   putJob : Types.Job -> (),
   contractorAttest : Map.Map<Text, Bool>,
@@ -90,8 +89,8 @@ mixin (
     if job.isDiy { return #err(#InvalidInput("DIY jobs do not require contractor signature")) };
     if job.contractorSigned { return #err(#InvalidInput("Contractor has already signed this job")) };
 
-    let propertyAddress : Text = if Text.size(readPropCanisterId()) > 0 {
-      let propActor : actor { getPropertyAddress : shared query Text -> async ?Text } = actor (readPropCanisterId());
+    let propertyAddress : Text = if Text.size(canisterIds.propCanisterId) > 0 {
+      let propActor : actor { getPropertyAddress : shared query Text -> async ?Text } = actor (canisterIds.propCanisterId);
       let found = try { await propActor.getPropertyAddress(job.propertyId) }
                   catch _ { return #err(#Unavailable(Canisters.unavailable("property"))) };
       switch found {
@@ -218,9 +217,9 @@ mixin (
     // Identity capture happens BEFORE any job/token mutation — a rejected
     // identity (bad format, contractor canister down) must not burn the
     // single-use invite token.
-    if Text.size(readContrCanisterId()) > 0 {
+    if Text.size(canisterIds.contrCanisterId) > 0 {
       type ContrError = Errors.Common or { #AlreadyExists };
-      let contrActor = actor (readContrCanisterId()) : actor {
+      let contrActor = actor (canisterIds.contrCanisterId) : actor {
         createOrLinkGuestProfile : (Principal, Text, Text, Text, ?Text, Text, Text) -> async { #ok : (); #err : ContrError }
       };
       let linked = try { await contrActor.createOrLinkGuestProfile(msg.caller, contractorName, phone, email, licenseNumber, svcText, job.id) }
@@ -316,9 +315,9 @@ mixin (
     // Notify contractor canister when the job becomes fully verified —
     // mirrors verifyJob()'s cross-call exactly, same try/catch so a trap or
     // network error doesn't roll back the already-committed signature.
-    if bothSigned and Text.size(readContrCanisterId()) > 0 {
+    if bothSigned and Text.size(canisterIds.contrCanisterId) > 0 {
       type ContrError2 = Errors.Common or { #AlreadyExists };
-      let contrActor2 = actor (readContrCanisterId()) : actor {
+      let contrActor2 = actor (canisterIds.contrCanisterId) : actor {
         recordJobVerified : (Principal, Text, Text, Principal) -> async { #ok : (); #err : ContrError2 }
       };
       try {
