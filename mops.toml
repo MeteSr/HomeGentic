@@ -9,7 +9,7 @@ lintoko = "0.12.0"
 
 # lintoko rules for `mops check` / `mops lint` (lint/README.md says which and why).
 [lint]
-rules = ["lint"]
+rules = [ "lint" ]
 
 [dependencies]
 core = "2.6.1"

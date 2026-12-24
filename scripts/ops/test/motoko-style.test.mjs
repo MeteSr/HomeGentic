@@ -16,7 +16,7 @@ const toolchain = read("mops.toml").match(/^\[toolchain\]\n([^[]*)/m)?.[1] ?? ""
 test("mops.toml pins mo-fmt and lintoko, and points mops lint at lint/", () => {
   assert.match(toolchain, /^mo-fmt = "\d+\.\d+\.\d+"$/m);
   assert.match(toolchain, /^lintoko = "\d+\.\d+\.\d+"$/m);
-  assert.match(read("mops.toml"), /^\[lint\]\nrules = \["lint"\]$/m);
+  assert.match(read("mops.toml"), /^\[lint\]\nrules = \[\s*"lint"\s*\]$/m);
   assert.ok(
     readdirSync(join(ROOT, "lint")).some((f) => f.endsWith(".toml")),
     "lint/ holds no rules",
