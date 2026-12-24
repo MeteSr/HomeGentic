@@ -38,3 +38,14 @@ export function evaluate({ alerts = [], serviceErrors = [], frontendErrors = [],
   }
   return problems;
 }
+
+/**
+ * What a relay's /health says: null when it's fine. A relay can answer 200
+ * while its notification poller is stuck, so the body counts too (security
+ * audit 2026-12-23, SA-1).
+ */
+export function healthProblem(name, status, body) {
+  if (status !== 200) return `${name} /health → ${status}`;
+  if (body?.poller === "stalled") return `${name}: notifications have stopped going out (restart the relay; see its logs)`;
+  return null;
+}

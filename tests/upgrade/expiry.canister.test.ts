@@ -124,7 +124,22 @@ describe("time limits", () => {
       job.setIdentity(quick);
       const err: any = errOf(await job.redeemInviteToken(token, "Pipes & Co", "555-0101", "pipes@example.com", []));
       expect(err.InvalidInput).toMatch(/expired/);
-      expect(ok<any>(await job.getJobByInviteToken(token)).alreadySigned).toBe(false);
+      // SA-13: an expired link stops showing the home's address and the job too.
+      expect((errOf(await job.getJobByInviteToken(token)) as any).InvalidInput).toMatch(/expired/);
+    });
+
+    it("still shows a signed job until the link expires, so the contractor can add their waiver", async () => {
+      job.setIdentity(homeowner);
+      const id = ok<any>(await job.createJob(
+        "PROP-EXP", "Sump pump", { Plumbing: null }, "Replaced the pump.", ["Pipes & Co"], 45_000n, 0n, [], [], false, [],
+      )).id;
+      const token = ok<string>(await job.createInviteToken(id, "12 Elm Street"));
+      job.setIdentity(quick);
+      ok(await job.redeemInviteToken(token, "Pipes & Co", "555-0101", "pipes@example.com", []));
+      expect(ok<any>(await job.getJobByInviteToken(token)).alreadySigned).toBe(true);
+      await pic.advanceTime(48 * HOUR_MS + 1000);
+      await pic.tick();
+      expect((errOf(await job.getJobByInviteToken(token)) as any).InvalidInput).toMatch(/expired/);
     });
   });
 });

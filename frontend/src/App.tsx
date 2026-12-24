@@ -38,6 +38,7 @@ const PaymentFailurePage         = React.lazy(() => publicPages().then((m) => ({
 const SampleReportPage           = React.lazy(() => publicPages().then((m) => ({ default: m.SampleReportPage })));
 const RegisterPage               = React.lazy(() => import("@/pages/RegisterPage"));
 const MobileAuthPage             = React.lazy(() => import("@/pages/MobileAuthPage"));
+const MobileAuthReturnPage       = React.lazy(() => import("@/pages/MobileAuthReturnPage"));
 const McpConnectPage             = React.lazy(() => import("@/pages/McpConnectPage"));
 const JobberImportPage           = React.lazy(() => import("@/pages/JobberImportPage"));
 const DashboardPage              = React.lazy(() => import("@/pages/DashboardPage"));
@@ -190,6 +191,7 @@ export default function App() {
           <Route path="/"            element={<LandingPage />} />
           <Route path="/login"       element={<LoginPage />} />
           <Route path="/mobile-auth" element={<MobileAuthPage />} />
+          <Route path="/mobile-auth/return" element={<MobileAuthReturnPage />} />
           <Route path="/connect" element={<McpConnectPage />} />
           <Route path="/pricing"     element={<PricingPage />} />
           <Route path="/privacy"     element={<PrivacyPolicyPage />} />

@@ -244,9 +244,9 @@ describe("2026-10-28 security fixes", () => {
 
     it("only the property canister can take a listing down", async () => {
       listing.setIdentity(mallory);
-      expect(errKey(await listing.propertyTransferred(homeB))).toBe("NotAuthorized");
+      expect(errKey(await listing.propertyTransferred(homeB, []))).toBe("NotAuthorized");
       listing.setIdentity(admin);
-      expect(errKey(await listing.propertyTransferred(homeB))).toBe("NotAuthorized");
+      expect(errKey(await listing.propertyTransferred(homeB, []))).toBe("NotAuthorized");
     });
   });
 });

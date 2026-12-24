@@ -166,6 +166,8 @@ describe("payment IDL factory", () => {
       "stripeDowngrade",
       "stripeGrantAgentCredits",
       "stripeRecordGift",
+      "stripeRevokeAgentCredits",
+      "stripeVoidGift",
       "subscribe",
       "verifyStripeSession",
     ]);

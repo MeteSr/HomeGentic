@@ -205,7 +205,8 @@ made first.
       `checkout.session.async_payment_failed`, `checkout.session.expired`,
       `invoice.paid`, `invoice.payment_succeeded`, `invoice.payment_failed`,
       `customer.subscription.updated`, `customer.subscription.deleted`,
-      `identity.verification_session.verified`, `payment_intent.succeeded`.
+      `identity.verification_session.verified`, `payment_intent.succeeded`,
+      `charge.refunded`, `charge.dispute.created`.
       A second endpoint at the same URL for **connected accounts**, event
       `account.updated`.
 - [ ] Stripe Connect (Express, `transfers`), ACH Direct Debit and Identity on.
@@ -329,8 +330,9 @@ not proxied, and no Cloudflare certificate on that name):
       account JSON), the real `APPLE_ID`, `ASC_APP_ID` and `APPLE_TEAM_ID` in
       `mobile/eas.json`, the first Android build uploaded to Play by hand,
       and `google-services.json` for Android push.
-- [ ] `APPLE_TEAM_ID` and `ANDROID_CERT_SHA256` variables on `production` for
-      universal links, then a Deploy Mainnet run to publish them.
+- [ ] `APPLE_TEAM_ID` and `ANDROID_CERT_SHA256` variables on `production`, then
+      a Deploy Mainnet run to publish them. Phone sign-in returns through a
+      `homegentic.app` link that needs both, so do this before the store build.
 - [ ] Tag `mobile-v1.0.0` (matching `expo.version`) → **CI** builds and
       submits; approve `mobile-production`.
 

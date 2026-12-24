@@ -323,6 +323,8 @@ persistent actor Payment {
       #stripeDowngrade : Any;
       #stripeGrantAgentCredits : Any;
       #stripeRecordGift : Any;
+      #stripeRevokeAgentCredits : Any;
+      #stripeVoidGift : Any;
       #subscribe : Any;
       #unpause : Any;
       #verifyStripeSession : Any;
@@ -345,7 +347,8 @@ persistent actor Payment {
     // for the rest (scripts/ci/inspect-gate.mjs sorts them by parameter type).
     let max = switch msg {
       case (#initAdmins _ or #configureStripe _ or #createStripeCheckoutSession _
-        or #stripeRecordGift _ or #stripeActivateSubscription _ or #stripeGrantAgentCredits _) Inspect.MAX_ARG_BYTES;
+        or #stripeRecordGift _ or #stripeActivateSubscription _ or #stripeGrantAgentCredits _
+        or #stripeRevokeAgentCredits _) Inspect.MAX_ARG_BYTES;
       case _ Inspect.MAX_SMALL_ARG_BYTES;
     };
     Inspect.accept(caller, arg, max)
@@ -648,6 +651,8 @@ persistent actor Payment {
       return #err(#InvalidInput("gift field too long"));
     };
     if (Option.isSome(pendingGifts.get(giftToken))) return #ok(());
+    // SA-11: refunded or charged back; the paid checkout can't bring it back.
+    if (consumedStripeRefs.containsKey(voidGiftRef(giftToken))) return #err(#InvalidInput("This gift was refunded"));
     pendingGifts.add(giftToken, {
       giftToken;
       tier;
@@ -661,6 +666,24 @@ persistent actor Payment {
       redeemedBy     = null;
     });
     #ok(())
+  };
+
+  func voidGiftRef(giftToken : Text) : Text { "gift-void:" # giftToken };
+
+  /// SA-11: the payment for a gift was refunded or charged back. A gift nobody
+  /// has redeemed stops working for good (#ok(true), also when repeated). A
+  /// redeemed one is the recipient's plan by now, so it is left alone and
+  /// #ok(false) tells the Worker to have a person decide. Admin or relay only.
+  public shared(msg) func stripeVoidGift(giftToken : Text) : async Result.Result<Bool, Error> {
+    if (not isAdminOrRelay(msg.caller)) return #err(#NotAuthorized);
+    if (not isValidCheckoutSessionId(giftToken)) return #err(#InvalidInput("invalid gift token"));
+    switch (pendingGifts.get(giftToken)) {
+      case (?g) { if (Option.isSome(g.redeemedBy)) return #ok(false) };
+      case null {};
+    };
+    pendingGifts.remove(giftToken);
+    consumedStripeRefs.add(voidGiftRef(giftToken), msg.caller);
+    #ok(true)
   };
 
   /// For an already-consumed Stripe reference: `?#ok(current subscription)`
@@ -1221,6 +1244,39 @@ persistent actor Payment {
     consumedStripeRefs.add(stripeRef, user);
     agentCreditBalances.add(user, updated);
     #ok(updated.balance)
+  };
+
+  /// SA-11: the payment for a credit pack was refunded or charged back. Takes
+  /// the pack's `amount` off the balance once per reference, never below zero,
+  /// and returns what is left. The pack can't be granted afterwards, also when
+  /// the reversal arrives before the grant. Admin or Stripe relay only.
+  public shared(msg) func stripeRevokeAgentCredits(
+    user      : Principal,
+    amount    : Nat,
+    stripeRef : Text,
+  ) : async Result.Result<Nat, Error> {
+    if (not isAdminOrRelay(msg.caller)) return #err(#NotAuthorized);
+    if (amount == 0 or amount > 1000) return #err(#InvalidInput("amount out of range"));
+    if (stripeRef.size() == 0 or stripeRef.size() > 200) return #err(#InvalidInput("invalid stripeRef"));
+    let current = agentCreditBalances.get(user);
+    let balance = switch (current) { case (?b) b.balance; case null 0 };
+    let revokedRef = "revoked:" # stripeRef;
+    if (consumedStripeRefs.containsKey(revokedRef)) return #ok(balance);
+    switch (consumedStripeRefs.get(stripeRef)) {
+      case (?buyer) { if (buyer != user) return #err(#InvalidInput("Another account bought this pack")) };
+      case null {
+        consumedStripeRefs.add(stripeRef, user);
+        consumedStripeRefs.add(revokedRef, user);
+        return #ok(balance);
+      };
+    };
+    consumedStripeRefs.add(revokedRef, user);
+    let left = Nat.max(balance, amount) - amount : Nat;
+    switch (current) {
+      case (?b) { agentCreditBalances.add(user, { b with balance = left }) };
+      case null {};
+    };
+    #ok(left)
   };
 
   /// Admin: atomically decrement 1 agent credit for a user.

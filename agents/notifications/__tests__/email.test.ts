@@ -41,6 +41,11 @@ describe("sendEmail", () => {
     expect(body).toMatchObject({ from: "HomeGentic <n@example.com>", to: ["owner@example.com"], subject: "Job verified" });
   });
 
+  it("puts a time limit on the request (SA-1)", async () => {
+    await sendEmail("owner@example.com", PAYLOAD, "k");
+    expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+  });
+
   it("throws on an error response", async () => {
     fetchMock.mockResolvedValue(new Response("bad key", { status: 401 }));
     await expect(sendEmail("a@b.c", PAYLOAD, "k")).rejects.toThrow("Resend 401");

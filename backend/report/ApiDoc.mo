@@ -14,7 +14,8 @@ module {
     "## Changing\n" #
     "- `generateReport(propertyId, property, jobs, recurringServices, expiryDays, visibility, rooms, hideAmounts, hideContractors, hidePermits, hideDescriptions, billsSummary)`: creates a snapshot and a share link. Pass the property's real records, as read from the property, job and recurring canisters. HomeGentic signs what it is given. The snapshot can't be edited after it is created. `#Public` means anyone with the link can view it. `#BuyerOnly` means viewers must sign in. `expiryDays` null means the link doesn't expire. The `hide...` flags leave those details out of the snapshot. Only properties with verified ownership (`#Basic` or `#Premium`) can create reports. Others get `#UnverifiedProperty`.\n" #
     "- `revokeShareLink(token)`: turns a link off for everyone. The snapshot stays but can no longer be opened with that token.\n" #
-    "- `setAllowPublicReports(false)` makes all of the caller's public links require sign-in until it is turned back on.\n\n" #
+    "- `setAllowPublicReports(false)` makes all of the caller's public links require sign-in until it is turned back on.\n" #
+    "- `propertyTransferred(propertyId, at)`: only for HomeGentic's property canister, when a home changes hands. Ends the previous owner's share links and risk profile for it. Any other caller gets `#NotAuthorized`.\n\n" #
     Shared.common()
   };
 };

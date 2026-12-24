@@ -38,7 +38,8 @@ module {
     "- `resetMyCalendarFeed()`: replaces the token. The old link stops working at once and can't be brought back; calendars subscribed to it stop updating.\n" #
     "- `disableMyCalendarFeed()`: turns the link off and deletes the published events. This can't be undone; turning it on again makes a new link.\n" #
     "- `publishMyCalendarEvents(version, events)`: replaces the events behind the caller's link, at most 100, each with an id, a YYYY-MM-DD date, a title, a description and an optional repeat rule. `#NotFound` when the link is off.\n" #
-    "- `getCalendarFeed(token)` (query): the events behind a link, for the server that writes the calendar file. Null for an unknown token.\n\n" #
+    "- `getCalendarFeed(token)` (query): the events behind a link, for the server that writes the calendar file. Null for an unknown token.\n" #
+    "- `accessChanged(propertyId, who, allowed)`: only for HomeGentic's property canister, which calls it when someone's access to a home ends or starts again. Any other caller gets `#NotAuthorized`.\n\n" #
     Shared.common()
   };
 };

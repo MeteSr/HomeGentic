@@ -1094,6 +1094,14 @@ if [ -n "$PROPERTY_ID" ]   && [ -n "$PHOTO_ID" ]; then
   echo "  Wiring photo -> property and job (a transfer keeps personal papers private; close-out papers are checked)..."
   bg_call property   setPhotoCanisterId      "(principal \"$PHOTO_ID\")"   -e "$ENV"
 fi
+if [ -n "$PROPERTY_ID" ]   && [ -n "$BILLS_ID" ]; then
+  echo "  Wiring bills -> property (a sale drops the seller's mortgage and other recurring costs)..."
+  bg_call property   setBillsCanisterId      "(principal \"$BILLS_ID\")"   -e "$ENV"
+fi
+if [ -n "$PROPERTY_ID" ]   && [ -n "$REPORT_ID" ]; then
+  echo "  Wiring report -> property (a hand-over ends the previous owner's report links)..."
+  bg_call property   setReportCanisterId     "(principal \"$REPORT_ID\")"  -e "$ENV"
+fi
 if [ -n "$JOB_ID" ]        && [ -n "$PHOTO_ID" ]; then
   bg_call job        setPhotoCanisterId      "(\"$PHOTO_ID\")"             -e "$ENV"
 fi

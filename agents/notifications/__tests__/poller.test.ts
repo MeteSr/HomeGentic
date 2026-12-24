@@ -404,3 +404,46 @@ describe("held visit reminders", () => {
     expect(p.heldNotifications()).toHaveLength(1);
   });
 });
+
+describe("a send that never answers (SA-1)", () => {
+  const never = () => new Promise<void>(() => {});
+
+  afterEach(() => { jest.useRealTimers(); });
+
+  it("gives up on it, reaches the next recipient and moves the cursor on", async () => {
+    const p = freshPoller();
+    await p.pollCanister("job-id", deps());
+    jest.useFakeTimers();
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    const d = deps({
+      readOutbox:   outbox([ev(1, { recipient: "stuck" }), ev(2, { recipient: "next" })]),
+      dispatch:     jest.fn((who: string) => (who === "stuck" ? never() : Promise.resolve())),
+      emailEnabled: jest.fn(() => true),
+      wantsEmail:   jest.fn(() => true),
+      getEmail:     jest.fn(async () => "owner@example.com"),
+      sendEmail:    jest.fn(never),
+      smsEnabled:   jest.fn(() => true),
+      smsPhoneFor:  jest.fn(() => "+15125550142"),
+      sendSms:      jest.fn(never),
+    });
+    const pass = p.pollCanister("job-id", d);
+    await jest.advanceTimersByTimeAsync(6 * p.SEND_DEADLINE_MS + 1000);
+    expect(await pass).toBe(1); // only the second push went out
+    expect(d.dispatch).toHaveBeenCalledWith("next", expect.anything());
+    expect(p.getCursor("job-id")).toBe(2);
+  });
+});
+
+describe("pollerHealth (SA-1)", () => {
+  it("is off until started, ok after a pass, and stalled when passes stop finishing", async () => {
+    const p = freshPoller();
+    const now = Date.now();
+    expect(p.pollerHealth(now)).toBe("off");
+    p.markPollerStarted(now);
+    expect(p.pollerHealth(now + 60_000)).toBe("ok");
+    expect(p.pollerHealth(now + p.STALLED_AFTER_MS + 1)).toBe("stalled");
+    await p.pollOnce(deps());
+    expect(p.pollerHealth(Date.now() + 60_000)).toBe("ok");
+    expect(p.pollerHealth(Date.now() + p.STALLED_AFTER_MS + 60_000)).toBe("stalled");
+  });
+});

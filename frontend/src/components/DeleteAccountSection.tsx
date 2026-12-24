@@ -49,7 +49,7 @@ export function DeleteAccountSection() {
       <p style={body}>
         This stops your subscription from renewing and deletes your profile, properties, jobs, photos, documents, bills, reports and
         share links, quotes, smart-home devices and listings from HomeGentic. It can't be undone, so download your data first.
-        We keep payment, platform-fee and referral records for tax and accounting, and jobs a contractor logged on someone else's home stay on that home's record.
+        We keep payment, platform-fee and referral records for tax and accounting. Jobs on a home that isn't yours, such as one you sold or did work on, stay on that home's record.
       </p>
       {!open ? (
         <Button variant="danger" icon={<Trash2 size={13} />} onClick={() => setOpen(true)}>

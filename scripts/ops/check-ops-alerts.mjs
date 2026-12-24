@@ -19,7 +19,7 @@ import { HttpAgent, Actor } from "@icp-sdk/core/agent";
 import { idlFactory } from "../../packages/shared/src/declarations/monitoring.ts";
 import { rootKeyFor } from "../../packages/shared/src/rootKey.ts";
 import { identityFromPem } from "./identity.mjs";
-import { evaluate } from "./opsAlerts.mjs";
+import { evaluate, healthProblem } from "./opsAlerts.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -36,7 +36,8 @@ async function checkHealth(name, origin) {
   if (!origin) return { line: `${name}: no URL set, skipped`, ok: true };
   try {
     const res = await fetch(`${origin.replace(/\/$/, "")}/health`, { signal: AbortSignal.timeout(20_000) });
-    return { line: `${name} /health → ${res.status}`, ok: res.status === 200 };
+    const problem = healthProblem(name, res.status, await res.json().catch(() => null));
+    return { line: problem ?? `${name} /health → ${res.status}`, ok: problem === null };
   } catch (err) {
     return { line: `${name} /health → unreachable (${err?.cause?.code ?? err?.name ?? "error"})`, ok: false };
   }

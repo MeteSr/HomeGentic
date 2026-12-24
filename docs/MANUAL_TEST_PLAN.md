@@ -149,7 +149,7 @@ Internet Identity window closes.
 | # | Step | Expected |
 |---|---|---|
 | 1 | Open the app, tap **Sign in with Internet Identity** | The phone's browser opens HomeGentic's `/mobile-auth` page, which asks Internet Identity to sign in |
-| 2 | Finish signing in | The browser hands back to the app (`homegentic://auth`) and the app shows the home tabs |
+| 2 | Finish signing in | The browser hands back to the app and the app shows the home tabs. On production it returns through `https://homegentic.app/mobile-auth/return`; if that page opens in the browser instead, the app link isn't verified |
 | 3 | Compare with the web app for the same identity | Same homes and jobs: the principal is the same on web and mobile |
 | 4 | Force-quit and reopen the app | Still signed in |
 | 5 | Sign out from Account | Back on the sign-in screen |

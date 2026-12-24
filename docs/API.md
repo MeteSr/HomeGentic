@@ -77,7 +77,7 @@ Owns property registration, ownership verification, transfers, and room/fixture 
 | Method | Type | Signature | Description |
 |---|---|---|---|
 | `initiateTransfer` | update | `(propertyId: Text)` | Seller generates a bearer token for handing the property to a buyer |
-| `claimTransfer` | update | `(token: Text)` | Buyer claims the property with the transfer token. For a Basic/Premium-verified home it then asks `payment.grantHandoffYear` for the buyer's free Pro year (the claim stands either way). |
+| `claimTransfer` | update | `(token: Text)` | Buyer claims the property with the transfer token. The claim stands at once; the calls it owes other canisters (what the seller keeps, whose access ends, the buyer's free Pro year for a Basic/Premium-verified home) are retried until each is delivered. |
 | `getPendingTransferByToken` | query | `(token: Text)` | Looks up a pending transfer by its bearer token. |
 | `cancelTransfer` | update | `(propertyId: Text)` | Cancel a pending transfer |
 | `getPendingTransfer` | query | `(propertyId: Text)` | Get pending transfer record |
@@ -106,7 +106,7 @@ Owns property registration, ownership verification, transfers, and room/fixture 
 | `claimManagerRole` | update | `(token: Text)` | Step 2: invitee claims manager access using the bearer token. |
 | `cancelManagerInvite` | update | `(propertyId: Text, token: Text)` | Owner cancels a pending (not yet claimed) invite before it's accepted. |
 | `updateManagerRole` | update | `(propertyId: Text, managerPrincipal: Principal, newRole: ManagerRole, newSpendLimitCents: ?Nat)` | Owner changes an existing manager's role and/or spend limit. |
-| `removeManager` | update | `(propertyId: Text, managerPrincipal: Principal)` | Owner removes a manager from a property. |
+| `removeManager` | update | `(propertyId: Text, managerPrincipal: Principal)` | Owner removes a manager from a property. They stop reading the home's jobs, including ones they logged. |
 | `resignAsManager` | update | `(propertyId: Text)` | Manager voluntarily removes themselves. |
 | `recordManagerActivity` | update | `(propertyId: Text, description: Text)` | Called by a Manager-role user (via the frontend) after completing a significant write action to notify the property owner. |
 | `getAccessRole` | query | `(propertyId: Text, principal: Principal)` | The principal's role on a property, or null when the property doesn't exist. Answers a caller about themself, and admins and canisters about anyone; null otherwise. |
@@ -123,7 +123,7 @@ Owns property registration, ownership verification, transfers, and room/fixture 
 | `getPropertyYearBuilt` | query | `(id: Text)` | Returns the year a property was built, or null if not found. |
 | `markIdentityCleared` | update | `(propertyId: Text, sessionId: Text, name: Text)` | Called by the backend webhook handler after Stripe Identity confirms verification. |
 
-**Admin / Lifecycle:** `isAdminPrincipal(p: Principal)` · `setPaymentCanisterId(id: Principal)` · `setUpdateRateLimit(n: Nat)` · `setBootstrapNonce(nonce: Text)` · `addAdmin(newAdmin: Principal, nonce: Text)` · `removeAdmin(target: Principal)` · `setAuditCanisterId(id: Principal)` · `addTrustedCanister(p: Principal)` · `removeTrustedCanister(p: Principal)` · `getTrustedCanisters()` · `pause(durationSeconds: ?Nat)` · `unpause()` · `getMetrics()`
+**Admin / Lifecycle:** `isAdminPrincipal(p: Principal)` · `setPaymentCanisterId(id: Principal)` · `setBillsCanisterId(id: Principal)` · `setReportCanisterId(id: Principal)` · `setUpdateRateLimit(n: Nat)` · `setBootstrapNonce(nonce: Text)` · `addAdmin(newAdmin: Principal, nonce: Text)` · `removeAdmin(target: Principal)` · `setAuditCanisterId(id: Principal)` · `addTrustedCanister(p: Principal)` · `removeTrustedCanister(p: Principal)` · `getTrustedCanisters()` · `pause(durationSeconds: ?Nat)` · `unpause()` · `getMetrics()`
 
 ---
 
@@ -141,7 +141,7 @@ Owns property registration, ownership verification, transfers, and room/fixture 
 | `linkContractor` | update | `(jobId: Text, contractorPrincipal: Principal)` | Link a contractor to a job |
 | `verifyJob` | update | `(jobId: Text)` | Sign job (homeowner or contractor) |
 | `createInviteToken` | update | `(jobId: Text, propertyAddress: Text)` | Generate invite token for contractor |
-| `getJobByInviteToken` | query | `(token: Text)` | Preview job via invite token |
+| `getJobByInviteToken` | query | `(token: Text)` | Preview job via invite token; `#InvalidInput` once the link's 48 hours are over |
 | `redeemInviteToken` | update | `(token: Text, contractorName: Text, phone: Text, email: Text, licenseNumber: ?Text)` | Contractor redeems token to link themselves |
 | `getCertificationData` | query | `(propertyId: Text)` | Aggregated score + verified job count |
 | `createSensorJob` | update | `(propertyId: Text, homeowner: Principal, title: Text, serviceType: ServiceType, description: Text)` | Trusted: auto-create job from IoT event |
@@ -162,6 +162,7 @@ Owns property registration, ownership verification, transfers, and room/fixture 
 | `setCostSharing` | update | `(propertyId: Text, share: Bool)` | Owner only: share (or stop sharing) a home's finished job costs in the anonymous local ranges. The ZIP is read from the home's record. Cleared on sale (`propertyTransferred`) and `deleteMyData` |
 | `getMyCostSharing` | query | `()` → `[Text]` | The caller's homes that share their costs |
 | `getVerifiedLocalCosts` | query | `(serviceType: Text, zip: Text)` → `?{ low; median; high; homes; area }` | Public. p25/median/p75 (cents, two significant figures) of each sharing home's newest job of that trade finished in the last 24 months, signed by the homeowner and a verified contractor, not DIY. ZIP first, else its first 3 digits (`area` "328xx"). Null under 5 homes or 3 contractors; `homes` rounded down to a multiple of 5 |
+| `accessChanged` | update | `(propertyId: Text, who: Principal, allowed: Bool)` | `property` only: someone's access to the home ended (or began again), so they stop reading its jobs, including ones they logged |
 
 **EmailDraft:** `{ id; owner; receivedAt: Int; fromAddress; subject; title; serviceType: Text (label, "" if unknown); contractorName; amountCents: Nat; completedDate: Text (YYYY-MM-DD or ""); warrantyMonths: Nat; description }`. `EmailDraftInput` is the same without `id`, `owner` and `receivedAt`. `deleteMyData` removes the caller's token and drafts.
 
@@ -334,6 +335,8 @@ no subscription record is `#Free`. Other canisters read tiers from here via
 | `adminActivateStripeSubscription` | update | `(userPrincipal: Principal, tier: Tier, months: Nat)` | Called by the voice Worker after Stripe confirms payment. |
 | `adminGrantAgentCredits` | update | `(user: Principal, amount: Nat)` | Admin: grant agent credits to a principal after a verified Stripe payment. |
 | `consumeAgentCredit` | update | `(user: Principal)` | Admin: atomically decrement 1 agent credit for a user. |
+| `stripeRevokeAgentCredits` | update | `(user: Principal, amount: Nat, stripeRef: Text)` | Stripe relay or admin: a credit pack was refunded or charged back. Takes it off the balance once per reference, never below zero; returns what is left. The pack can't be granted afterwards |
+| `stripeVoidGift` | update | `(giftToken: Text)` | Stripe relay or admin: a gift's payment was refunded or charged back. `true` once the unredeemed gift no longer works; `false` when it was already redeemed (left alone) |
 | `configureStripe` | update | `(config: StripeConfig)` | Admin: set Stripe secret key and price IDs |
 
 **Admin / Lifecycle:** `transform(args: OutCall.TransformationInput)` · `setUpdateRateLimit(n: Nat)` · `pause(durationSeconds: ?Nat)` · `unpause()` · `addTrustedCanister(p: Principal)` · `removeTrustedCanister(p: Principal)` · `getTrustedCanisters()` · `setBootstrapNonce(nonce: Text)` · `initAdmins(newAdmins: [Principal], nonce: Text)` · `addAdmin(newAdmin: Principal)` · `removeAdmin(target: Principal)` · `isAdminPrincipal(p: Principal)` · `setAuditCanisterId(id: Principal)` · `getMetrics()`
@@ -354,6 +357,7 @@ no subscription record is `#Free`. Other canisters read tiers from here via
 | `verifyPhoto` | update | `(photoId: Text)` | Admin: mark photo as verified |
 | `deletePhoto` | update | `(photoId: Text)` | Delete a photo (owner or admin) |
 | `getPublicListingPhotos` | query | `(propertyId: Text)` | All photos for a FSBO listing — publicly readable without authentication. |
+| `propertyTransferred` | update | `(propertyId: Text, at: ?Int)` | `property` only: a home was sold. Personal papers uploaded up to `at` stay private to their uploader |
 
 **Admin / Lifecycle:** `setPaymentCanisterId(id: Principal)` · `setPropertyCanisterId(id: Principal)` · `setUpdateRateLimit(n: Nat)` · `setBootstrapNonce(nonce: Text)` · `addAdmin(newAdmin: Principal, nonce: Text)` · `removeAdmin(target: Principal)` · `setAuditCanisterId(id: Principal)` · `pause(durationSeconds: ?Nat)` · `unpause()` · `getMetrics()`
 
@@ -382,6 +386,7 @@ no subscription record is `#Free`. Other canisters read tiers from here via
 | `getAttestationKey` | query | `()` | `?{ keyName; publicKey }`: the Ed25519 key reports are signed with now (shown on `/verify-record`) |
 | `refreshAttestationKey` | update | `()` | Admin: fetch and cache the signing public key (`scripts/deploy.sh` runs it) |
 | `setAttestationKeyName` | update | `(name: Text)` | Admin: `key_1` (mainnet), `test_key_1` (default) or `dfx_test_key` |
+| `propertyTransferred` | update | `(propertyId: Text, at: Int)` | `property` only: a home changed hands. Ends share links and risk profiles made up to `at` |
 
 **Signed records.** `generateReport` and `issueCert` sign a JSON statement of exactly what the link or certificate shows (fields the owner hid are left out) with threshold Ed25519 (`sign_with_schnorr`, derivation path `hg-attest-v1`). **Attestation:** `{ message: Text; signature: Blob; publicKey: Blob; keyName: Text; signedAt: Int }`. Signing costs about 26B cycles per record on `key_1`; it's skipped (the record is still created, unsigned) when the canister holds less than twice that. Check a downloaded copy at `/verify-record`, or with any Ed25519 library over `message`'s UTF-8 bytes.
 
@@ -513,6 +518,7 @@ no subscription record is `#Free`. Other canisters read tiers from here via
 | `addPanorama` | update | `(propertyId: Text, roomLabel: Text, photoId: Text)` | Attach a 360° panorama to a room |
 | `removePanorama` | update | `(propertyId: Text, roomLabel: Text)` | Remove a room's panorama |
 | `getPanoramas` | query | `(propertyId: Text)` | All panoramas for a listing |
+| `propertyTransferred` | update | `(propertyId: Text, to: ?Principal)` | `property` only: a home changed hands. Takes the listing down unless `to`, the new owner, put it up |
 
 **Admin / Lifecycle:** `setPropertyCanisterId(id: Text)` · `setJobCanisterId(id: Text)` · `setReportCanisterId(id: Text)` · `setMarketCanisterId(id: Text)` · `setAgentCanisterId(id: Text)` · `setFeeCanisterId(id: Text)` · `setPhotoCanisterId(id: Text)` · `setUpdateRateLimit(n: Nat)` · `setBootstrapNonce(nonce: Text)` · `addAdmin(newAdmin: Principal, nonce: Text)` · `removeAdmin(target: Principal)` · `pause(durationSeconds: ?Nat)` · `unpause()` · `metrics()`
 
@@ -577,6 +583,7 @@ Utility bills and fixed recurring housing costs per property. Tier-gated via `pa
 | `getRecurringExpensesForProperty` | update | `(propertyId: Text)` | Return a property's recurring expenses, oldest start first. |
 | `updateRecurringExpense` | update | `(id: Text, fields: RecurringExpenseFields)` | Replace the editable fields of a recurring expense (e.g. |
 | `deleteRecurringExpense` | update | `(id: Text)` | Delete a recurring expense. |
+| `propertyTransferred` | update | `(propertyId: Text, at: Int)` | `property` only: a home was sold. Deletes the mortgage, home insurance, property tax and other costs entered up to `at`; utility bills and HOA dues stay |
 
 **Admin / Lifecycle:** `setPropertyCanisterId(id: Text)` · `setPaymentCanisterId(id: Text)` · `setUpdateRateLimit(n: Nat)` · `setReadRateLimit(n: Nat)` · `setBootstrapNonce(nonce: Text)` · `addAdmin(newAdmin: Principal, nonce: Text)` · `removeAdmin(target: Principal)` · `pause(durationSeconds: ?Nat)` · `unpause()` · `metrics()`
 
@@ -618,6 +625,7 @@ Bid to List platform-fee ledger. A fee is recorded Owed when a homeowner accepts
 | `recordFeeOwed` | update | `(requestId: Text, proposalId: Text, agentId: Principal, homeownerId: Principal, amountCents: Nat)` | Create a fee-owed record on selection. |
 | `markFeeInvoiced` | update | `(feeId: Text)` | Admin: mark a fee invoiced |
 | `markFeePaid` | update | `(feeId: Text)` | Called only from the settled Stripe webhook (via an admin-held identity). |
+| `relayMarkPlatformFeePaidBy` | update | `(feeId: Text, proposalId: Text, paymentRef: Text)` | Stripe relay: the agent's payment settled. Marks the fee Paid and has `listing` release both sides' details. `#InvalidInput` when the award can't happen any more (the fee is then Waived) and `#AlreadyExists` for a second payment: the Worker refunds both |
 | `waiveFee` | update | `(feeId: Text)` | 30-day "we did not sign" refund path (H6 / A3's stated refund term). |
 | `getMyFees` | query | `()` | Caller's fee records (agent) |
 | `getAllFees` | query | `()` | Admin: all fee records |

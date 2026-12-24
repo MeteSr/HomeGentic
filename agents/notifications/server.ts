@@ -6,7 +6,8 @@ import webpush                        from "web-push";
 import { forgetPrincipalTokens, getTokensForPrincipal, registerToken, removeToken } from "./store";
 import { findSubscription, forgetPrincipalSubscriptions, getSubscriptionsForPrincipal, registerSubscription, removeSubscription } from "./vapidStore";
 import { dispatchToUser }             from "./dispatcher";
-import { startPoller }                from "./poller";
+import { pollerHealth, startPoller }   from "./poller";
+import { allowRegistration, isDeviceToken, normalizeSubscription } from "./registrations";
 import { requestPrincipal }           from "./session";
 import { clearPhone, forgetPrefs, publicPrefs, setPrefs, setVerifiedPhone } from "./prefs";
 import { emailConfigured }            from "./email";
@@ -19,7 +20,6 @@ import { startPulse }                 from "./pulse";
 import { addAlert, reportAlertsEnabled, startReportAlerts } from "./reportAlerts";
 import { EMAIL_PREF_KEYS, type EmailPrefKey } from "./channels";
 import type { Platform, PushPayload } from "./types";
-import type { PushSubscription }      from "web-push";
 
 // ── VAPID key initialisation ──────────────────────────────────────────────────
 // Keys are generated once and stored as env vars. Production refuses to start
@@ -94,7 +94,7 @@ export function buildApp() {
     }
 
     const { token, platform } = req.body as {
-      token?:     string;
+      token?:     unknown;
       platform?:  Platform;
     };
 
@@ -105,6 +105,15 @@ export function buildApp() {
 
     if (platform !== "ios" && platform !== "android") {
       res.status(400).json({ error: "platform must be ios or android" });
+      return;
+    }
+
+    if (!isDeviceToken(token, platform)) {
+      res.status(400).json({ error: "token is not a device push token" });
+      return;
+    }
+    if (!allowRegistration(principal)) {
+      res.status(429).json({ error: "too_many_registrations" });
       return;
     }
 
@@ -302,7 +311,7 @@ export function buildApp() {
   // ── POST /api/push/vapid-subscribe ─────────────────────────────────────────
   // Registers a browser Web Push subscription for the caller identified by
   // the x-agent-session header (see session.ts).
-  // Body: { subscription: PushSubscription }
+  // Body: { subscription: PushSubscription }, stored as registrations.ts keeps it.
   app.post("/api/push/vapid-subscribe", async (req: Request, res: Response): Promise<void> => {
     const principal = await requestPrincipal(req);
     if (!principal) {
@@ -310,15 +319,13 @@ export function buildApp() {
       return;
     }
 
-    const { subscription } = req.body as {
-      subscription?: PushSubscription;
-    };
-    if (!subscription?.endpoint) {
-      res.status(400).json({ error: "subscription.endpoint is required" });
+    const subscription = normalizeSubscription((req.body as { subscription?: unknown })?.subscription);
+    if (!subscription) {
+      res.status(400).json({ error: "unsupported_push_subscription" });
       return;
     }
-    if (!subscription?.keys) {
-      res.status(400).json({ error: "subscription.keys (p256dh, auth) are required" });
+    if (!allowRegistration(principal)) {
+      res.status(429).json({ error: "too_many_registrations" });
       return;
     }
 
@@ -416,8 +423,10 @@ export function buildApp() {
   });
 
   // ── GET /health ─────────────────────────────────────────────────────────────
+  // Always 200 while the process is up, so Fly keeps routing requests to it. A
+  // stuck poller is reported in the body, which the hourly watchdog reads.
   app.get("/health", (_req, res) => {
-    res.json({ ok: true, service: "homegentic-notifications" });
+    res.json({ ok: true, service: "homegentic-notifications", poller: pollerHealth() });
   });
 
   return app;

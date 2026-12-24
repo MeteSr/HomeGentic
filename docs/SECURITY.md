@@ -294,7 +294,11 @@ user instead, with an auth-canister session token in `x-agent-session`. Each
 service takes only tokens issued for it: the voice Worker resolves
 `issueAgentSession` tokens, while the relay and gateway resolve tokens from
 `issueServiceSession(#notifications)` and `issueServiceSession(#iotGateway)`.
-A token that leaks from one service is no use at another.
+A token that leaks from one service is no use at another. What a signed-in user
+may register is checked in `agents/notifications/registrations.ts`: a browser
+subscription must be for a real push service, a device token must look like one,
+and each user has an hourly limit. Every request the relay sends out has a time
+limit (`deadline.ts`), so a service that doesn't answer can't hold up the rest.
 Any new auth-gated endpoint must use the `||` form.
 
 ### Startup key assertions

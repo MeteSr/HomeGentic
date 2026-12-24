@@ -76,6 +76,12 @@ MARKET_ID=$(dfx canister id market)
 dfx canister call job         setPaymentCanisterId    "(\"$PAYMENT_ID\")"
 dfx canister call property    setPaymentCanisterId    "(principal \"$PAYMENT_ID\")"
 dfx canister call property    setQuoteCanisterId      "(principal \"$QUOTE_ID\")"
+if has_method property setBillsCanisterId; then
+  dfx canister call property  setBillsCanisterId      "(principal \"$BILLS_ID\")"
+fi
+if has_method property setReportCanisterId; then
+  dfx canister call property  setReportCanisterId     "(principal \"$REPORT_ID\")"
+fi
 dfx canister call photo       setPaymentCanisterId    "(principal \"$PAYMENT_ID\")"
 dfx canister call quote       setPaymentCanisterId    "(principal \"$PAYMENT_ID\")"
 if has_method contractor setPaymentCanisterId; then

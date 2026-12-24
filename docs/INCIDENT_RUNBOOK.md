@@ -8,8 +8,9 @@ work and the pieces that page doesn't cover. Keep the contact table current.
 
 | Source | What it means |
 |---|---|
-| "watchdog alert" email (Cycle Watchdog, hourly) | Frontend or Worker down, a relay's `/health` failing, a new critical monitoring alert, an unresolved service error (Stripe webhook, email, 5xx, relay sends), a new frontend error, or cycles low. The email has the details and a link to the run |
+| "watchdog alert" email (Cycle Watchdog, hourly) | Frontend or Worker down, a relay's `/health` failing or saying its notifications have stopped going out, a new critical monitoring alert, an unresolved service error (Stripe webhook, email, 5xx, relay sends), a new frontend error, or cycles low. The email has the details and a link to the run |
 | "backup failed" email (Off-chain Backup, daily) | A canister wasn't backed up. **Check first that every canister is running**: the backup stops each one briefly |
+| Service error `stripe-dispute` or `stripe-refund` | A customer's bank took a payment back, or a refund the Worker couldn't match to what it bought. Answer disputes in Stripe Dashboard → Disputes before the date shown there; the plan, credits or unredeemed gift it paid for are already removed |
 | Stripe "webhook endpoint failing" email | The Worker is rejecting Stripe events. Paid users may be stuck on Free |
 | A user writing to support@ or privacy@ | Anything |
 | GitHub notification of a failed scheduled run | The fallback when the alert email isn't configured |

@@ -961,12 +961,16 @@ persistent actor Photo {
   /// papers on it (closing, title, deed, insurance, HOA and other documents,
   /// insurance-claim and inventory photos) become private to whoever uploaded
   /// them; work records and job photos stay with the home. Returns how many
-  /// files were sealed. The property canister and admins only.
-  public shared(msg) func propertyTransferred(propertyId: Text) : async Result.Result<Nat, Error> {
+  /// files were sealed. `at` is when it happened, so a call made late (SA-7,
+  /// security audit 2026-12-23) leaves what the new owner has filed since
+  /// alone; without it, everything filed so far is sealed. The property
+  /// canister and admins only.
+  public shared(msg) func propertyTransferred(propertyId: Text, at: ?Int) : async Result.Result<Nat, Error> {
     if (msg.caller.toText() != propCanisterId and not isAdmin(msg.caller)) return #err(#NotAuthorized);
     var sealed = 0;
     for (p in Index.records(photosByProperty, propertyId, photoStore)) {
-      if (isPersonal(p) and not isSealed(p)) {
+      let before = switch (at) { case (?t) p.createdAt <= t; case null true };
+      if (before and isPersonal(p) and not isSealed(p)) {
         sealedIds.add(p.id, ());
         sealed += 1;
       };
@@ -1169,30 +1173,21 @@ persistent actor Photo {
   /// Idempotent: calling again after already approving is a no-op.
   public shared(msg) func verifyPhoto(photoId: Text) : async Result.Result<PhotoMeta, Error> {
     switch (requireActive(msg.caller)) { case (#err(e)) return #err(e); case _ {} };
+    let asked = switch (photoStore.get(photoId)) { case null return #err(#NotFound); case (?p) p };
+    if (sealedFrom(asked, msg.caller)) return #err(#NotAuthorized);
+    if (not isAdmin(msg.caller)) {
+      switch (await* checkPropertyAuth(asked.propertyId, asked.owner, msg.caller, true)) { case (#err(e)) return #err(e); case (#ok(_)) {} };
+    };
+    // SA-12: read again after the await. The photo may have been deleted,
+    // sealed by a sale, or approved by someone else in the meantime.
+    let existing = switch (photoStore.get(photoId)) { case null return #err(#NotFound); case (?p) p };
+    if (sealedFrom(existing, msg.caller)) return #err(#NotAuthorized);
+    if (existing.approvals.any(func(a) { a == msg.caller })) return #ok(meta(existing));
 
-    switch (photoStore.get(photoId)) {
-      case null { #err(#NotFound) };
-      case (?existing) {
-        if (sealedFrom(existing, msg.caller)) return #err(#NotAuthorized);
-        if (not isAdmin(msg.caller)) {
-          switch (await* checkPropertyAuth(existing.propertyId, existing.owner, msg.caller, true)) { case (#err(e)) return #err(e); case (#ok(_)) {} };
-        };
-
-        let alreadyApproved = Option.isSome(
-          existing.approvals.find(func(a) { a == msg.caller })
-        );
-        if (alreadyApproved) return #ok(meta(existing));
-
-        let updated: Photo = {
-          existing with
-          verified    = true;
-          approvals   = existing.approvals.concat([msg.caller]);
-        };
-        putPhoto(updated);
-        try { await auditLog("PhotoApproved", ?existing.owner, "photoId=" # photoId # " caller=" # msg.caller.toText()) } catch _ { Debug.print("[photo] fire-and-forget call failed") };
-        #ok(meta(updated))
-      };
-    }
+    let updated: Photo = { existing with verified = true; approvals = existing.approvals.concat([msg.caller]) };
+    putPhoto(updated);
+    try { await auditLog("PhotoApproved", ?existing.owner, "photoId=" # photoId # " caller=" # msg.caller.toText()) } catch _ { Debug.print("[photo] fire-and-forget call failed") };
+    #ok(meta(updated))
   };
 
   /// Delete a photo. Owner or admin only. Also removes the hash index entry.

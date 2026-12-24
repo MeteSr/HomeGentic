@@ -14,6 +14,10 @@
  * with its PaymentIntent, so a second payment for a fee that's already paid
  * is refunded in full instead of kept.
  *
+ * SA-5 (security audit 2026-12-23): a payment that can't be used (the seller
+ * cancelled or chose another bid during the checkout, or it is under the fee)
+ * is refunded here too, and the fee can then be paid through a new checkout.
+ *
  * The Worker's identity must be registered with fee.addReferralRelay (deploy.sh
  * does this for VOICE_WORKER_PRINCIPAL).
  */
@@ -84,8 +88,14 @@ export async function startPlatformFeeCheckout(
   const prior = await sessions.get(fee.id);
   if (prior) {
     const old = await stripe.checkout.sessions.retrieve(prior);
-    if (old?.status === "open" && old.url) return { status: 200, body: { url: old.url } };
-    if (old?.status === "complete")
+    // SA-5: a fee follows the seller to another bid. A checkout for the earlier
+    // bid could only be refunded, so it is closed, never handed to this agent.
+    const sameBid = (old?.metadata?.proposalId ?? proposalId) === proposalId;
+    if (old?.status === "open" && old.url) {
+      if (sameBid) return { status: 200, body: { url: old.url } };
+      await stripe.checkout.sessions.expire(prior);
+    }
+    if (old?.status === "complete" && sameBid)
       return { status: 409, body: { error: "Your payment for this fee is already being processed" } };
   }
   const back = `${origin}/agents/bids/${encodeURIComponent(proposalId)}`;
@@ -112,39 +122,53 @@ export async function startPlatformFeeCheckout(
 /**
  * checkout.session.completed / async_payment_succeeded. Returns false for a
  * session that isn't a platform fee. Throws (so Stripe retries) when the
- * canisters can't be reached.
+ * canisters or Stripe can't be reached.
  */
-export async function settlePlatformFee(session: any, ledger: PlatformFeeLedger, stripe?: any): Promise<boolean> {
+export async function settlePlatformFee(
+  session: any,
+  ledger: PlatformFeeLedger,
+  stripe?: any,
+  sessions: FeeSessions = NO_SESSIONS,
+): Promise<boolean> {
   if (session?.metadata?.type !== "platform_fee") return false;
   // A delayed method's "completed" arrives before the money; async_payment_succeeded follows.
   if (session.payment_status !== "paid") return true;
   const feeId = String(session.metadata.feeId ?? "");
   const proposalId = String(session.metadata.proposalId ?? "");
   const pi = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id;
+  const giveBack = async (kind: "void" | "dup", why: string) => {
+    console.error(`[platform-fee] Payment ${pi} for fee ${feeId} (bid ${proposalId}) is refunded: ${why}`);
+    if (!(await refund(stripe, pi, kind))) {
+      // F6: money with no record; make sure someone sees it.
+      await reportServiceError("platform-fee", "payment can't be applied to its fee; refund it in Stripe");
+    }
+    // The fee can be paid again, unless a newer checkout already took over.
+    if ((await sessions.get(feeId)) === session.id) await sessions.set(feeId, "");
+    return true;
+  };
+
   // ICPSwap audit F6: only settle a fee with a payment that covers it. The
   // fee's amount can change after a checkout was opened (a new bid chosen,
   // the platform fee changed), so compare with what is owed now.
   const fee = await ledger.feeFor(proposalId);
   const paidCents = typeof session.amount_total === "number" ? session.amount_total : -1;
-  if (fee && fee.id === feeId && (session.currency !== "usd" || paidCents < fee.amountCents)) {
-    console.error(`[platform-fee] Payment ${pi} for fee ${feeId} is ${paidCents} ${session.currency}, under ${fee.amountCents} usd; not settled.`);
-    await reportServiceError("platform-fee", "payment under the fee owed; not settled, refund or collect the rest in Stripe");
-    return true;
-  }
+  if (fee && fee.id === feeId && (session.currency !== "usd" || paidCents < fee.amountCents))
+    return giveBack("void", `${paidCents} ${session.currency} is under ${fee.amountCents} usd`);
+
   const r = await ledger.markPaid(feeId, proposalId, pi || undefined);
-  if ("err" in r && r.duplicate && pi && stripe) {
-    // S-8: the fee was already paid by another checkout; give this one back.
-    console.error(`[platform-fee] Second payment ${pi} for fee ${feeId}; refunding it.`);
-    await stripe.refunds.create({ payment_intent: pi }, { idempotencyKey: `pf-dup-${pi}` });
-    return true;
-  }
-  if ("err" in r) {
-    if (r.retry) throw new Error(`platform fee ${feeId}: ${r.err}`);
-    console.error(
-      `[platform-fee] Payment for fee ${feeId} (bid ${proposalId}) can't be applied, refund it in Stripe: ${r.err}`,
-    );
-    // F6: money with no record; make sure someone sees it.
-    await reportServiceError("platform-fee", "payment can't be applied to its fee; refund it in Stripe");
+  if ("ok" in r) return true;
+  if (r.retry) throw new Error(`platform fee ${feeId}: ${r.err}`);
+  // S-8 (duplicate): the fee was already paid by another checkout.
+  return giveBack(r.duplicate ? "dup" : "void", r.err);
+}
+
+/** Refund a payment in full, once. false when there is nothing to refund it with. */
+async function refund(stripe: any, paymentIntent: string | undefined, kind: "void" | "dup"): Promise<boolean> {
+  if (!stripe || !paymentIntent) return false;
+  try {
+    await stripe.refunds.create({ payment_intent: paymentIntent }, { idempotencyKey: `pf-${kind}-${paymentIntent}` });
+  } catch (err) {
+    if ((err as { code?: string })?.code !== "charge_already_refunded") throw err;
   }
   return true;
 }

@@ -5,15 +5,20 @@
  * system's auth browser with the public half of a session key it generated.
  * The page asks II for a delegation to that key (II never sees the private
  * key, and neither does this page), then hands the chain back to the app by
- * redirecting to its URL scheme. Because the request comes from this origin,
- * the app's principal is the same one the person has on the website.
+ * redirecting to it. Because the request comes from this origin, the app's
+ * principal is the same one the person has on the website.
  *
- * The redirect target is fixed: a URL parameter can't send a delegation
- * anywhere else.
+ * A URL parameter can't choose where the delegation goes, and any app may open
+ * this page with its own key, so the return address is what keeps a session
+ * from another app: iOS and Android open MOBILE_RETURN_LINK only in the app
+ * that homegentic.app vouches for (scripts/appLinks.mjs), while any app can
+ * claim the homegentic:// scheme (SA-14, security audit 2026-12-23).
  */
 import type { DelegationChain } from "@icp-sdk/core/identity";
 
-export const MOBILE_REDIRECT_URI = "homegentic://auth";
+const APP_LINK_ORIGIN = "https://homegentic.app";
+export const MOBILE_RETURN_LINK = `${APP_LINK_ORIGIN}/mobile-auth/return`;
+const MOBILE_RETURN_SCHEME = "homegentic://auth";
 
 /** Longest session the app may ask for (II's own cap is 30 days). */
 export const MAX_MOBILE_TTL_NS = BigInt(30 * 24 * 60 * 60) * BigInt(1_000_000_000);
@@ -48,11 +53,32 @@ function toHex(bytes: Uint8Array): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** The app URL carrying the chain: base64 of DelegationChain.toJSON(), plus the user's public key. */
-export function mobileRedirectUrl(chain: Pick<DelegationChain, "toJSON" | "publicKey">): string {
-  const json = JSON.stringify(chain.toJSON());
-  const url = new URL(MOBILE_REDIRECT_URI);
-  url.searchParams.set("delegation", btoa(json));
-  url.searchParams.set("pubkey", toHex(new Uint8Array(chain.publicKey)));
-  return url.toString();
+/** iOS gained https return addresses in 17.4; its auth browser names that version. */
+function isSafariBefore17_4(userAgent: string): boolean {
+  if (userAgent.includes("Android")) return false;
+  const v = /Version\/(\d+)\.(\d+)/.exec(userAgent);
+  return v !== null && (Number(v[1]) < 17 || (Number(v[1]) === 17 && Number(v[2]) < 4));
+}
+
+/**
+ * Where a sign-in goes back to. `principalOrigin` is the origin the account
+ * belongs to: a test deployment's accounts are separate, and the app has no
+ * verified link for it, so those keep the scheme. The app works out the same
+ * answer (signInReturnUri in mobile/src/auth/authUtils.ts).
+ */
+export function mobileReturnUri(principalOrigin: string, userAgent: string): string {
+  return principalOrigin !== APP_LINK_ORIGIN || isSafariBefore17_4(userAgent) ? MOBILE_RETURN_SCHEME : MOBILE_RETURN_LINK;
+}
+
+/**
+ * `returnUri` carrying the chain: base64 of DelegationChain.toJSON(), plus the
+ * user's public key. On the https link it goes in the fragment, which no server
+ * sees if a browser opens the link instead of the app.
+ */
+export function mobileRedirectUrl(chain: Pick<DelegationChain, "toJSON" | "publicKey">, returnUri: string): string {
+  const params = new URLSearchParams({
+    delegation: btoa(JSON.stringify(chain.toJSON())),
+    pubkey: toHex(new Uint8Array(chain.publicKey)),
+  });
+  return `${returnUri}${returnUri === MOBILE_RETURN_LINK ? "#" : "?"}${params}`;
 }

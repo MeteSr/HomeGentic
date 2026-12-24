@@ -1,7 +1,14 @@
 import { describe, it, expect } from "vitest";
 import { DelegationChain, Ed25519KeyIdentity } from "@icp-sdk/core/identity";
-import { MAX_MOBILE_TTL_NS, MOBILE_REDIRECT_URI, mobileRedirectUrl, parseMobileAuthRequest } from "@/services/mobileAuth";
+import {
+  MAX_MOBILE_TTL_NS,
+  MOBILE_RETURN_LINK,
+  mobileRedirectUrl,
+  mobileReturnUri,
+  parseMobileAuthRequest,
+} from "@/services/mobileAuth";
 
+const MOBILE_RETURN_SCHEME = "homegentic://auth";
 const toHex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 
 describe("parseMobileAuthRequest", () => {
@@ -27,15 +34,42 @@ describe("parseMobileAuthRequest", () => {
   });
 });
 
+// SA-14: any app can claim homegentic://, only ours can claim the https link.
+describe("mobileReturnUri", () => {
+  const HOME = "https://homegentic.app";
+  const safari = (version: string) =>
+    `Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${version} Mobile/15E148 Safari/604.1`;
+  const chrome = "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Mobile Safari/537.36";
+  const webView = "Mozilla/5.0 (Linux; Android 9) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/70.0.0.0 Mobile Safari/537.36";
+
+  it.each([chrome, webView, safari("17.4"), safari("18.1.1"), safari("26.0"), ""])(
+    "real accounts go back through the link only our app can open (%s)",
+    (ua) => expect(mobileReturnUri(HOME, ua)).toBe(MOBILE_RETURN_LINK),
+  );
+
+  it("iPhones older than iOS 17.4 can't return to a link, so they keep the app's scheme", () => {
+    expect(mobileReturnUri(HOME, safari("17.3.1"))).toBe(MOBILE_RETURN_SCHEME);
+    expect(mobileReturnUri(HOME, safari("16.6"))).toBe(MOBILE_RETURN_SCHEME);
+  });
+
+  it("test deployments, which the app has no verified link to, keep the scheme", () => {
+    expect(mobileReturnUri("https://abcde-cai.icp0.io", chrome)).toBe(MOBILE_RETURN_SCHEME);
+    expect(mobileReturnUri("http://localhost:3000", chrome)).toBe(MOBILE_RETURN_SCHEME);
+  });
+});
+
 describe("mobileRedirectUrl", () => {
-  it("returns the chain to the app's fixed redirect URI, decodable by the app", async () => {
+  it.each([
+    [MOBILE_RETURN_LINK, "#"],   // a fragment never reaches a server
+    [MOBILE_RETURN_SCHEME, "?"],
+  ])("returns the chain to %s, decodable by the app", async (returnUri, separator) => {
     const user = Ed25519KeyIdentity.generate();
     const session = Ed25519KeyIdentity.generate();
     const chain = await DelegationChain.create(user, session.getPublicKey(), new Date(Date.now() + 3_600_000));
-    const url = mobileRedirectUrl(chain);
-    expect(url.startsWith(`${MOBILE_REDIRECT_URI}?`)).toBe(true);
+    const url = mobileRedirectUrl(chain, returnUri);
+    expect(url.startsWith(`${returnUri}${separator}`)).toBe(true);
 
-    const params = new URL(url).searchParams;
+    const params = new URLSearchParams(url.slice(returnUri.length + 1));
     const json = JSON.parse(atob(params.get("delegation")!));
     const restored = DelegationChain.fromJSON(json);
     expect(toHex(new Uint8Array(restored.publicKey))).toBe(params.get("pubkey"));

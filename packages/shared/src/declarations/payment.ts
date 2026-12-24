@@ -194,6 +194,17 @@ export const idlFactory = ({ IDL }: any) => {
       [IDL.Variant({ ok: IDL.Nat, err: Error })],
       []
     ),
+    // SA-11: undo a purchase that was refunded or charged back.
+    stripeRevokeAgentCredits: IDL.Func(
+      [IDL.Principal, IDL.Nat, IDL.Text],
+      [IDL.Variant({ ok: IDL.Nat, err: Error })],
+      []
+    ),
+    stripeVoidGift: IDL.Func(
+      [IDL.Text],
+      [IDL.Variant({ ok: IDL.Bool, err: Error })],
+      []
+    ),
     stripeActivateSubscription: IDL.Func(
       [IDL.Principal, Tier, IDL.Int, IDL.Text],
       [IDL.Variant({ ok: Subscription, err: Error })],

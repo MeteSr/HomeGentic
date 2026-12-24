@@ -90,6 +90,12 @@ type PaymentActor = {
     amount: bigint,
     stripeRef: string,
   ): Promise<{ ok: bigint } | { err: unknown }>;
+  stripeRevokeAgentCredits(
+    user: Principal,
+    amount: bigint,
+    stripeRef: string,
+  ): Promise<{ ok: bigint } | { err: unknown }>;
+  stripeVoidGift(giftToken: string): Promise<{ ok: boolean } | { err: unknown }>;
   stripeDowngrade(
     user: Principal,
     subscriptionId: string,
@@ -240,6 +246,25 @@ export async function grantAgentCreditsOnce(
     if (err && (err as any).InvalidInput === "already_consumed") throw new AlreadyConsumedError();
     throw new Error("Credit grant failed");
   }
+}
+
+/**
+ * SA-11: take back a credit pack whose payment was refunded or charged back.
+ * Once per reference; returns the balance left. Stripe relay only.
+ */
+export async function revokeAgentCredits(principal: string, amount: number, stripeRef: string): Promise<number> {
+  if (!PRINCIPAL_RE.test(principal)) throw new Error("Invalid principal format");
+  if (!Number.isInteger(amount) || amount <= 0) throw new Error("Invalid credit amount");
+  const result = await (await getActor()).stripeRevokeAgentCredits(Principal.fromText(principal), BigInt(amount), stripeRef);
+  if ("err" in result) throw new Error("Credit revocation failed");
+  return Number(result.ok);
+}
+
+/** SA-11: stop an unredeemed gift from working; false when it was already redeemed. Stripe relay only. */
+export async function voidGift(giftToken: string): Promise<boolean> {
+  const result = await (await getActor()).stripeVoidGift(giftToken);
+  if ("err" in result) throw new Error("Voiding the gift failed");
+  return result.ok;
 }
 
 /**

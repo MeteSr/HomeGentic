@@ -1,4 +1,5 @@
 import webpush from "web-push";
+import { REQUEST_TIMEOUT_MS } from "./deadline";
 import { getSubscriptionsForPrincipal, removeSubscription } from "./vapidStore";
 import type { PushPayload } from "./types";
 
@@ -7,7 +8,7 @@ export async function dispatchWebPush(principal: string, payload: PushPayload): 
   if (subs.length === 0) return;
 
   const notification = JSON.stringify({ title: payload.title, body: payload.body, route: payload.route });
-  const options = { TTL: 86_400 };
+  const options = { TTL: 86_400, timeout: REQUEST_TIMEOUT_MS };
 
   await Promise.all(
     subs.map(async (sub) => {
@@ -15,7 +16,8 @@ export async function dispatchWebPush(principal: string, payload: PushPayload): 
         await webpush.sendNotification(sub, notification, options);
       } catch (err: unknown) {
         const statusCode = (err as { statusCode?: number }).statusCode;
-        if (statusCode === 410) {
+        // 404 and 410 both mean the browser dropped this subscription (RFC 8030).
+        if (statusCode === 404 || statusCode === 410) {
           console.warn(`[vapid] evicting stale subscription ${sub.endpoint.slice(0, 40)}…`);
           removeSubscription(sub.endpoint);
         } else {

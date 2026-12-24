@@ -331,8 +331,8 @@ describe("security re-audit 2026-11-10: Medium findings", () => {
     });
 
     it("S1.4 takes propertyTransferred only from the property canister and admins, and keeps it on upgrade", async () => {
-      expect(errKey(await as("photo", stranger).propertyTransferred(home))).toBe("NotAuthorized");
-      expect(errKey(await as("photo", buyer).propertyTransferred(home))).toBe("NotAuthorized");
+      expect(errKey(await as("photo", stranger).propertyTransferred(home, []))).toBe("NotAuthorized");
+      expect(errKey(await as("photo", buyer).propertyTransferred(home, []))).toBe("NotAuthorized");
       await pic.upgradeCanister({ canisterId: ids.photo, wasm: readFileSync(wasmPath("photo")) });
       expect(errKey(await as("photo", buyer).getPhotoData(personal[0]))).toBe("NotAuthorized");
       expect(new Set(await listed(buyer, `docs_${home}`)).has(personal[0])).toBe(false);

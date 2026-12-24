@@ -5,6 +5,7 @@
 import fs   from "fs";
 import os   from "os";
 import path from "path";
+import { ANDROID_TOKEN, IOS_TOKEN, browserSub } from "./helpers/pushFixtures";
 
 let dir: string;
 const saved = { ...process.env };
@@ -31,23 +32,23 @@ function restart() {
 describe("persistence", () => {
   it("keeps device tokens and browser subscriptions across a restart", () => {
     const a = restart();
-    a.store.registerToken("p1", "tok-1", "ios");
-    a.vapid.registerSubscription("p1", { endpoint: "https://push.example/1", keys: { p256dh: "k", auth: "a" } });
+    a.store.registerToken("p1", IOS_TOKEN, "ios");
+    a.vapid.registerSubscription("p1", browserSub(1));
 
     const b = restart();
-    expect(b.store.getTokensForPrincipal("p1").map((r) => r.token)).toEqual(["tok-1"]);
-    expect(b.vapid.getSubscriptionsForPrincipal("p1").map((s) => s.endpoint)).toEqual(["https://push.example/1"]);
+    expect(b.store.getTokensForPrincipal("p1").map((r) => r.token)).toEqual([IOS_TOKEN]);
+    expect(b.vapid.getSubscriptionsForPrincipal("p1").map((s) => s.endpoint)).toEqual([browserSub(1).endpoint]);
   });
 
   it("keeps removals across a restart", () => {
     const a = restart();
-    a.store.registerToken("p1", "tok-1", "android");
-    a.store.removeToken("tok-1");
+    a.store.registerToken("p1", ANDROID_TOKEN, "android");
+    a.store.removeToken(ANDROID_TOKEN);
     expect(restart().store.getTokensForPrincipal("p1")).toEqual([]);
   });
 
   it("writes the file owner-only", () => {
-    restart().store.registerToken("p1", "tok-1", "ios");
+    restart().store.registerToken("p1", IOS_TOKEN, "ios");
     const mode = fs.statSync(process.env.NOTIFICATIONS_DATA_FILE!).mode & 0o777;
     expect(mode).toBe(0o600);
   });
@@ -63,6 +64,44 @@ describe("persistence", () => {
   });
 });
 
+describe("registrations saved before the 2026-12-23 audit (SA-1, SA-4)", () => {
+  it("drops the ones it wouldn't accept today, and keeps the rest", () => {
+    const file = process.env.NOTIFICATIONS_DATA_FILE!;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({
+      subscriptions: {
+        good: [browserSub(1), { ...browserSub(2), note: "x".repeat(100) }],
+        bad:  [browserSub(3, "https://push.example/1")],
+        odd:  "not a list",
+      },
+      tokens: {
+        good: [{ token: IOS_TOKEN, platform: "ios", updatedAt: 1 }, { token: "a".repeat(5000), platform: "ios", updatedAt: 1 }],
+        bad:  [{ token: "../x", platform: "ios", updatedAt: 1 }],
+      },
+    }));
+    const { store, vapid } = restart();
+    expect(vapid.getSubscriptionsForPrincipal("good")).toEqual([browserSub(1), browserSub(2)]);
+    expect(vapid.getSubscriptionsForPrincipal("bad")).toEqual([]);
+    expect(vapid.getSubscriptionsForPrincipal("odd")).toEqual([]);
+    expect(store.getTokensForPrincipal("good").map((r) => r.token)).toEqual([IOS_TOKEN]);
+    expect(store.getTokensForPrincipal("bad")).toEqual([]);
+    expect(store.getAllPrincipals()).toEqual(["good"]);
+  });
+
+  it("doesn't rewrite the file when the same device registers again", () => {
+    const { store, vapid } = restart();
+    store.registerToken("p1", IOS_TOKEN, "ios");
+    vapid.registerSubscription("p1", browserSub(1));
+    const file = process.env.NOTIFICATIONS_DATA_FILE!;
+    fs.rmSync(file);
+    store.registerToken("p1", IOS_TOKEN, "ios");
+    vapid.registerSubscription("p1", browserSub(1));
+    expect(fs.existsSync(file)).toBe(false);
+    vapid.registerSubscription("p1", browserSub(2));
+    expect(fs.existsSync(file)).toBe(true);
+  });
+});
+
 describe("one device, one user", () => {
   it("moves a device token to the principal that registers it last", () => {
     const { store } = restart();
@@ -74,7 +113,7 @@ describe("one device, one user", () => {
 
   it("moves a browser subscription the same way", () => {
     const { vapid } = restart();
-    const sub = { endpoint: "https://push.example/shared", keys: { p256dh: "k", auth: "a" } };
+    const sub = browserSub(7);
     vapid.registerSubscription("alice", sub);
     vapid.registerSubscription("bob",   sub);
     expect(vapid.getSubscriptionsForPrincipal("alice")).toEqual([]);

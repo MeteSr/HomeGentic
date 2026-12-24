@@ -13,6 +13,7 @@ import Debug     "mo:core/Debug";
 import Int       "mo:core/Int";
 import Map       "mo:core/Map";
 import Iter      "mo:core/Iter";
+import Set       "mo:core/Set";
 import List      "mo:core/List";
 import Nat       "mo:core/Nat";
 import Nat8      "mo:core/Nat8";
@@ -307,6 +308,7 @@ persistent actor Job {
     caller : Principal;
     arg : Blob;
     msg : {
+      #accessChanged : Any;
       #addAdmin : Any;
       #addInboxRelay : Any;
       #addJobPaper : Any;
@@ -560,8 +562,10 @@ persistent actor Job {
   /// Property managers read jobs through getJobsForProperty, which checks the
   /// property canister (a query cannot make that call).
   /// X-8 (security review 2026-11-11): who sold each home, so the seller
-  /// stops reading the jobs they recorded there. Written by the property
-  /// canister on a sale (propertyTransferred); buying a home back clears it.
+  /// stops reading the jobs they recorded there, and (SA-8, security audit
+  /// 2026-12-23) managers who were removed from it. Written by the property
+  /// canister (propertyTransferred, accessChanged); buying the home back or
+  /// being invited again clears it.
   private let formerOwners : Map.Map<Text, [Principal]>;
 
   private func soldHome(propertyId : Text, p : Principal) : Bool {
@@ -571,9 +575,14 @@ persistent actor Job {
     }
   };
 
+  /// Whether `caller` logged this job and still has the home (or a role on it).
+  private func loggedByCurrent(j: Job, caller: Principal) : Bool {
+    j.homeowner == caller and not soldHome(j.propertyId, caller)
+  };
+
   private func canViewJob(j: Job, caller: Principal) : Bool {
     if (caller.isAnonymous()) return false;
-    if (j.homeowner == caller and not soldHome(j.propertyId, caller)) return true;
+    if (loggedByCurrent(j, caller)) return true;
     switch (j.contractor) { case (?c) { if (c == caller) return true }; case null {} };
     isAdmin(caller) or isTrustedCanister(caller)
   };
@@ -824,7 +833,7 @@ persistent actor Job {
   };
 
   private func ownsJob(jobId : Text, caller : Principal) : Bool {
-    switch (jobs.get(jobId)) { case (?j) j.homeowner == caller; case null false }
+    switch (jobs.get(jobId)) { case (?j) loggedByCurrent(j, caller); case null false }
   };
 
   /// Jobs for several properties in one call (the dashboard's job summary and
@@ -843,7 +852,7 @@ persistent actor Job {
     let out = List.empty<Job>();
     for (i in ids.keys()) {
       if (unwired) {
-        for (j in Index.records(jobsByProperty, ids[i], jobs)) { if (j.homeowner == msg.caller) out.add(j) };
+        for (j in Index.records(jobsByProperty, ids[i], jobs)) { if (loggedByCurrent(j, msg.caller)) out.add(j) };
       } else if (open or (i < roles.size() and Canisters.hasRole(roles[i]))) {
         for (j in Index.records(jobsByProperty, ids[i], jobs)) out.add(j);
       };
@@ -985,7 +994,7 @@ persistent actor Job {
     let rows = List.empty<Oql.Row>();
     for (i in ids.keys()) {
       if (unwired) {
-        for (j in Index.records(jobsByProperty, ids[i], jobs)) { if (j.homeowner == msg.caller) rows.add(jobRow(j)) };
+        for (j in Index.records(jobsByProperty, ids[i], jobs)) { if (loggedByCurrent(j, msg.caller)) rows.add(jobRow(j)) };
       } else if (open or (i < roles.size() and Canisters.hasRole(roles[i]))) {
         for (j in Index.records(jobsByProperty, ids[i], jobs)) rows.add(jobRow(j));
       };
@@ -1175,7 +1184,7 @@ persistent actor Job {
     if (msg.caller.isAnonymous()) return [];
     let all = isAdmin(msg.caller) or isTrustedCanister(msg.caller) or isNotifier(msg.caller);
     Iter.toArray(Index.records(jobsByProperty, propertyId, jobs).filter(
-      func(j: Job) : Bool { all or j.homeowner == msg.caller }
+      func(j: Job) : Bool { all or loggedByCurrent(j, msg.caller) }
     ).map(
       func(j: Job) : JobSnapshot {
         {
@@ -1220,14 +1229,31 @@ persistent actor Job {
   public shared(msg) func propertyTransferred(propertyId : Text, from : Principal, to : Principal) : async Result.Result<(), Error> {
     if (msg.caller.toText() != propCanisterId and not isAdmin(msg.caller)) return #err(#NotAuthorized);
     if (propertyId.size() == 0 or propertyId.size() > 100) return #err(#InvalidInput("invalid propertyId"));
-    let list = (formerOwners.get(propertyId) ?? []).filter(func(x : Principal) : Bool { x != from and x != to });
-    let grown = if (from == to) list else list.concat([from]);
-    // Keep the 100 most recent sellers of one home.
-    let next = if (grown.size() > 100) grown.sliceToArray(grown.size() - 100 : Int, grown.size()) else grown;
-    if (next.size() == 0) formerOwners.remove(propertyId) else formerOwners.add(propertyId, next);
+    markFormer(propertyId, from, false);
+    markFormer(propertyId, to, true);
     // The new owner hasn't chosen to share this home's costs.
     Index.delete(costShares, shareIndexes, propertyId);
     #ok(())
+  };
+
+  /// SA-8 (security audit 2026-12-23): the property canister reports that
+  /// `who` lost their role on `propertyId` (allowed = false), or has one again.
+  /// Without a role they stop reading the jobs they logged there. The property
+  /// canister and admins only.
+  public shared(msg) func accessChanged(propertyId : Text, who : Principal, allowed : Bool) : async Result.Result<(), Error> {
+    if (msg.caller.toText() != propCanisterId and not isAdmin(msg.caller)) return #err(#NotAuthorized);
+    if (propertyId.size() == 0 or propertyId.size() > 100) return #err(#InvalidInput("invalid propertyId"));
+    markFormer(propertyId, who, allowed);
+    #ok(())
+  };
+
+  /// Records whether `who` may still read the jobs they logged on a home.
+  private func markFormer(propertyId : Text, who : Principal, allowed : Bool) {
+    let others = (formerOwners.get(propertyId) ?? []).filter(func(x : Principal) : Bool { x != who });
+    let grown = if (allowed) others else others.concat([who]);
+    // Keep the 100 most recent for one home.
+    let next = if (grown.size() > 100) grown.sliceToArray(grown.size() - 100 : Int, grown.size()) else grown;
+    if (next.size() == 0) formerOwners.remove(propertyId) else formerOwners.add(propertyId, next);
   };
 
   /// Fetch jobs where the caller is the linked contractor and has not yet signed.
@@ -1942,6 +1968,9 @@ persistent actor Job {
       case null    { return #err(#NotFound) };
       case (?i)    { i };
     };
+    // SA-13: the link shows the home's address, so it stops with its 48 hours.
+    // A used one still opens until then: the contractor adds a lien waiver there.
+    if (Time.now() > invite.expiresAt) return #err(#InvalidInput("This invite link has expired"));
     let job = switch (jobs.get(invite.jobId)) {
       case null    { return #err(#NotFound) };
       case (?j)    { j };
@@ -2856,11 +2885,40 @@ persistent actor Job {
     };
   };
 
+  /// Account deletion: removes the jobs the caller logged on homes they own,
+  /// and everything else this canister holds for them. Returns how many jobs
+  /// were removed.
+  ///
+  /// SA-2 (security audit 2026-12-23): a job is part of its home's history, so
+  /// one on a home the caller sold, or logged as a manager of someone else's,
+  /// stays with that home. When the property canister can't say whose a home
+  /// is, nothing is removed and the caller tries again.
   public shared(msg) func deleteMyData() : async Result.Result<Nat, Error> {
     switch (requireActive(msg.caller)) { case (#err(e)) return #err(e); case _ {} };
     if (msg.caller.isAnonymous()) return #err(#NotAuthorized);
 
-    let ids = Index.ids(jobsByHomeowner, msg.caller.toText()).toArray();
+    let othersHomes = Set.empty<Text>();
+    let asked = Set.empty<Text>();
+    for (j in Index.records(jobsByHomeowner, msg.caller.toText(), jobs).toArray().values()) {
+      if (not asked.contains(j.propertyId)) {
+        asked.add(j.propertyId);
+        if (propCanisterId == "") {
+          if (soldHome(j.propertyId, msg.caller)) othersHomes.add(j.propertyId);
+        } else {
+          switch (await* Canisters.ownerOf(propCanisterId, j.propertyId)) {
+            case (#ok(?owner)) { if (owner != msg.caller) othersHomes.add(j.propertyId) };
+            case (#ok(null)) {};   // the home's record is gone, so no one else needs the job
+            case (#err(e)) return #err(e);
+          };
+        };
+      };
+    };
+
+    // Only homes asked about: a job logged on another one meanwhile stays.
+    let ids = Index.records(jobsByHomeowner, msg.caller.toText(), jobs)
+      .filter(func(j : Job) : Bool { asked.contains(j.propertyId) and not othersHomes.contains(j.propertyId) })
+      .map(func(j : Job) : Text { j.id })
+      .toArray();
     let idSet = Map.empty<Text, ()>();
     for (id in ids.values()) {
       Index.delete(jobs, jobIndexes, id);

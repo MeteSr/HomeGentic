@@ -15,6 +15,7 @@
  * owner|home|model|recall id, and only after the email or push went out.
  */
 import { CPSC_RECALL_URL, normModel, recallMatches, toRecall, type Recall } from "../../packages/shared/src/recalls";
+import { REQUEST_TIMEOUT_MS } from "./deadline";
 import { loadSection, saveSection } from "./persist";
 import type { PulseAppliance, PushPayload } from "./types";
 import type { PulseItem } from "./pulse";
@@ -40,6 +41,7 @@ export function brandRecallFetcher(fetchImpl: typeof fetch = fetch, now: () => n
       `${CPSC_RECALL_URL}?${new URLSearchParams({ format: "json", Manufacturer: brand.trim() })}`,
       {
         headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       },
     );
     if (!resp.ok) throw new Error(`CPSC ${resp.status}`);

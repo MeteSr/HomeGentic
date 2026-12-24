@@ -514,14 +514,14 @@ Set these as EAS environment variables (they're inlined at build time):
 | `EXPO_PUBLIC_ICP_HOST` | ICP API host (`https://icp-api.io`) |
 | `EXPO_PUBLIC_AUTH_CANISTER_ID`, `EXPO_PUBLIC_PROPERTY_CANISTER_ID`, `EXPO_PUBLIC_JOB_CANISTER_ID`, `EXPO_PUBLIC_QUOTE_CANISTER_ID`, `EXPO_PUBLIC_PHOTO_CANISTER_ID`, `EXPO_PUBLIC_PAYMENT_CANISTER_ID`, `EXPO_PUBLIC_CONTRACTOR_CANISTER_ID`, `EXPO_PUBLIC_RECURRING_CANISTER_ID`, `EXPO_PUBLIC_MAINTENANCE_CANISTER_ID`, `EXPO_PUBLIC_SENSOR_CANISTER_ID`, `EXPO_PUBLIC_BILLS_CANISTER_ID`, `EXPO_PUBLIC_LISTING_CANISTER_ID` | Canister IDs for the target environment (`canister_ids.json`). Without `PAYMENT` every user reads as Free; without `SENSOR` the Property tab shows no sensors; without `BILLS` utility-bill upload says bills aren't available; without `LISTING` the Property tab has no My listing card and showing-request pushes open an empty My listing screen |
 | `EXPO_PUBLIC_VOICE_AGENT_URL` | Voice Worker URL |
-| `EXPO_PUBLIC_WEB_URL` | Web app origin (default `https://homegentic.app`). Sign-in opens `<origin>/mobile-auth`, which asks Internet Identity for a delegation to the app's session key and redirects to `homegentic://auth`, so this origin must serve a frontend build that has that page. It's also used for shareable report links and the pages the app opens on the web |
+| `EXPO_PUBLIC_WEB_URL` | Web app origin (default `https://homegentic.app`). Sign-in opens `<origin>/mobile-auth`, which asks Internet Identity for a delegation to the app's session key and returns it to the app (see Universal links below), so this origin must serve a frontend build that has that page. It's also used for shareable report links and the pages the app opens on the web |
 | `EXPO_PUBLIC_NOTIFICATIONS_URL` | Notification relay URL; without it the app skips push registration |
 | `EXPO_PUBLIC_SENTRY_DSN` | Sentry DSN for crash reports. Without it crash reporting is off (it's always off in development). Events carry no user or IP, and share/invite tokens are redacted (`src/services/crashReporting.ts`) |
 | `EXPO_PUBLIC_APP_ENV` | Sentry environment name (`production`, `preview`, …; default `production`) |
 | `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` (secret), `SENTRY_DISABLE_AUTO_UPLOAD=false` | Upload source maps so crash reports show source lines. `eas.json` sets `SENTRY_DISABLE_AUTO_UPLOAD=true` so builds don't fail before Sentry is set up; set it to `false` here once the other three exist |
 
 **Universal links.** `https://homegentic.app/dashboard`, `/people`,
-`/report/…` and `/my-listing/…` open the app when it's installed
+`/report/…`, `/my-listing/…` and `/mobile-auth/return` open the app when it's installed
 (`UNIVERSAL_LINK_PATHS` in `mobile/src/services/deepLinks.ts`, `associatedDomains`
 and the `autoVerify` intent filter in `app.json`). The web build serves the
 matching `/.well-known/apple-app-site-association` and `assetlinks.json` once the
@@ -529,6 +529,12 @@ matching `/.well-known/apple-app-site-association` and `assetlinks.json` once th
 comma-separated if several) variables are set on the GitHub `testnet` /
 `production` environments. They only work once `homegentic.app` points at the
 frontend canister (custom domain); iOS caches the association at install time.
+
+Phone sign-in on `homegentic.app` depends on them: it returns through
+`/mobile-auth/return`, which only our app can open, so set both variables and
+deploy the web app before giving anyone a production build. Two cases still
+return through `homegentic://auth`: iPhones before iOS 17.4, and a test
+deployment on another address (its accounts are separate).
 
 For push, the app registers its native device token with the relay. iOS is set
 up already (`aps-environment` in `app.json`); the relay's APNs key must belong
@@ -793,6 +799,8 @@ returns `null` regardless of whether `STRIPE_PRICE_PRO_MONTHLY` is set.
    happens when the success page calls verify-subscription.
    For in-app job payments also send `checkout.session.async_payment_succeeded`,
    `checkout.session.async_payment_failed` and `checkout.session.expired`.
+   So that a refund or a chargeback ends what it paid for, send
+   `charge.refunded` and `charge.dispute.created`.
    Add a second endpoint at the same URL that listens to events on
    **connected accounts**, send it `account.updated`, and set its signing
    secret as `STRIPE_CONNECT_WEBHOOK_SECRET`.

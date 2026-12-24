@@ -12,7 +12,8 @@
  * survives until everything else is gone.
  *
  * Kept on purpose: payment, fee, referral and audit records (billing, tax and
- * fraud records), and jobs a contractor logged on someone else's home.
+ * fraud records), and jobs on a home the caller doesn't own: one they sold,
+ * helped manage or worked on as a contractor (SA-2).
  */
 import { lazyActor } from "./lazyActor";
 import { voiceAgentFetch } from "./voiceAgentHeaders";

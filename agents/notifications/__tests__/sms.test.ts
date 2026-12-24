@@ -79,6 +79,11 @@ describe("alert texts", () => {
     expect(f.get("Body")).toContain("Reply STOP");
   });
 
+  it("puts a time limit on the request (SA-1)", async () => {
+    await sendSms("+15125550142", PAYLOAD);
+    expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+  });
+
   it("does nothing when not configured", async () => {
     delete process.env.TWILIO_AUTH_TOKEN;
     await sendSms("+15125550142", PAYLOAD);

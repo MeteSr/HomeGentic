@@ -11,6 +11,8 @@
  * WH.4 referral-fee invoice and payment intent go to the fee ledger
  * WH.6 in-app job payments: Checkout events and account.updated go to
  *      src/jobPayments.ts
+ * WH.7 charge.refunded and charge.dispute.created go to
+ *      src/paymentReversals.ts (SA-11)
  * WH.5 delivery: a redelivered event does nothing, an event still being
  *      processed is refused (409) so Stripe retries, and a handler error
  *      releases the event so the retry runs it again
@@ -74,6 +76,10 @@ jest.mock("../src/jobPayments", () => {
     syncPayoutAccount:     jest.fn().mockResolvedValue(true),
   };
 });
+jest.mock("../src/paymentReversals", () => ({
+  ...jest.requireActual("../src/paymentReversals"),
+  handlePaymentReversal: jest.fn().mockResolvedValue(undefined),
+}));
 jest.mock("../src/offchainOutcalls", () => {
   const actual = jest.requireActual("../src/offchainOutcalls");
   return { ...actual, sendGiftEmail: jest.fn().mockResolvedValue(true) };
@@ -88,6 +94,7 @@ import {
 import { markInvoicePaid, markPaymentIntentPaid, saveCardFromSession } from "../src/referralFees";
 import { sendGiftEmail } from "../src/offchainOutcalls";
 import { handleJobPaymentEvent, syncPayoutAccount } from "../src/jobPayments";
+import { handlePaymentReversal } from "../src/paymentReversals";
 
 function fakeKV() {
   const store = new Map<string, string>();
@@ -348,6 +355,20 @@ describe("WH.5 — delivery", () => {
   });
 });
 
+// SA-11: what each one does is in paymentReversals.test.ts.
+describe("WH.7 — refunds and chargebacks", () => {
+  it.each(["charge.refunded", "charge.dispute.created"])("%s goes to the reversal handler", async (type) => {
+    const object = { id: "x_1", payment_intent: "pi_1" };
+    expect((await deliver({ type, data: { object } })).status).toBe(200);
+    expect(handlePaymentReversal).toHaveBeenCalledWith(type, object, expect.anything(), expect.anything());
+  });
+
+  it("is retried by Stripe when it fails", async () => {
+    (handlePaymentReversal as jest.Mock<any>).mockRejectedValueOnce(new Error("canister down"));
+    expect((await deliver({ type: "charge.refunded", data: { object: { id: "ch_1" } } })).status).toBe(500);
+  });
+});
+
 describe("WH.6 — in-app job payments", () => {
   const jobSession = { id: "cs_1", payment_status: "unpaid", metadata: { type: "job_payment", quote_id: "Q_1" } };
 
@@ -387,6 +408,32 @@ describe("WH.6 — in-app job payments", () => {
     expect(res.status).toBe(200);
     expect(mockConstructEvent.mock.calls.map((c) => c[2])).toEqual(["whsec_x", "whsec_connect"]);
     expect(syncPayoutAccount).toHaveBeenCalledWith(acct, { payments: true });
+  });
+
+  // SA-10: a connected account's own events describe that account's business,
+  // not ours, so the Connect endpoint is trusted for payout accounts only.
+  it.each([
+    ["customer.subscription.updated", sub()],
+    ["checkout.session.completed", { id: "cs_x", payment_status: "paid", status: "complete", metadata: { type: "agent_credits", principal: "user-aaa", pack_size: "25" } }],
+    ["account.updated", { id: "acct_2", metadata: { icp_principal: "pro-aaa" } }],
+  ])("ignores %s from another account through the Connect endpoint", async (type, object) => {
+    mockConstructEvent
+      .mockRejectedValueOnce(new Error("not the platform secret"))
+      .mockResolvedValueOnce({ id: `evt_${++n}`, type, account: "acct_1", data: { object } });
+    const res = await worker.fetch(new Request("https://worker.test/api/stripe/webhook", {
+      method: "POST", headers: { "stripe-signature": "t=1,v1=x" }, body: "{}",
+    }), makeEnv({ STRIPE_CONNECT_WEBHOOK_SECRET: "whsec_connect" }), ctx);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ignored: true });
+    expect(activateSubscriptionUntil).not.toHaveBeenCalled();
+    expect(grantAgentCreditsOnce).not.toHaveBeenCalled();
+    expect(syncPayoutAccount).not.toHaveBeenCalled();
+  });
+
+  it("ignores a connected account's event on the platform endpoint too", async () => {
+    const res = await deliver({ type: "customer.subscription.updated", account: "acct_1", data: { object: sub() } });
+    expect(await res.json()).toMatchObject({ ignored: true });
+    expect(activateSubscriptionUntil).not.toHaveBeenCalled();
   });
 
   it("without a Connect secret, a signature the platform secret refuses is refused", async () => {

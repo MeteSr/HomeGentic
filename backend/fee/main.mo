@@ -311,9 +311,16 @@ persistent actor Fee {
           case null { #err(#NotFound) }; // unreachable: index and map are kept in sync
           case (?existing) {
             if (existing.status == #Paid) return #err(#AlreadyExists);
+            // SA-5: waived because its payment came too late and was refunded.
+            // Another bid's agent owes it afresh; an admin's waiver stands.
+            let refunded = existing.status == #Waived and existing.proposalId != proposalId and platformFeePayments.containsKey(existingId);
+            if (refunded) platformFeePayments.remove(existingId);
             // Homeowner re-selected a different bid before payment settled — retarget
             // the still-open fee record rather than erroring.
-            let updated = { existing with proposalId; agentId; homeownerId; amountCents; updatedAt = now };
+            let updated = {
+              existing with proposalId; agentId; homeownerId; amountCents; updatedAt = now;
+              status = if (refunded) #Owed else existing.status;
+            };
             Index.put(fees, feesIndexes, existingId, updated);
             #ok(updated)
           };
@@ -414,7 +421,8 @@ persistent actor Fee {
   /// details (it re-checks this fee itself). Idempotent: a retry after the
   /// listing canister was unreachable sends the release again.
   /// #InvalidInput means the payment can't be applied (the seller moved to a
-  /// different bid, or the fee was waived) and needs a refund, not a retry.
+  /// different bid, cancelled, or the fee was waived) and needs a refund, not a
+  /// retry; the fee is then #Waived.
   public shared(msg) func relayMarkPlatformFeePaid(feeId: Text, proposalId: Text) : async Result.Result<FeeRecord, Error> {
     if (not isReferralRelay(msg.caller)) return #err(#NotAuthorized);
     await* markPlatformFeePaid(feeId, proposalId, null)
@@ -429,6 +437,19 @@ persistent actor Fee {
     if (not isReferralRelay(msg.caller)) return #err(#NotAuthorized);
     if (paymentRef.size() == 0 or paymentRef.size() > 255) return #err(#InvalidInput("paymentRef is invalid"));
     await* markPlatformFeePaid(feeId, proposalId, ?paymentRef)
+  };
+
+  /// SA-5: the listing canister refused the award for good (the seller
+  /// cancelled, or the agent withdrew, while the agent was paying). The caller
+  /// refunds the payment, so the fee isn't owed and must not stay #Paid.
+  private func waiveRefused(paid : FeeRecord) {
+    switch (fees.get(paid.id)) {
+      case (?f) {
+        if (f.status != #Paid or f.proposalId != paid.proposalId) return;
+        Index.put(fees, feesIndexes, f.id, { f with status = #Waived; updatedAt = Time.now() });
+      };
+      case null {};
+    }
   };
 
   private func markPlatformFeePaid(feeId: Text, proposalId: Text, paymentRef: ?Text) : async* Result.Result<FeeRecord, Error> {
@@ -458,9 +479,9 @@ persistent actor Fee {
     };
     switch (try { await listing.markListingFeePaid(paid.requestId, paid.proposalId) } catch (_) { #err(#Unavailable(Canisters.unavailable("listing"))) }) {
       case (#ok) { #ok(paid) };
-      case (#err(#InvalidInput m)) { #err(#InvalidInput(m)) };
+      case (#err(#InvalidInput m)) { waiveRefused(paid); #err(#InvalidInput(m)) };
       case (#err(#Unavailable m)) { #err(#Unavailable(m)) };
-      case (#err(#NotFound)) { #err(#InvalidInput("The listing request no longer exists")) };
+      case (#err(#NotFound)) { waiveRefused(paid); #err(#InvalidInput("The listing request no longer exists")) };
       case (#err(_)) { #err(#Unavailable(Canisters.unavailable("listing"))) };
     }
   };

@@ -46,6 +46,7 @@ import Result    "mo:core/Result";
 import Set       "mo:core/Set";
 import Text      "mo:core/Text";
 import Time      "mo:core/Time";
+import Timer     "mo:core/Timer";
 import Index     "../shared/Index";
 import Uuid      "../shared/Uuid";
 import RateLimit "../shared/RateLimit";
@@ -59,6 +60,7 @@ import HouseGuide "HouseGuide";
 import Hoa "Hoa";
 import HomeFinance "HomeFinance";
 import FloodZone "FloodZone";
+import Handover "Handover";
 import MoveIn "MoveIn";
 import SystemYears "SystemYears";
 import PropertyTax "PropertyTax";
@@ -518,6 +520,12 @@ persistent actor Property {
   /// household's personal papers private to them (photo.propertyTransferred).
   /// A succession doesn't: the heir inherits them.
   private var photoCanisterId : Text;
+  /// Told when a home changes hands (security audit 2026-12-23): bills drops
+  /// the seller's recurring costs (SA-3), report ends the previous owner's
+  /// links (SA-9). setBillsCanisterId, setReportCanisterId and
+  /// PUBLIC_CANISTER_ID:bills / :report.
+  private var billsCanisterId : Text;
+  private var reportCanisterId : Text;
 
   private var transferCounter : Nat;
 
@@ -700,6 +708,16 @@ persistent actor Property {
   /// _rejected / _cancelled; refId is the claim id, summary the address.
   private let notifyLog : Map.Map<Nat, Notify.Event>;
   private var notifyLatestSeq : Nat;
+
+  /// SA-7 (security audit 2026-12-23): calls other canisters still have to be
+  /// told about, in the order the changes happened. See Handover.mo.
+  private let owedCalls : Map.Map<Nat, Handover.Owed>;
+  private var owedCounter : Nat;
+  /// Calls being made right now, so a retry can't make one twice.
+  private transient let owedInFlight = Set.empty<Nat>();
+  /// The retry timer and when it fires. Timers don't survive an upgrade, so
+  /// the end of the actor sets it again.
+  private transient var owedTimer : ?(Timer.TimerId, Int) = null;
 
   private func putProperty(p : Property) { Index.put(properties, propertyIndexes, p.id, p) };
   private func putRoom(r : RoomRecord)   { Index.put(rooms, roomIndexes, r.id, r) };
@@ -1002,6 +1020,7 @@ persistent actor Property {
       #revokeHouseGuideLink : Any;
       #schema : Any;
       #setAuditCanisterId : Any;
+      #setBillsCanisterId : Any;
       #setBootstrapNonce : Any;
       #setCondoAssociationRecord : Any;
       #setHomeWarrantyPlan : Any;
@@ -1015,6 +1034,7 @@ persistent actor Property {
       #setPhotoCanisterId : Any;
       #setPropertyTaxYear : Any;
       #setQuoteCanisterId : Any;
+      #setReportCanisterId : Any;
       #setSuccessor : Any;
       #setSystemYears : Any;
       #setUpdateRateLimit : Any;
@@ -1921,7 +1941,8 @@ persistent actor Property {
   /// and, on a sale, everything that was the previous household's dropped
   /// (an heir keeps it). Shared by
   /// claimTransfer (sale) and completeSuccessionClaim (#724). Synchronous;
-  /// afterMove does the cross-canister part.
+  /// what the other canisters must be told is queued here with the move
+  /// itself, and settleOwed tells them.
   private func moveRecord(prop : Property, to : Principal, txHash : Text, now : Int, sale : Bool) : Property {
     let propertyId = prop.id;
     // M-6 (2026-10-28 audit): the seller's ID check and ownership
@@ -1941,6 +1962,9 @@ persistent actor Property {
 
     // M-3: the previous owner's delegates (managers, co-owners,
     // pending invites) must not keep access to the buyer's home.
+    for (m in (managersMap.get(propertyId) ?? []).values()) {
+      owe(propertyId, now, #JobAccess({ who = m.principal; allowed = false }));
+    };
     clearDelegatedAccess(propertyId);
     // A buyer starts clean; an heir taking over by succession inherits the
     // household's own records too (Mete, 2026-11-10).
@@ -1981,45 +2005,139 @@ persistent actor Property {
       case (?pt) { tokenIndex.remove(pt.token); pendingTransfers.remove(propertyId) };
       case null {};
     };
+    oweHandover(prop, to, now, sale);
     updated
   };
 
-  /// The cross-canister part of a hand-over: the previous owner's FSBO
-  /// listing comes down, and payment decides on the new owner's handoff year.
-  /// The hand-over stands whatever they answer.
-  private func afterMove(propertyId : Text, to : Principal, prop : Property, sale : Bool) : async* () {
-    // M-1 (security audit 2026-11-10): after a sale the previous household's
-    // closing, title, insurance and other personal papers stay theirs. An
-    // heir taking over by succession inherits them (Mete, 2026-11-10).
-    if (sale and photoCanisterId != "") {
-      let photo : actor { propertyTransferred : shared Text -> async { #ok : Nat; #err : Any } } = actor (photoCanisterId);
-      try { ignore await photo.propertyTransferred(propertyId) } catch _ { Debug.print("[property] photo transfer call failed") };
+  /// Queues what the other canisters must be told about a hand-over. Called in
+  /// the same message as the move, so neither happens without the other.
+  private func oweHandover(prop : Property, to : Principal, now : Int, sale : Bool) {
+    let from = prop.owner;
+    // A sale only: an heir taking over by succession inherits the household's
+    // papers, records and recurring costs (Mete, 2026-11-10).
+    if (sale) {
+      // M-1 (2026-11-10): closing, title, insurance and other personal papers.
+      owe(prop.id, now, #SealPhotos);
+      // X-8 (2026-11-11), S-6 (2026-11-30): the seller stops reading the
+      // home's jobs and quote records.
+      owe(prop.id, now, #JobsSold({ from; to }));
+      owe(prop.id, now, #QuotesSold({ from; to }));
+      // SA-3 (2026-12-23): the seller's mortgage, insurance and tax entries.
+      owe(prop.id, now, #BillsSold);
+    } else {
+      // An heir who was a manager of the home lost that role in the move.
+      owe(prop.id, now, #JobAccess({ who = to; allowed = true }));
     };
-    // X-8 (security review 2026-11-11): the seller stops reading the jobs
-    // they recorded on the home they sold.
-    switch (jobCanisterId) {
-      case (?jid) if (sale) {
-        let job : actor { propertyTransferred : shared (Text, Principal, Principal) -> async { #ok : Any; #err : Any } } = actor (jid.toText());
-        try { ignore await job.propertyTransferred(propertyId, prop.owner, to) } catch _ { Debug.print("[property] job transfer call failed") };
-      };
-      case _ {};
-    };
-    // S-6 (security audit 2026-11-30): likewise for the quote records.
-    if (sale and quoteCanisterId != "") {
-      let quote : actor { propertyTransferred : shared (Text, Principal, Principal) -> async { #ok : Any; #err : Any } } = actor (quoteCanisterId);
-      try { ignore await quote.propertyTransferred(propertyId, prop.owner, to) } catch _ { Debug.print("[property] quote transfer call failed") };
-    };
-    if (listingCanisterId != "") {
-      let listing : actor { propertyTransferred : shared Text -> async { #ok : Any; #err : Any } } = actor (listingCanisterId);
-      try { ignore await listing.propertyTransferred(propertyId) } catch _ { Debug.print("[property] listing transfer call failed") };
-    };
+    // SA-9 (2026-12-23): links the previous owner shared.
+    owe(prop.id, now, #ReportsEnd);
+    owe(prop.id, now, #ListingEnds({ to }));
     // A year of Pro for the new owner when the home's ownership was
     // verified. payment.grantHandoffYear decides eligibility (once per
     // person, once a year per home, no paid plan running).
-    if (payCanisterId != "" and (prop.verificationLevel == #Basic or prop.verificationLevel == #Premium)) {
-      let pay : actor { grantHandoffYear : shared (Principal, Text) -> async { #ok : Any; #err : Any } } = actor (payCanisterId);
-      try { ignore await pay.grantHandoffYear(to, propertyId) } catch _ { Debug.print("[property] handoff grant call failed") };
+    if (prop.verificationLevel == #Basic or prop.verificationLevel == #Premium) {
+      owe(prop.id, now, #HandoffYear({ to }));
     };
+  };
+
+  private func owe(propertyId : Text, now : Int, call : Handover.Call) {
+    owedCounter += 1;
+    owedCalls.add(owedCounter, Handover.owed(propertyId, now, call));
+  };
+
+  /// Makes one owed call. True once the callee has taken it; false, or a
+  /// rejected call, leaves it owed.
+  private func tell(o : Handover.Owed) : async* Bool {
+    let taken = func(r : { #ok : Any; #err : Any }) : Bool { switch (r) { case (#ok _) true; case (#err _) false } };
+    switch (o.call) {
+      case (#SealPhotos) {
+        if (photoCanisterId == "") return false;
+        let photo : actor { propertyTransferred : shared (Text, ?Int) -> async { #ok : Any; #err : Any } } = actor (photoCanisterId);
+        taken(await photo.propertyTransferred(o.propertyId, ?o.at))
+      };
+      case (#JobsSold({ from; to })) {
+        let ?jid = jobCanisterId else return false;
+        let job : actor { propertyTransferred : shared (Text, Principal, Principal) -> async { #ok : Any; #err : Any } } = actor (jid.toText());
+        taken(await job.propertyTransferred(o.propertyId, from, to))
+      };
+      case (#JobAccess({ who; allowed })) {
+        let ?jid = jobCanisterId else return false;
+        let job : actor { accessChanged : shared (Text, Principal, Bool) -> async { #ok : Any; #err : Any } } = actor (jid.toText());
+        taken(await job.accessChanged(o.propertyId, who, allowed))
+      };
+      case (#QuotesSold({ from; to })) {
+        if (quoteCanisterId == "") return false;
+        let quote : actor { propertyTransferred : shared (Text, Principal, Principal) -> async { #ok : Any; #err : Any } } = actor (quoteCanisterId);
+        taken(await quote.propertyTransferred(o.propertyId, from, to))
+      };
+      case (#BillsSold) {
+        if (billsCanisterId == "") return false;
+        let bills : actor { propertyTransferred : shared (Text, Int) -> async { #ok : Any; #err : Any } } = actor (billsCanisterId);
+        taken(await bills.propertyTransferred(o.propertyId, o.at))
+      };
+      case (#ReportsEnd) {
+        if (reportCanisterId == "") return false;
+        let report : actor { propertyTransferred : shared (Text, Int) -> async { #ok : Any; #err : Any } } = actor (reportCanisterId);
+        taken(await report.propertyTransferred(o.propertyId, o.at))
+      };
+      case (#ListingEnds({ to })) {
+        if (listingCanisterId == "") return false;
+        let listing : actor { propertyTransferred : shared (Text, ?Principal) -> async { #ok : Any; #err : Any } } = actor (listingCanisterId);
+        taken(await listing.propertyTransferred(o.propertyId, ?to))
+      };
+      case (#HandoffYear({ to })) {
+        if (payCanisterId == "") return false;
+        let pay : actor { grantHandoffYear : shared (Principal, Text) -> async { #ok : Any; #err : Any } } = actor (payCanisterId);
+        // Any answer settles it: a refusal is payment's decision.
+        ignore await pay.grantHandoffYear(to, o.propertyId);
+        true
+      };
+    }
+  };
+
+  /// Makes the owed calls about `only`, or every one that's due. A change to
+  /// a home stands whatever the other canisters answer: a call that fails
+  /// waits for the retry timer, and so do the later ones in its lane.
+  private func settleOwed<system>(only : ?Text) : async* () {
+    let waiting = Set.empty<Text>();
+    for (key in owedCalls.keys().toArray().values()) {
+      switch (owedCalls.get(key)) {
+        case (?o) if (only == null or only == ?o.propertyId) {
+          let lane = Handover.lane(o);
+          let due = only != null or o.nextTryAt <= Time.now();
+          if (waiting.contains(lane) or not due or owedInFlight.contains(key)) {
+            waiting.add(lane);
+          } else {
+            owedInFlight.add(key);
+            let taken = try { await* tell(o) } catch _ { false } finally { owedInFlight.remove(key) };
+            if (taken) {
+              owedCalls.remove(key);
+            } else {
+              waiting.add(lane);
+              owedCalls.add(key, Handover.later(o, Time.now()));
+            };
+          };
+        };
+        case _ {};
+      };
+    };
+    scheduleOwed<system>();
+  };
+
+  /// Sets the retry timer for the next owed call. Nothing owed, no timer, so
+  /// it costs nothing while every canister answers.
+  private func scheduleOwed<system>() {
+    let ?due = Handover.nextDue(owedCalls.values()) else return;
+    switch (owedTimer) {
+      case (?(id, at)) { if (at <= due) return; Timer.cancelTimer(id) };
+      case null {};
+    };
+    let wait = Int.max(due - Time.now(), 60_000_000_000);
+    owedTimer := ?(Timer.setTimer<system>(#nanoseconds(Int.abs(wait)), retryOwed), due);
+  };
+
+  private func retryOwed() : async () {
+    owedTimer := null;
+    await* settleOwed<system>(null);
   };
 
   /// Step 2: any authenticated principal with the token claims the property.
@@ -2052,7 +2170,7 @@ persistent actor Property {
               case null { #err(#NotFound) };
               case (?prop) {
                 let updated = moveRecord(prop, msg.caller, "", Time.now(), true);
-                await* afterMove(propertyId, msg.caller, prop, true);
+                await* settleOwed<system>(?propertyId);
                 #ok(updated)
               };
             }
@@ -2322,6 +2440,10 @@ persistent actor Property {
               filtered.concat([newMgr]));
             // Consume the token
             dropInvite(invite.propertyId, token);
+            // SA-8: someone removed earlier and invited back reads the jobs
+            // they logged on the home again.
+            owe(invite.propertyId, Time.now(), #JobAccess({ who = msg.caller; allowed = true }));
+            await* settleOwed<system>(?invite.propertyId);
             #ok({ propertyId = invite.propertyId; role = invite.role })
           };
         }
@@ -2378,6 +2500,7 @@ persistent actor Property {
           m.principal != managerPrincipal
         });
         managersMap.add(propertyId, filtered);
+        if (filtered.size() < existing.size()) await* endJobAccess<system>(propertyId, managerPrincipal);
         #ok(())
       };
     }
@@ -2396,7 +2519,15 @@ persistent actor Property {
     });
     if (filtered.size() == existing.size()) return #err(#NotFound);
     managersMap.add(propertyId, filtered);
+    await* endJobAccess<system>(propertyId, msg.caller);
     #ok(())
+  };
+
+  /// SA-8 (security audit 2026-12-23): someone who no longer has a role on a
+  /// home stops reading the jobs they logged there.
+  private func endJobAccess<system>(propertyId : Text, who : Principal) : async* () {
+    owe(propertyId, Time.now(), #JobAccess({ who; allowed = false }));
+    await* settleOwed<system>(?propertyId);
   };
 
   /// Returns all properties where the caller has been granted manager access.
@@ -2958,6 +3089,22 @@ persistent actor Property {
   public shared(msg) func setPhotoCanisterId(id: Principal) : async Result.Result<(), Error> {
     if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
     photoCanisterId := id.toText();
+    #ok(())
+  };
+
+  /// Wire the bills canister, which drops the seller's recurring costs on a
+  /// sale (SA-3). Admin only.
+  public shared(msg) func setBillsCanisterId(id: Principal) : async Result.Result<(), Error> {
+    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
+    billsCanisterId := id.toText();
+    #ok(())
+  };
+
+  /// Wire the report canister, which ends the previous owner's share links
+  /// when a home changes hands (SA-9). Admin only.
+  public shared(msg) func setReportCanisterId(id: Principal) : async Result.Result<(), Error> {
+    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
+    reportCanisterId := id.toText();
     #ok(())
   };
 
@@ -4130,7 +4277,7 @@ persistent actor Property {
     // Take the claim out of the open slot first so moveRecord doesn't cancel it.
     ignore closeClaim(c, #Completed({ at = now }));
     let updated = moveRecord(prop, msg.caller, "succession:" # c.id, now, false);
-    await* afterMove(c.propertyId, msg.caller, prop, false);
+    await* settleOwed<system>(?c.propertyId);
     #ok(updated)
   };
 
@@ -4460,11 +4607,14 @@ persistent actor Property {
       switch (managersMap.get(pid)) {
         case (?ms) {
           managersMap.add(pid, ms.filter(func(m : PropertyManager) : Bool { m.principal != caller }));
+          owe(pid, Time.now(), #JobAccess({ who = caller; allowed = false }));   // SA-8, sent by the timer
           removed += 1;
         };
         case null {};
       };
     };
+
+    scheduleOwed<system>();
 
     // L-7 (2026-10-28 audit): homes the caller sold or bought keep their
     // ownership history, with the deleted account replaced by the anonymous
@@ -4865,6 +5015,9 @@ persistent actor Property {
     listingCanisterId := Canisters.envId<system>("listing", listingCanisterId);
     quoteCanisterId := Canisters.envId<system>("quote", quoteCanisterId);
     photoCanisterId := Canisters.envId<system>("photo", photoCanisterId);
+    billsCanisterId := Canisters.envId<system>("bills", billsCanisterId);
+    reportCanisterId := Canisters.envId<system>("report", reportCanisterId);
   };
   syncCanisterIds<system>();
+  scheduleOwed<system>();
 }

@@ -146,6 +146,17 @@ describe("voice Worker canister clients on real canisters", () => {
       expect(await payment.fetchSubscriptionTier(kim.getPrincipal().toText())).toBe("Pro");
     });
 
+    it("takes a refunded pack and an unredeemed gift back (SA-11)", async () => {
+      const who = createIdentity("wc-refund").getPrincipal().toText();
+      await payment.grantAgentCreditsOnce(who, 25, "cs_pack_back");
+      expect(await payment.revokeAgentCredits(who, 25, "cs_pack_back")).toBe(0);
+      const meta = { recipientEmail: "kim@example.com", recipientName: "Kim", senderName: "Lee", giftMessage: "", deliveryDate: "" };
+      await payment.recordGift("cs_test_gift2", "Pro", "Yearly", meta);
+      expect(await payment.voidGift("cs_test_gift2")).toBe(true);
+      expect(await payment.voidGift("cs_test_gift1")).toBe(false);   // Kim redeemed it above
+      await expect(payment.recordGift("cs_test_gift2", "Pro", "Yearly", meta)).rejects.toThrow("Gift registration failed");
+    });
+
     it("can't use the relay to give anyone a tier Stripe can't sell", async () => {
       await expect(payment.activateSubscriptionUntil(other.getPrincipal().toText(), "RealtorPro", 9_999_999_999, "sub_x"))
         .rejects.toThrow("Invalid tier");

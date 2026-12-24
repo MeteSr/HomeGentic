@@ -184,6 +184,40 @@ describe("same-round races (second set)", () => {
     });
   });
 
+  // SA-12: an approval waits on the property canister, so it must work from
+  // the photo as it is after that wait, not as it was before.
+  describe("photo approvals", () => {
+    async function sharedPhoto(tag: string) {
+      const owner = who(`${tag}-owner`);
+      const manager = who(`${tag}-manager`);
+      const prop = await proHome(owner);
+      const token = ok<any>(await as("property", owner).inviteManager(prop, { Manager: null }, "Pat", [])).token;
+      ok(await as("property", manager).claimManagerRole(token));
+      const bytes = new Uint8Array([4, 2, ++n]);
+      const hash = createHash("sha256").update(bytes).digest("hex");
+      const photo = ok<any>(await as("photo", owner).uploadPhoto("JOB_A", prop, { Finishing: null }, "", hash, bytes));
+      return { owner, manager, photo };
+    }
+
+    it("two approvals sent at once are both kept", async () => {
+      const { owner, manager, photo } = await sharedPhoto("pa2");
+      const rs = await together("photo", [owner, manager].map((id) => ({ as: id, method: "verifyPhoto", args: [photo.id] })));
+      expect(oks(rs)).toBe(2);
+      const [after] = (await as("photo", owner).getPhotosByJob("JOB_A")).filter((p: any) => p.id === photo.id);
+      expect(after.approvals.map((p: any) => p.toText()).sort()).toEqual([owner, manager].map((i) => i.getPrincipal().toText()).sort());
+    });
+
+    it("an approval sent with a delete doesn't bring the photo back", async () => {
+      const { owner, manager, photo } = await sharedPhoto("pad");
+      const [removed] = await together("photo", [
+        { as: owner, method: "deletePhoto", args: [photo.id] },
+        { as: manager, method: "verifyPhoto", args: [photo.id] },
+      ]);
+      ok(removed);
+      expect((await as("photo", owner).getPhotosByJob("JOB_A")).map((p: any) => p.id)).not.toContain(photo.id);
+    });
+  });
+
   describe("sensor", () => {
     it("one device id registered twice at once binds one device", async () => {
       const owner = who("s-owner");
