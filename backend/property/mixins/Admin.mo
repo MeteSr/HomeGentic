@@ -53,37 +53,11 @@ import QueriesMixin "../mixins/Queries";
 import Types "../Types";
 
 mixin (
+  canisterIds : Types.CanisterIds,
+  settings : Types.Settings,
   isAdmin : Principal -> Bool,
-  readPayCanisterId : () -> Text,
-  writePayCanisterId : Text -> (),
-  readJobCanisterId : () -> ?Principal,
-  writeJobCanisterId : ?Principal -> (),
-  readQuoteCanisterId : () -> Text,
-  writeQuoteCanisterId : Text -> (),
-  readListingCanisterId : () -> Text,
-  writeListingCanisterId : Text -> (),
-  readPhotoCanisterId : () -> Text,
-  writePhotoCanisterId : Text -> (),
-  readBillsCanisterId : () -> Text,
-  writeBillsCanisterId : Text -> (),
-  readReportCanisterId : () -> Text,
-  writeReportCanisterId : Text -> (),
-  readMaxUpdatesPerMin : () -> Nat,
-  writeMaxUpdatesPerMin : Nat -> (),
-  readAdminInitialized : () -> Bool,
-  writeAdminInitialized : Bool -> (),
-  readAdmins : () -> [Principal],
-  writeAdmins : [Principal] -> (),
   auditLog : (Text, ?Principal, Text) -> async (),
-  readAuditCanisterId : () -> ?Principal,
-  writeAuditCanisterId : ?Principal -> (),
-  readTrustedCanisterEntries : () -> [Principal],
-  writeTrustedCanisterEntries : [Principal] -> (),
-  readNotifierEntries : () -> [Principal],
-  writeNotifierEntries : [Principal] -> (),
   ownedBy : Principal -> Iter.Iter<Types.Property>,
-  readBootstrapNonce : () -> ?Text,
-  writeBootstrapNonce : ?Text -> (),
   insurancePolicies : Map.Map<Text, Types.InsurancePolicy>,
   roomsByProperty : Index.Index,
   rooms : Map.Map<Text, Types.RoomRecord>
@@ -94,7 +68,7 @@ mixin (
   /// Must be called once after both canisters are deployed.
   public shared (msg) func setPaymentCanisterId(id : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writePayCanisterId(id.toText());
+    canisterIds.payCanisterId := id.toText();
     #ok(())
   };
 
@@ -102,20 +76,20 @@ mixin (
   /// canister must also list this canister as trusted so getJob answers it.
   public shared (msg) func setJobCanisterId(id : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeJobCanisterId(?id);
+    canisterIds.jobCanisterId := ?id;
     #ok(())
   };
 
   /// Wire the quote canister, which is told of each sale (S-6). Admin only.
   public shared (msg) func setQuoteCanisterId(id : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeQuoteCanisterId(id.toText());
+    canisterIds.quoteCanisterId := id.toText();
     #ok(())
   };
 
   public shared (msg) func setListingCanisterId(id : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeListingCanisterId(id.toText());
+    canisterIds.listingCanisterId := id.toText();
     #ok(())
   };
 
@@ -123,7 +97,7 @@ mixin (
   /// papers private when a home changes hands (M-1).
   public shared (msg) func setPhotoCanisterId(id : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writePhotoCanisterId(id.toText());
+    canisterIds.photoCanisterId := id.toText();
     #ok(())
   };
 
@@ -131,7 +105,7 @@ mixin (
   /// sale (SA-3). Admin only.
   public shared (msg) func setBillsCanisterId(id : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeBillsCanisterId(id.toText());
+    canisterIds.billsCanisterId := id.toText();
     #ok(())
   };
 
@@ -139,31 +113,31 @@ mixin (
   /// when a home changes hands (SA-9). Admin only.
   public shared (msg) func setReportCanisterId(id : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeReportCanisterId(id.toText());
+    canisterIds.reportCanisterId := id.toText();
     #ok(())
   };
 
   /// Set the update-call rate limit (admin only). Pass 0 to disable enforcement.
   public shared (msg) func setUpdateRateLimit(n : Nat) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeMaxUpdatesPerMin(n);
+    settings.maxUpdatesPerMin := n;
     #ok(())
   };
 
   /// H-20: Set the one-time bootstrap nonce before calling addAdmin() the first time.
   /// Ignored once adminInitialized = true, and can only be set once.
   public shared (msg) func setBootstrapNonce(nonce : Text) : async () {
-    if Admin.canSetNonce(msg.caller, readAdminInitialized(), readBootstrapNonce()) { writeBootstrapNonce(?nonce) }
+    if Admin.canSetNonce(msg.caller, settings.adminInitialized, settings.bootstrapNonce) { settings.bootstrapNonce := ?nonce }
   };
 
   public shared (msg) func addAdmin(newAdmin : Principal, nonce : Text) : async Result.Result<(), Types.Error> {
-    switch Admin.authorizeAdd(readAdminInitialized(), isAdmin(msg.caller), readBootstrapNonce(), nonce) {
+    switch Admin.authorizeAdd(settings.adminInitialized, isAdmin(msg.caller), settings.bootstrapNonce, nonce) {
       case #denied { return #err(#NotAuthorized) }
-      case #bootstrap { writeBootstrapNonce(null) } // the nonce is single use
+      case #bootstrap { settings.bootstrapNonce := null } // the nonce is single use
       case #admin {}
     };
-    writeAdmins(Admin.add(readAdmins(), newAdmin));
-    writeAdminInitialized(true);
+    settings.admins := Admin.add(settings.admins, newAdmin);
+    settings.adminInitialized := true;
     try { await auditLog("AdminAdded", ?newAdmin, "caller=" # msg.caller.toText()) } catch _ { Debug.print("[property] fire-and-forget call failed") };
     #ok(())
   };
@@ -171,14 +145,14 @@ mixin (
   /// Remove an existing admin principal (existing admin only).
   public shared (msg) func removeAdmin(target : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeAdmins(Admin.remove(readAdmins(), target));
+    settings.admins := Admin.remove(settings.admins, target);
     #ok(())
   };
 
   public shared (msg) func setAuditCanisterId(id : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     try { await auditLog("AuditCanisterSet", ?id, "caller=" # msg.caller.toText()) } catch _ { Debug.print("[property] fire-and-forget call failed") };
-    writeAuditCanisterId(?id);
+    canisterIds.auditCanisterId := ?id;
     #ok(())
   };
 
@@ -186,39 +160,39 @@ mixin (
   /// Trusted canisters (job, report) bypass per-principal rate limiting. Admin only.
   public shared (msg) func addTrustedCanister(p : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeTrustedCanisterEntries(Admin.add(readTrustedCanisterEntries(), p));
+    settings.trustedCanisterEntries := Admin.add(settings.trustedCanisterEntries, p);
     try { await auditLog("TrustedCanisterAdded", ?p, "caller=" # msg.caller.toText()) } catch _ { Debug.print("[property] fire-and-forget call failed") };
     #ok(())
   };
 
   public shared (msg) func removeTrustedCanister(p : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeTrustedCanisterEntries(Admin.remove(readTrustedCanisterEntries(), p));
+    settings.trustedCanisterEntries := Admin.remove(settings.trustedCanisterEntries, p);
     #ok(())
   };
 
   public query func getTrustedCanisters() : async [Principal] {
-    readTrustedCanisterEntries()
+    settings.trustedCanisterEntries
   };
 
   /// Allow the notification relay to read Home Pulse property summaries. Admin only.
   public shared (msg) func addNotifier(p : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeNotifierEntries(Admin.add(readNotifierEntries(), p));
+    settings.notifierEntries := Admin.add(settings.notifierEntries, p);
     #ok(())
   };
 
   public shared (msg) func removeNotifier(p : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeNotifierEntries(Admin.remove(readNotifierEntries(), p));
+    settings.notifierEntries := Admin.remove(settings.notifierEntries, p);
     #ok(())
   };
 
   /// What the weekly Home Pulse email needs about `owner`'s active
   /// properties: address, zip (for the climate zone) and year built. No
-  /// identity or verification evidence. Notifiers and readAdmins() only.
+  /// identity or verification evidence. Notifiers and settings.admins only.
   public query (msg) func getPulseProperties(owner : Principal) : async Result.Result<[Types.PulseProperty], Types.Error> {
-    if not Admin.contains(readNotifierEntries(), msg.caller) and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    if not Admin.contains(settings.notifierEntries, msg.caller) and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     #ok(ownedBy(owner).filter(func(p : Types.Property) : Bool { p.isActive }).map(func(p : Types.Property) : Types.PulseProperty {
       { id = p.id; address = p.address; city = p.city; state = p.state; zipCode = p.zipCode; yearBuilt = p.yearBuilt }
     }).toArray())
@@ -226,9 +200,9 @@ mixin (
 
   /// #711: renewal reminders for the weekly Home Pulse email: the carrier
   /// and renewal date of each of `owner`'s active homes that has a policy on
-  /// record. No policy number or coverage. Notifiers and readAdmins() only.
+  /// record. No policy number or coverage. Notifiers and settings.admins only.
   public query (msg) func getPulseInsurance(owner : Principal) : async Result.Result<[Types.PulseInsurance], Types.Error> {
-    if not Admin.contains(readNotifierEntries(), msg.caller) and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    if not Admin.contains(settings.notifierEntries, msg.caller) and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     let out = List.empty<Types.PulseInsurance>();
     for p in ownedBy(owner) {
       if p.isActive {
@@ -244,9 +218,9 @@ mixin (
   /// Recall alerts in the weekly Home Pulse email: brand and model of each
   /// appliance (room fixture with both filled in) on `owner`'s active homes,
   /// listed once per home, so the relay can check them against CPSC recalls.
-  /// No serial numbers or notes. Notifiers and readAdmins() only.
+  /// No serial numbers or notes. Notifiers and settings.admins only.
   public query (msg) func getPulseAppliances(owner : Principal) : async Result.Result<[Types.PulseAppliance], Types.Error> {
-    if not Admin.contains(readNotifierEntries(), msg.caller) and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    if not Admin.contains(settings.notifierEntries, msg.caller) and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     let out = List.empty<Types.PulseAppliance>();
     for p in ownedBy(owner) {
       if p.isActive {

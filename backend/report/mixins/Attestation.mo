@@ -35,18 +35,16 @@ import ScoreCertificateMixin "../mixins/ScoreCertificate";
 import Types "../Types";
 
 mixin (
+  settings : Types.Settings,
   links : Map.Map<Text, Types.ShareLink>,
   attestations : Map.Map<Text, Types.Attestation>,
   attestPublicKeys : Map.Map<Text, Blob>,
   isAdmin : Principal -> Bool,
   attestPublicKey : Text -> async* Blob,
-  readAttestKeyName : () -> Text,
-  writeAttestKeyName : Text -> (),
   snapshots : Map.Map<Text, Types.ReportSnapshot>,
   isExpired : Types.ShareLink -> Bool,
   effectiveVisibility : Types.ShareLink -> Types.VisibilityLevel,
-  reportScores : Map.Map<Text, Nat>,
-  readIsPaused : () -> Bool
+  reportScores : Map.Map<Text, Nat>
 ) {
   // ─── Attestation API ─────────────────────────────────────────────────────────
 
@@ -84,8 +82,8 @@ mixin (
   /// The key this canister signs with now, once it has been fetched (first
   /// signature, or refreshAttestationKey). Published on /verify-record.
   public query func getAttestationKey() : async ?{ keyName : Text; publicKey : Blob } {
-    switch attestPublicKeys.get(readAttestKeyName()) {
-      case ?publicKey { ?{ keyName = readAttestKeyName(); publicKey } }
+    switch attestPublicKeys.get(settings.attestKeyName) {
+      case ?publicKey { ?{ keyName = settings.attestKeyName; publicKey } }
       case null { null }
     }
   };
@@ -93,7 +91,7 @@ mixin (
   /// Fetch and cache the current key's public key. Admin only (deploy.sh).
   public shared (msg) func refreshAttestationKey() : async Result.Result<Blob, Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    try { #ok(await* attestPublicKey(readAttestKeyName())) } catch e { #err(#Unavailable(e.message())) }
+    try { #ok(await* attestPublicKey(settings.attestKeyName)) } catch e { #err(#Unavailable(e.message())) }
   };
 
   /// Select the threshold signing key ("key_1" on mainnet). Admin only.
@@ -103,7 +101,7 @@ mixin (
     if name != "key_1" and name != "test_key_1" and name != "dfx_test_key" {
       return #err(#InvalidInput("unknown signing key name"))
     };
-    writeAttestKeyName(name);
+    settings.attestKeyName := name;
     #ok(())
   };
 
@@ -119,7 +117,7 @@ mixin (
       totalShareLinks = links.size();
       activeLinks = active;
       totalViews = views;
-      isPaused = readIsPaused()
+      isPaused = settings.isPaused
     }
   };
 

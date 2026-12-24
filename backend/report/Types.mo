@@ -323,5 +323,26 @@ module {
     #Expired;
     #NotAuthorized;
     #InvalidInput : Text
+  };
+
+  /// Stored values the mixins read and change (main.mo passes the record to each).
+  public type CanisterIds = {
+    var marketCanisterId : Text;
+    var propCanisterId : Text;
+    var auditCanisterId : ?Principal;
+    var sensorCanisterId : Text;
+    var riskJobCanisterId : Text
+  };
+
+  /// Stored values the mixins read and change (main.mo passes the record to each).
+  public type Settings = {
+    var maxUpdatesPerMin : Nat;
+    var adminInitialized : Bool;
+    var adminListEntries : [Principal];
+    var trustedCanisterEntries : [Principal];
+    var isPaused : Bool;
+    var pauseExpiryNs : ?Int;
+    var bootstrapNonce : ?Text;
+    var attestKeyName : Text
   }
 }

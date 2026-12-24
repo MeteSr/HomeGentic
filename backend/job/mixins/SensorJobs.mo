@@ -36,10 +36,10 @@ import PermitCloseoutMixin "../mixins/PermitCloseout";
 import Types "../Types";
 
 mixin (
+  canisterIds : Types.CanisterIds,
+  settings : Types.Settings,
   newJobId : () -> async Text,
-  readIsPaused : () -> Bool,
   isSensor : Principal -> Bool,
-  readPropCanisterId : () -> Text,
   jobsByProperty : Index.Index,
   jobs : Map.Map<Text, Types.Job>,
   putJob : Types.Job -> (),
@@ -62,7 +62,7 @@ mixin (
     serviceType : Types.ServiceType,
     description : Text
   ) : async Result.Result<Text, Text> {
-    if readIsPaused() { return #err("Canister is paused") };
+    if settings.isPaused { return #err("Canister is paused") };
     if not isSensor(msg.caller) and not isAdmin(msg.caller) and not isTrustedCanister(msg.caller) {
       return #err("Unauthorized")
     };
@@ -71,8 +71,8 @@ mixin (
 
     // 14.2.1 — verify that the sensor device's stored homeowner actually owns
     // the property before creating a job on their behalf.
-    if Text.size(readPropCanisterId()) > 0 {
-      switch (await* Canisters.ownerOf(readPropCanisterId(), propertyId)) {
+    if Text.size(canisterIds.propCanisterId) > 0 {
+      switch (await* Canisters.ownerOf(canisterIds.propCanisterId, propertyId)) {
         case #err(_) { return #err("The property service didn't answer. Please try again in a minute.") }
         case #ok(null) { return #err("Property not found") }
         case #ok(?owner) {

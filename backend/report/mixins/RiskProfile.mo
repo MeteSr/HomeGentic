@@ -33,17 +33,11 @@ import AdminMixin "../mixins/Admin";
 import Types "../Types";
 
 mixin (
+  canisterIds : Types.CanisterIds,
   blobToHex : Blob -> Text,
   riskProfiles : Map.Map<Text, Types.RiskProfile>,
   isAdmin : Principal -> Bool,
-  readSensorCanisterId : () -> Text,
-  writeSensorCanisterId : Text -> (),
-  readMarketCanisterId : () -> Text,
-  writeMarketCanisterId : Text -> (),
-  readRiskJobCanisterId : () -> Text,
-  writeRiskJobCanisterId : Text -> (),
   requireActive : Principal -> Result.Result<(), Types.Error>,
-  readPropCanisterId : () -> Text,
   fetchJobs : Text -> async ?[Types.JobRec],
   consumePropertySlot : (Map.Map<Text, (Nat, Int)>, Text, Nat) -> Bool,
   riskWindowByProperty : Map.Map<Text, (Nat, Int)>,
@@ -109,9 +103,9 @@ mixin (
     };
     if Text.size(propertyId) == 0 { return #err(#InvalidInput("propertyId required")) };
     if Text.size(propertyId) > 100 { return #err(#InvalidInput("propertyId too long")) };
-    if Text.size(readPropCanisterId()) == 0 { return #err(#NotAuthorized) };
+    if Text.size(canisterIds.propCanisterId) == 0 { return #err(#NotAuthorized) };
 
-    let propActor = Canisters.property(readPropCanisterId());
+    let propActor = Canisters.property(canisterIds.propCanisterId);
     // H-14 / M-4: write access (owner / co-owner / manager) required.
     if not isAdmin(msg.caller) {
       let authorized = await propActor.isAuthorized(propertyId, msg.caller, true);
@@ -129,10 +123,10 @@ mixin (
     var sensorCoverage : [Types.SensorSummary] = [];
     var recentAlerts : [Types.AlertSummary] = [];
 
-    if Text.size(readSensorCanisterId()) > 0 {
+    if Text.size(canisterIds.sensorCanisterId) > 0 {
       // sensor answers these only for trusted readers (deploy.sh registers
       // report); the caller's access was checked above.
-      let sensorActor = actor (readSensorCanisterId()) : actor {
+      let sensorActor = actor (canisterIds.sensorCanisterId) : actor {
         getDevicesForReader : (Text) -> async [{
           id : Text;
           name : Text;
@@ -379,21 +373,21 @@ mixin (
   /// Wire the report canister to the sensor canister. Admin only.
   public shared (msg) func setSensorCanisterId(id : Text) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeSensorCanisterId(id);
+    canisterIds.sensorCanisterId := id;
     #ok(())
   };
 
   /// R2: wire the market canister (on-chain certificate score). Admin only.
   public shared (msg) func setMarketCanisterId(id : Text) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeMarketCanisterId(id);
+    canisterIds.marketCanisterId := id;
     #ok(())
   };
 
   /// Wire the report canister to the job canister for risk profile queries. Admin only.
   public shared (msg) func setRiskJobCanisterId(id : Text) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeRiskJobCanisterId(id);
+    canisterIds.riskJobCanisterId := id;
     #ok(())
   }
 

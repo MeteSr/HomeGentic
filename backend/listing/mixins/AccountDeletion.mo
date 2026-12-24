@@ -31,6 +31,7 @@ import FsboOffersMixin "../mixins/FsboOffers";
 import Types "../Types";
 
 mixin (
+  canisterIds : Types.CanisterIds,
   proposals : Map.Map<Text, Types.ListingProposal>,
   threads : Map.Map<Text, [Types.Message]>,
   requestsByHomeowner : Index.Index,
@@ -43,7 +44,6 @@ mixin (
   listingPhotoOwners : Map.Map<Text, Principal>,
   listingPanoramaOwners : Map.Map<Text, Principal>,
   requireActive : Principal -> Result.Result<(), Types.Error>,
-  readFeeCanisterId : () -> Text,
   proposalsFor : Text -> [Types.ListingProposal],
   requestsIndexes : [Index.Keyed<Types.ListingBidRequest>],
   clearFsboState : Text -> (),
@@ -104,8 +104,8 @@ mixin (
     //    requestId → ?proposalId selected (null = no fee record).
     let feeSelection = Map.empty<Text, ?Text>();
     let unknown = Map.empty<Text, Bool>(); // fee canister unreachable → keep
-    if Text.size(readFeeCanisterId()) > 0 {
-      let feeActor = actor (readFeeCanisterId()) : actor {
+    if Text.size(canisterIds.feeCanisterId) > 0 {
+      let feeActor = actor (canisterIds.feeCanisterId) : actor {
         getFeeForRequest : query (Text) -> async ?{ proposalId : Text }
       };
       let reqIds = Map.empty<Text, Bool>();

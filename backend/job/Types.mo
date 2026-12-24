@@ -207,5 +207,33 @@ module {
   /// home's record when sharing is turned on, never typed by the owner.
   public type CostShare = { owner : Principal; zip : Text; since : Int };
 
-  public type VerifiedCosts = LocalCosts.Stats
+  public type VerifiedCosts = LocalCosts.Stats;
+
+  /// Stored values the mixins read and change (main.mo passes the record to each).
+  public type CanisterIds = {
+    var propCanisterId : Text;
+    var photoCanisterId : Text;
+    var contrCanisterId : Text;
+    var feeCanisterId : Text;
+    var payCanisterId : Text
+  };
+
+  /// Stored values the mixins read and change (main.mo passes the record to each).
+  public type Settings = {
+    var isPaused : Bool;
+    var authorizedSensors : [Principal];
+    var maxUpdatesPerMin : Nat;
+    var maxReadsPerMin : Nat;
+    var adminInitialized : Bool;
+    var adminListEntries : [Principal];
+    var trustedCanisterEntries : [Principal];
+    var bootstrapNonce : ?Text;
+    var inboxRelayEntries : [Principal];
+    var pauseExpiryNs : ?Int
+  };
+
+  /// Stored values the mixins read and change (main.mo passes the record to each).
+  public type Counters = {
+    var notifyLatestSeq : Nat
+  }
 }

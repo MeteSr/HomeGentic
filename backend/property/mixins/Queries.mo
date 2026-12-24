@@ -52,14 +52,12 @@ import VerificationMixin "../mixins/Verification";
 import Types "../Types";
 
 mixin (
+  settings : Types.Settings,
   ownedBy : Principal -> Iter.Iter<Types.Property>,
   isAdmin : Principal -> Bool,
   properties : Map.Map<Text, Types.Property>,
   addressIdx : Map.Map<Text, Text>,
-  readAdmins : () -> [Principal],
   isIdentityRelay : Principal -> Bool,
-  readIdentityRelayEntries : () -> [Principal],
-  writeIdentityRelayEntries : [Principal] -> (),
   auditLog : (Text, ?Principal, Text) -> async (),
   isTrustedCanister : Principal -> Bool,
   viewFor : (Types.Property, Principal) -> Types.Property,
@@ -247,7 +245,7 @@ mixin (
 
   /// Returns true if the given principal is an admin.
   public query func isAdminPrincipal(p : Principal) : async Bool {
-    Admin.contains(readAdmins(), p)
+    Admin.contains(settings.admins, p)
   };
 
   /// Returns the aggregated verification status for the v2 verify flow.
@@ -343,21 +341,21 @@ mixin (
   public shared (msg) func addIdentityRelay(p : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     if p.isAnonymous() { return #err(#InvalidInput("anonymous principal")) };
-    writeIdentityRelayEntries(Admin.add(readIdentityRelayEntries(), p));
+    settings.identityRelayEntries := Admin.add(settings.identityRelayEntries, p);
     try { await auditLog("IdentityRelayAdded", ?p, "caller=" # msg.caller.toText()) } catch _ { Debug.print("[property] fire-and-forget call failed") };
     #ok(())
   };
 
   public shared (msg) func removeIdentityRelay(p : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeIdentityRelayEntries(Admin.remove(readIdentityRelayEntries(), p));
+    settings.identityRelayEntries := Admin.remove(settings.identityRelayEntries, p);
     try { await auditLog("IdentityRelayRemoved", ?p, "caller=" # msg.caller.toText()) } catch _ { Debug.print("[property] fire-and-forget call failed") };
     #ok(())
   };
 
   public query (msg) func listIdentityRelays() : async [Principal] {
     if not isAdmin(msg.caller) { return [] };
-    readIdentityRelayEntries()
+    settings.identityRelayEntries
   }
 
 }

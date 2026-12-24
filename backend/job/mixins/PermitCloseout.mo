@@ -35,13 +35,12 @@ import OqlMixin "../mixins/Oql";
 import Types "../Types";
 
 mixin (
+  canisterIds : Types.CanisterIds,
   permitStatuses : Map.Map<Text, Types.PermitStatus>,
   jobs : Map.Map<Text, Types.Job>,
-  readPhotoCanisterId : () -> Text,
   jobsByProperty : Index.Index,
   MAX_PROPERTY_BATCH : Nat,
   isAdmin : Principal -> Bool,
-  readPropCanisterId : () -> Text,
   jobsByHomeowner : Index.Index,
   costShares : Map.Map<Text, Types.CostShare>,
   formerOwners : Map.Map<Text, [Principal]>,
@@ -66,8 +65,7 @@ mixin (
   notifyAwaitingSignature : Types.Job -> (),
   notifyJobVerified : Types.Job -> (),
   notifyReviewRequest : (Types.Job, Principal) -> (),
-  reportReferralJob : (Types.Job, Principal) -> async* (),
-  readContrCanisterId : () -> Text
+  reportReferralJob : (Types.Job, Principal) -> async* ()
 ) {
   // ─── #716: permit close-out and lien waivers ──────────────────────────────
 
@@ -133,10 +131,10 @@ mixin (
   /// `propertyId`, or null when it can. #Unavailable when the photo canister
   /// isn't wired or didn't answer (fail closed).
   private func paperDocProblem(photoId : Text, kind : Types.PaperKind, propertyId : Text) : async* ?Types.Error {
-    if Text.size(readPhotoCanisterId()) == 0 {
+    if Text.size(canisterIds.photoCanisterId) == 0 {
       return ?#Unavailable("Filing close-out papers is unavailable right now. Please try again later.")
     };
-    let photo = actor (readPhotoCanisterId()) : actor {
+    let photo = actor (canisterIds.photoCanisterId) : actor {
       getPaperDocument : shared query Text -> async ?{ propertyId : Text; docType : Text }
     };
     let found = try { await photo.getPaperDocument(photoId) } catch _ {
@@ -157,7 +155,7 @@ mixin (
   /// every job on `propertyId` it was filed on. Returns how many papers went.
   /// The photo canister and admins only.
   public shared (msg) func paperDocumentDeleted(photoId : Text, propertyId : Text) : async Result.Result<Nat, Types.Error> {
-    if msg.caller.toText() != readPhotoCanisterId() and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    if msg.caller.toText() != canisterIds.photoCanisterId and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     var removed = 0;
     for jobId in Index.ids(jobsByProperty, propertyId) {
       switch jobPapers.get(jobId) {
@@ -199,9 +197,9 @@ mixin (
     // X-5: with no property canister wired, a caller sees only jobs they
     // recorded themselves, never everyone's (as bills does).
     let open = isAdmin(msg.caller) or isTrustedCanister(msg.caller);
-    let unwired = not open and Text.size(readPropCanisterId()) == 0;
+    let unwired = not open and Text.size(canisterIds.propCanisterId) == 0;
     let roles : [?Canisters.AccessRole] =
-      if open or unwired { [] } else { await Canisters.property(readPropCanisterId()).getAccessRoles(ids, msg.caller) };
+      if open or unwired { [] } else { await Canisters.property(canisterIds.propCanisterId).getAccessRoles(ids, msg.caller) };
     let out = List.empty<Types.JobCloseout>();
     for i in ids.keys() {
       if open or unwired or (i < roles.size() and Canisters.hasRole(roles[i])) {
@@ -290,7 +288,7 @@ mixin (
   /// getJobsByOwner); `to` loses any earlier mark, so buying a home back
   /// restores the view. The property canister and admins only.
   public shared (msg) func propertyTransferred(propertyId : Text, from : Principal, to : Principal) : async Result.Result<(), Types.Error> {
-    if msg.caller.toText() != readPropCanisterId() and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    if msg.caller.toText() != canisterIds.propCanisterId and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     if propertyId.size() == 0 or propertyId.size() > 100 { return #err(#InvalidInput("invalid propertyId")) };
     markFormer(propertyId, from, false);
     markFormer(propertyId, to, true);
@@ -304,7 +302,7 @@ mixin (
   /// Without a role they stop reading the jobs they logged there. The property
   /// canister and admins only.
   public shared (msg) func accessChanged(propertyId : Text, who : Principal, allowed : Bool) : async Result.Result<(), Types.Error> {
-    if msg.caller.toText() != readPropCanisterId() and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    if msg.caller.toText() != canisterIds.propCanisterId and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     if propertyId.size() == 0 or propertyId.size() > 100 { return #err(#InvalidInput("invalid propertyId")) };
     markFormer(propertyId, who, allowed);
     #ok(())
@@ -595,13 +593,13 @@ mixin (
         };
 
         // Notify contractor canister when job becomes fully verified
-        if fullyVerified and Text.size(readContrCanisterId()) > 0 {
+        if fullyVerified and Text.size(canisterIds.contrCanisterId) > 0 {
           switch existing2.contractor {
             case ?con {
               let svcText = serviceTypeText(existing2.serviceType);
               // The error is discarded, so its type is left open: a tag the
               // contractor canister adds can't make the reply undecodable.
-              let contrActor = actor (readContrCanisterId()) : actor {
+              let contrActor = actor (canisterIds.contrCanisterId) : actor {
                 recordJobVerified : (Principal, Text, Text, Principal) -> async { #ok : (); #err : Any }
               };
               // Await with try/catch so canister traps or network errors don't

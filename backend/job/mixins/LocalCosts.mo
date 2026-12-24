@@ -42,8 +42,9 @@ import EmailInboxMixin "../mixins/EmailInbox";
 import Types "../Types";
 
 mixin (
+  canisterIds : Types.CanisterIds,
+  settings : Types.Settings,
   requireActive : Principal -> Result.Result<(), Types.Error>,
-  readPropCanisterId : () -> Text,
   propertyOwner : Text -> async* Result.Result<Principal, Types.Error>,
   costShares : Map.Map<Text, Types.CostShare>,
   sharesByOwner : Index.Index,
@@ -57,7 +58,6 @@ mixin (
   sharesByZip3 : Index.Index,
   notifyLog : Map.Map<Nat, Notify.Event>,
   isAdmin : Principal -> Bool,
-  readIsPaused : () -> Bool,
   soldHome : (Text, Principal) -> Bool,
   jobIndexes : [Index.Keyed<Types.Job>],
   costCategories : Map.Map<Text, Types.CostCategory>,
@@ -77,7 +77,7 @@ mixin (
   public shared (msg) func setCostSharing(propertyId : Text, share : Bool) : async Result.Result<(), Types.Error> {
     switch requireActive(msg.caller) { case #err(e) { return #err(e) } case _ {} };
     if propertyId.size() == 0 or propertyId.size() > 100 { return #err(#InvalidInput("invalid propertyId")) };
-    if readPropCanisterId() == "" { return #err(#Unavailable(Canisters.unavailable("property"))) };
+    if canisterIds.propCanisterId == "" { return #err(#Unavailable(Canisters.unavailable("property"))) };
     switch (await* propertyOwner(propertyId)) {
       case #err(e) { return #err(e) }
       case #ok(owner) { if owner != msg.caller { return #err(#NotAuthorized) } }
@@ -86,7 +86,7 @@ mixin (
       Index.delete(costShares, shareIndexes, propertyId);
       return #ok(())
     };
-    let propActor : actor { getPropertyAddress : shared query Text -> async ?Text } = actor (readPropCanisterId());
+    let propActor : actor { getPropertyAddress : shared query Text -> async ?Text } = actor (canisterIds.propCanisterId);
     let address = try { await propActor.getPropertyAddress(propertyId) }
                   catch _ { return #err(#Unavailable(Canisters.unavailable("property"))) };
     let zip = switch address {
@@ -183,10 +183,10 @@ mixin (
     for j in Index.records(jobsByHomeowner, msg.caller.toText(), jobs).toArray().values() {
       if not asked.contains(j.propertyId) {
         asked.add(j.propertyId);
-        if readPropCanisterId() == "" {
+        if canisterIds.propCanisterId == "" {
           if soldHome(j.propertyId, msg.caller) { othersHomes.add(j.propertyId) }
         } else {
-          switch (await* Canisters.ownerOf(readPropCanisterId(), j.propertyId)) {
+          switch (await* Canisters.ownerOf(canisterIds.propCanisterId, j.propertyId)) {
             case #ok(?owner) { if owner != msg.caller { othersHomes.add(j.propertyId) } }
             case #ok(null) {} // the home's record is gone, so no one else needs the job
             case #err(e) { return #err(e) }
@@ -283,7 +283,7 @@ mixin (
       completedJobs = completed;
       verifiedJobs = verified;
       diyJobs = diy;
-      isPaused = readIsPaused();
+      isPaused = settings.isPaused;
       errorsByMethod = errsByMethod.entries().toArray()
     }
   };

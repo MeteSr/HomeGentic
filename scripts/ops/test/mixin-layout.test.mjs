@@ -5,8 +5,10 @@
 // A mixin is handed everything it shares with the rest of the canister by
 // its `include` in main.mo. An argument has to be declared in main.mo itself.
 // A value private to another mixin compiles when it's passed along, but the
-// mixin that receives it doesn't get that mixin's live value. Until the
-// counters move into `{ var … }` records, stable state stays in main.mo.
+// mixin that receives it doesn't get that mixin's live value. Stable state
+// stays in main.mo; a value a mixin reads or changes is a `var` field of a
+// record main.mo declares once (motoko-commandments 9), never a bare actor
+// var behind read/write functions.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
@@ -58,6 +60,11 @@ for (const c of SPLIT) {
     const names = declared(main);
     const missing = includes(main).flatMap((i) => i.args.filter((a) => !names.has(a)).map((a) => `${i.name}: ${a}`));
     assert.deepEqual(missing, []);
+  });
+
+  test(`${c}: mixins reach actor vars through records, not read/write functions`, () => {
+    const accessors = [...main.matchAll(/^ {2}(?:private )?func ((?:read|write)[A-Z]\w*)\(/gm)].map((m) => m[1]);
+    assert.deepEqual(accessors, []);
   });
 
   test(`${c}: mixins declare no stable fields, and types live in Types.mo`, () => {

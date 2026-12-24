@@ -34,10 +34,10 @@ import JobOql "../JobOql";
 import Types "../Types";
 
 mixin (
+  canisterIds : Types.CanisterIds,
   permitStatuses : Map.Map<Text, Types.PermitStatus>,
   jobsByHomeowner : Index.Index,
   isAdmin : Principal -> Bool,
-  readPropCanisterId : () -> Text,
   jobsByProperty : Index.Index,
   costCategories : Map.Map<Text, Types.CostCategory>,
   jobs : Map.Map<Text, Types.Job>,
@@ -122,10 +122,10 @@ mixin (
     // X-5: with no property canister wired, a caller sees only jobs they
     // recorded themselves, never everyone's (as bills does).
     let open = isAdmin(msg.caller) or isTrustedCanister(msg.caller);
-    let unwired = not open and Text.size(readPropCanisterId()) == 0;
+    let unwired = not open and Text.size(canisterIds.propCanisterId) == 0;
     let roles : [?Canisters.AccessRole] =
       if open or unwired or ids.size() == 0 { [] } else {
-        try { await Canisters.property(readPropCanisterId()).getAccessRoles(ids, msg.caller) }
+        try { await Canisters.property(canisterIds.propCanisterId).getAccessRoles(ids, msg.caller) }
         catch _ { Runtime.trap("OQL: the property canister didn't answer, so access can't be checked; try again later") }
       };
     let rows = List.empty<Oql.Row>();

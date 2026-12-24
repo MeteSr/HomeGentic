@@ -44,14 +44,14 @@ import TransferMixin "../mixins/Transfer";
 import Types "../Types";
 
 mixin (
+  canisterIds : Types.CanisterIds,
+  counters : Types.Counters,
   requireActive : Principal -> Result.Result<(), Types.Error>,
-  readPayCanisterId : () -> Text,
   properties : Map.Map<Text, Types.Property>,
   managerInvites : Map.Map<Text, Types.ManagerInvite>,
   managersMap : Map.Map<Text, [Types.PropertyManager]>,
   owe : (Text, Int, Handover.Call) -> (),
   settleOwed : <system>?Text -> async* (),
-  readJobCanisterId : () -> ?Principal,
   checkAuthorized : (Text, Principal, Bool) -> Bool,
   MAX_DESCRIPTION_CHARS : Nat,
   pushNotification : (Text, Principal, Text, Text) -> (),
@@ -63,8 +63,6 @@ mixin (
   redactProperty : Types.Property -> Types.Property,
   ownerNotifs : Map.Map<Text, [Types.OwnerNotification]>,
   MAX_APPROVALS_PER_PROPERTY : Nat,
-  readApprovalCounter : () -> Nat,
-  writeApprovalCounter : Nat -> (),
   isTrustedCanister : Principal -> Bool,
   managerTokenIdx : Map.Map<Text, Text>,
   blobToHex : Blob -> Text,
@@ -103,8 +101,8 @@ mixin (
     // Shared access (People) is Pro/Premium-only — mirrors the tier lookup in
     // registerProperty(). Existing managers/invites from before this gate keep
     // working; only granting a *new* invite is blocked on Free/Basic.
-    let callerTier : Types.SubscriptionTier = if readPayCanisterId() != "" {
-      switch (await* Canisters.tierOf(readPayCanisterId(), msg.caller)) {
+    let callerTier : Types.SubscriptionTier = if canisterIds.payCanisterId != "" {
+      switch (await* Canisters.tierOf(canisterIds.payCanisterId, msg.caller)) {
         case #ok(t) { t }
         case #err(e) { return #err(e) } // payment didn't answer: #Unavailable
       }
@@ -412,7 +410,7 @@ mixin (
   /// Returns [] when the job canister is not wired (fail closed).
   public shared (msg) func getJobPropertyAddresses(jobIds : [Text]) : async [Types.JobPropertyAddress] {
     switch requireActive(msg.caller) { case #err(_) { return [] } case _ {} };
-    let jid = switch readJobCanisterId() { case null { return [] } case ?j { j } };
+    let jid = switch canisterIds.jobCanisterId { case null { return [] } case ?j { j } };
     if jobIds.size() > MAX_JOB_ADDRESS_LOOKUPS { return [] };
     let jobActor = actor (jid.toText()) : actor {
       getJob : query (Text) -> async { #ok : { propertyId : Text; homeowner : Principal; contractor : ?Principal; status : { #Pending; #InProgress; #Completed; #Verified; #PendingHomeownerApproval; #RejectedByHomeowner } }; #err : Any }
@@ -547,9 +545,9 @@ mixin (
         found
       }
     };
-    writeApprovalCounter(readApprovalCounter() + 1);
+    counters.approvalCounter := counters.approvalCounter + 1;
     let req : Types.PendingApprovalRequest = {
-      id = readApprovalCounter();
+      id = counters.approvalCounter;
       propertyId;
       requestedBy = msg.caller;
       requesterName;
@@ -573,7 +571,7 @@ mixin (
     };
     approvalsMap.add(propertyId, trimmed.concat([req]));
     pushNotification(propertyId, msg.caller, requesterName, "Requested approval: " # description);
-    #ok(readApprovalCounter())
+    #ok(counters.approvalCounter)
   };
 
   /// Owner approves or declines a pending approval request.

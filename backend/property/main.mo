@@ -217,53 +217,39 @@ actor Property {
 
   // ─── Stable State ─────────────────────────────────────────────────────────
 
-  private var isPaused : Bool;
-  private var pauseExpiryNs : ?Int;
-  private var admins : [Principal];
-  private var adminInitialized : Bool;
-  private var trustedCanisterEntries : [Principal];
+  /// Values the mixins read and change, one record per kind (motoko-commandments 9).
+  private let canisterIds : Types.CanisterIds;
+  private let settings : Types.Settings;
+  private let counters : Types.Counters;
   /// The voice Worker's principal: may only record Stripe Identity results
   /// (relayMarkIdentityCleared), for the property owner Stripe verified.
-  private var identityRelayEntries : [Principal];
   /// The notification relay's principal: may read the minimal property
   /// summaries the weekly Home Pulse email needs (getPulseProperties).
-  private var notifierEntries : [Principal];
   /// H-20: Bootstrap nonce — must be set via setBootstrapNonce() before the
   /// first addAdmin() call. Consumed on first successful use.
-  private var bootstrapNonce : ?Text;
-  private var auditCanisterId : ?Principal;
   /// Payment canister ID — set post-deploy via setPaymentCanisterId().
   /// When set, registerProperty() cross-calls getTierForPrincipal(); without it every
   /// caller is treated as #Free (fail closed).
-  private var payCanisterId : Text;
   /// Job canister ID — set post-deploy via setJobCanisterId(). Used by
   /// getJobPropertyAddresses() to confirm the caller is a party to a job
   /// before revealing that job's street address. Unset = fail closed.
-  private var jobCanisterId : ?Principal;
   /// Listing canister ID — set post-deploy via setListingCanisterId(). A
   /// claimed transfer tells it to take the seller's FSBO listing down (M-6).
-  private var listingCanisterId : Text;
   /// S-6 (security audit 2026-11-30): told of each sale, so the seller stops
   /// reading the home's quote requests, visits and payments. Set with
   /// setQuoteCanisterId (and re-read from PUBLIC_CANISTER_ID:quote).
-  private var quoteCanisterId : Text;
   /// Photo canister ID (setPhotoCanisterId / PUBLIC_CANISTER_ID:photo). M-1
   /// (security audit 2026-11-10): a hand-over tells it to keep the previous
   /// household's personal papers private to them (photo.propertyTransferred).
   /// A succession doesn't: the heir inherits them.
-  private var photoCanisterId : Text;
   /// Told when a home changes hands (security audit 2026-12-23): bills drops
   /// the seller's recurring costs (SA-3), report ends the previous owner's
   /// links (SA-9). setBillsCanisterId, setReportCanisterId and
   /// PUBLIC_CANISTER_ID:bills / :report.
-  private var billsCanisterId : Text;
-  private var reportCanisterId : Text;
 
   private var transferCounter : Nat;
 
   // Room state
-  private var roomCounter : Nat;
-  private var fixtureCounter : Nat;
 
   // ─── Stable State ────────────────────────────────────────────────────────
 
@@ -415,7 +401,6 @@ actor Property {
   /// seller's goes); deleteMyData drops it.
   private let moveInPlans : Map.Map<Text, MoveIn.Plan>;
   /// Next move-in task id ("mt-<n>").
-  private var moveInTaskCounter : Nat;
 
   /// propertyId → the year each main system was installed, as the household
   /// says. These are facts about the house, so they stay with it when it is
@@ -433,13 +418,11 @@ actor Property {
   private let successionClaims : Map.Map<Text, Succession.Claim>;
   private let openClaimByProperty : Map.Map<Text, Text>;
   private let successionProofs : Map.Map<Text, Succession.Proof>;
-  private var successionClaimCounter : Nat;
 
   /// Push/email outbox read by the notification relay (shared/Notify.mo).
   /// #724 waiting-period notices: succession_claim_opened / _approved /
   /// _rejected / _cancelled; refId is the claim id, summary the address.
   private let notifyLog : Map.Map<Nat, Notify.Event>;
-  private var notifyLatestSeq : Nat;
 
   /// SA-7 (security audit 2026-12-23): calls other canisters still have to be
   /// told about, in the order the changes happened. See Handover.mo.
@@ -473,7 +456,6 @@ actor Property {
   private var notifCounter : Nat;
   /// propertyId → [PendingApprovalRequest]
   private let approvalsMap : Map.Map<Text, [PendingApprovalRequest]>;
-  private var approvalCounter : Nat;
 
   // ─── Private Helpers ──────────────────────────────────────────────────────
 
@@ -620,7 +602,6 @@ actor Property {
   /// In-flight guard for registerProperty: caller principal → true while a registration is live.
   private transient let inFlightRegistrations = Map.empty<Text, Bool>();
   /// Admin-adjustable rate limit — default 30/min.
-  private var maxUpdatesPerMin : Nat;
   // ── Ingress inspection ────────────────────────────────────────────────────
   /// Reject anonymous callers, zero-byte payloads and oversized arguments
   /// before execution (shared/Inspect.mo, cycle-drain CD-5). Only
@@ -840,31 +821,31 @@ actor Property {
 
   private func tryConsumeUpdateSlot(caller : Principal) : Bool {
     if isAdmin(caller) or isTrustedCanister(caller) { return true };
-    RateLimit.tryConsume(updateCallLimits, caller.toText(), Time.now(), maxUpdatesPerMin)
+    RateLimit.tryConsume(updateCallLimits, caller.toText(), Time.now(), settings.maxUpdatesPerMin)
   };
 
   /// Read-only twin of tryConsumeUpdateSlot for `system func inspect`: true
   /// when the caller has already used this minute's update allowance.
   private func overUpdateLimit(caller : Principal) : Bool {
     if isAdmin(caller) or isTrustedCanister(caller) { return false };
-    RateLimit.isOver(updateCallLimits, caller.toText(), Time.now(), maxUpdatesPerMin)
+    RateLimit.isOver(updateCallLimits, caller.toText(), Time.now(), settings.maxUpdatesPerMin)
   };
 
   private func isAdmin(caller : Principal) : Bool {
-    Admin.contains(admins, caller)
+    Admin.contains(settings.admins, caller)
   };
 
   private func isTrustedCanister(p : Principal) : Bool {
-    Admin.contains(trustedCanisterEntries, p)
+    Admin.contains(settings.trustedCanisterEntries, p)
   };
 
   private func isIdentityRelay(p : Principal) : Bool {
-    Admin.contains(identityRelayEntries, p)
+    Admin.contains(settings.identityRelayEntries, p)
   };
 
   private func requireActive(caller : Principal) : Result.Result<(), Error> {
     if caller.isAnonymous() { return #err(#NotAuthorized) };
-    if Admin.pausedNow(isPaused, pauseExpiryNs, Time.now()) { return #err(#Paused) };
+    if Admin.pausedNow(settings.isPaused, settings.pauseExpiryNs, Time.now()) { return #err(#Paused) };
     if not tryConsumeUpdateSlot(caller) {
       return #err(#RateLimited)
     };
@@ -1100,43 +1081,43 @@ actor Property {
     let taken = func(r : { #ok : Any; #err : Any }) : Bool { switch r { case #ok(_) { true } case #err(_) { false } } };
     switch o.call {
       case #SealPhotos {
-        if photoCanisterId == "" { return false };
-        let photo : actor { propertyTransferred : shared (Text, ?Int) -> async { #ok : Any; #err : Any } } = actor (photoCanisterId);
+        if canisterIds.photoCanisterId == "" { return false };
+        let photo : actor { propertyTransferred : shared (Text, ?Int) -> async { #ok : Any; #err : Any } } = actor (canisterIds.photoCanisterId);
         taken(await photo.propertyTransferred(o.propertyId, ?o.at))
       }
       case #JobsSold({ from; to }) {
-        let ?jid = jobCanisterId else return false;
+        let ?jid = canisterIds.jobCanisterId else return false;
         let job : actor { propertyTransferred : shared (Text, Principal, Principal) -> async { #ok : Any; #err : Any } } = actor (jid.toText());
         taken(await job.propertyTransferred(o.propertyId, from, to))
       }
       case #JobAccess({ who; allowed }) {
-        let ?jid = jobCanisterId else return false;
+        let ?jid = canisterIds.jobCanisterId else return false;
         let job : actor { accessChanged : shared (Text, Principal, Bool) -> async { #ok : Any; #err : Any } } = actor (jid.toText());
         taken(await job.accessChanged(o.propertyId, who, allowed))
       }
       case #QuotesSold({ from; to }) {
-        if quoteCanisterId == "" { return false };
-        let quote : actor { propertyTransferred : shared (Text, Principal, Principal) -> async { #ok : Any; #err : Any } } = actor (quoteCanisterId);
+        if canisterIds.quoteCanisterId == "" { return false };
+        let quote : actor { propertyTransferred : shared (Text, Principal, Principal) -> async { #ok : Any; #err : Any } } = actor (canisterIds.quoteCanisterId);
         taken(await quote.propertyTransferred(o.propertyId, from, to))
       }
       case #BillsSold {
-        if billsCanisterId == "" { return false };
-        let bills : actor { propertyTransferred : shared (Text, Int) -> async { #ok : Any; #err : Any } } = actor (billsCanisterId);
+        if canisterIds.billsCanisterId == "" { return false };
+        let bills : actor { propertyTransferred : shared (Text, Int) -> async { #ok : Any; #err : Any } } = actor (canisterIds.billsCanisterId);
         taken(await bills.propertyTransferred(o.propertyId, o.at))
       }
       case #ReportsEnd {
-        if reportCanisterId == "" { return false };
-        let report : actor { propertyTransferred : shared (Text, Int) -> async { #ok : Any; #err : Any } } = actor (reportCanisterId);
+        if canisterIds.reportCanisterId == "" { return false };
+        let report : actor { propertyTransferred : shared (Text, Int) -> async { #ok : Any; #err : Any } } = actor (canisterIds.reportCanisterId);
         taken(await report.propertyTransferred(o.propertyId, o.at))
       }
       case #ListingEnds({ to }) {
-        if listingCanisterId == "" { return false };
-        let listing : actor { propertyTransferred : shared (Text, ?Principal) -> async { #ok : Any; #err : Any } } = actor (listingCanisterId);
+        if canisterIds.listingCanisterId == "" { return false };
+        let listing : actor { propertyTransferred : shared (Text, ?Principal) -> async { #ok : Any; #err : Any } } = actor (canisterIds.listingCanisterId);
         taken(await listing.propertyTransferred(o.propertyId, ?to))
       }
       case #HandoffYear({ to }) {
-        if payCanisterId == "" { return false };
-        let pay : actor { grantHandoffYear : shared (Principal, Text) -> async { #ok : Any; #err : Any } } = actor (payCanisterId);
+        if canisterIds.payCanisterId == "" { return false };
+        let pay : actor { grantHandoffYear : shared (Principal, Text) -> async { #ok : Any; #err : Any } } = actor (canisterIds.payCanisterId);
         // Any answer settles it: a refusal is payment's decision.
         ignore await pay.grantHandoffYear(to, o.propertyId);
         true
@@ -1223,7 +1204,7 @@ actor Property {
 
   type RecordCaps = Types.RecordCaps;
   private func auditLog(action : Text, subject : ?Principal, detail : Text) : async () {
-    await* Canisters.auditLog(auditCanisterId, "property", action, subject, detail)
+    await* Canisters.auditLog(canisterIds.auditCanisterId, "property", action, subject, detail)
   };
 
   private func capsForTier(t : Canisters.Tier) : RecordCaps {
@@ -1250,8 +1231,8 @@ actor Property {
   /// #Unavailable when it didn't answer.
   private func capsFor(propertyId : Text) : async* Result.Result<RecordCaps, Error> {
     let owner = switch properties.get(propertyId) { case ?p { p.owner } case null { return #err(#NotFound) } };
-    if payCanisterId == "" { return #ok(capsForTier(#Free)) };
-    switch (await* Canisters.tierOf(payCanisterId, owner)) {
+    if canisterIds.payCanisterId == "" { return #ok(capsForTier(#Free)) };
+    switch (await* Canisters.tierOf(canisterIds.payCanisterId, owner)) {
       case #ok(t) { #ok(capsForTier(t)) }
       case #err(e) { #err(e) }
     }
@@ -1280,7 +1261,7 @@ actor Property {
   };
 
   private func notify(kind : Text, recipient : Principal, refId : Text, summary : Text) {
-    notifyLatestSeq := Notify.record(notifyLog, notifyLatestSeq, kind, ?recipient, refId, summary)
+    counters.notifyLatestSeq := Notify.record(notifyLog, counters.notifyLatestSeq, kind, ?recipient, refId, summary)
   };
 
   private func addressOf(propertyId : Text) : Text {
@@ -1355,7 +1336,7 @@ actor Property {
       verifiedProperties = verified;
       pendingReviewProperties = pendingReview;
       unverifiedProperties = unverified;
-      isPaused;
+      isPaused = settings.isPaused;
       errorsByMethod = errsByMethod.entries().toArray()
     }
   };
@@ -1365,24 +1346,17 @@ actor Property {
   /// Re-read sibling IDs from icp-cli's PUBLIC_CANISTER_ID:<name> variables;
   /// see Canisters.envId. Runs on install and on every upgrade.
   func syncCanisterIds<system>() {
-    auditCanisterId := Canisters.envPrincipal<system>("audit", auditCanisterId);
-    payCanisterId := Canisters.envId<system>("payment", payCanisterId);
-    jobCanisterId := Canisters.envPrincipal<system>("job", jobCanisterId);
-    listingCanisterId := Canisters.envId<system>("listing", listingCanisterId);
-    quoteCanisterId := Canisters.envId<system>("quote", quoteCanisterId);
-    photoCanisterId := Canisters.envId<system>("photo", photoCanisterId);
-    billsCanisterId := Canisters.envId<system>("bills", billsCanisterId);
-    reportCanisterId := Canisters.envId<system>("report", reportCanisterId)
+    canisterIds.auditCanisterId := Canisters.envPrincipal<system>("audit", canisterIds.auditCanisterId);
+    canisterIds.payCanisterId := Canisters.envId<system>("payment", canisterIds.payCanisterId);
+    canisterIds.jobCanisterId := Canisters.envPrincipal<system>("job", canisterIds.jobCanisterId);
+    canisterIds.listingCanisterId := Canisters.envId<system>("listing", canisterIds.listingCanisterId);
+    canisterIds.quoteCanisterId := Canisters.envId<system>("quote", canisterIds.quoteCanisterId);
+    canisterIds.photoCanisterId := Canisters.envId<system>("photo", canisterIds.photoCanisterId);
+    canisterIds.billsCanisterId := Canisters.envId<system>("bills", canisterIds.billsCanisterId);
+    canisterIds.reportCanisterId := Canisters.envId<system>("report", canisterIds.reportCanisterId)
   };
-  func readRoomCounter() : Nat { roomCounter };
-  func writeRoomCounter(v : Nat) { roomCounter := v };
-  func readFixtureCounter() : Nat { fixtureCounter };
-  func writeFixtureCounter(v : Nat) { fixtureCounter := v };
   include RoomsMixin(
-    readRoomCounter,
-    writeRoomCounter,
-    readFixtureCounter,
-    writeFixtureCounter,
+    counters,
     requireActive,
     checkAuthorized,
     roomsByProperty,
@@ -1409,19 +1383,15 @@ actor Property {
     settleOwed,
     isTrustedCanister
   );
-  func readPayCanisterId() : Text { payCanisterId };
-  func readJobCanisterId() : ?Principal { jobCanisterId };
-  func readApprovalCounter() : Nat { approvalCounter };
-  func writeApprovalCounter(v : Nat) { approvalCounter := v };
   include ManagersMixin(
+    canisterIds,
+    counters,
     requireActive,
-    readPayCanisterId,
     properties,
     managerInvites,
     managersMap,
     owe,
     settleOwed,
-    readJobCanisterId,
     checkAuthorized,
     MAX_DESCRIPTION_CHARS,
     pushNotification,
@@ -1433,8 +1403,6 @@ actor Property {
     redactProperty,
     ownerNotifs,
     MAX_APPROVALS_PER_PROPERTY,
-    readApprovalCounter,
-    writeApprovalCounter,
     isTrustedCanister,
     managerTokenIdx,
     blobToHex,
@@ -1482,8 +1450,8 @@ actor Property {
     inventoryIndexes,
     seesAccountNumbers
   );
-  func readNotifierEntries() : [Principal] { notifierEntries };
   include HomeDocsMixin(
+    settings,
     requireActive,
     properties,
     checkAuthorized,
@@ -1503,7 +1471,6 @@ actor Property {
     hwClaimsByProperty,
     hasFullControl,
     mortgageLoans,
-    readNotifierEntries,
     ownedBy,
     floodZones,
     isIdentityRelay,
@@ -1516,10 +1483,9 @@ actor Property {
     seesAccountNumbers,
     hwClaimIndexes
   );
-  func readSuccessionClaimCounter() : Nat { successionClaimCounter };
-  func writeSuccessionClaimCounter(v : Nat) { successionClaimCounter := v };
-  func readNotifyLatestSeq() : Nat { notifyLatestSeq };
   include SuccessorMixin(
+    settings,
+    counters,
     properties,
     successorTokenIdx,
     hasFullControl,
@@ -1527,50 +1493,36 @@ actor Property {
     successionClaims,
     isAdmin,
     successionProofs,
-    readNotifierEntries,
     notifyLog,
     requireActive,
     dropSuccessor,
     blobToHex,
     successors,
-    readSuccessionClaimCounter,
-    writeSuccessionClaimCounter,
     closeClaim,
     addressOf,
     moveRecord,
     household,
-    readNotifyLatestSeq,
     redactProperty,
     notify,
     auditLog,
     settleOwed
   );
-  func readMoveInTaskCounter() : Nat { moveInTaskCounter };
-  func writeMoveInTaskCounter(v : Nat) { moveInTaskCounter := v };
-  func readIsPaused() : Bool { isPaused };
-  func writeIsPaused(v : Bool) { isPaused := v };
-  func readPauseExpiryNs() : ?Int { pauseExpiryNs };
-  func writePauseExpiryNs(v : ?Int) { pauseExpiryNs := v };
   include MoveInMixin(
+    settings,
+    counters,
     requireActive,
     properties,
     checkAuthorized,
     moveInPlans,
     systemYears,
-    readNotifierEntries,
     ownedBy,
-    readMoveInTaskCounter,
-    writeMoveInTaskCounter,
     isAdmin,
-    readIsPaused,
-    writeIsPaused,
-    readPauseExpiryNs,
-    writePauseExpiryNs,
     auditLog,
     currentYear,
     houseGuides
   );
   include RegistrationMixin(
+    canisterIds,
     addressKey,
     nextPropertyId,
     requireActive,
@@ -1583,7 +1535,6 @@ actor Property {
     countError,
     addressIdx,
     properties,
-    readPayCanisterId,
     countOwnerProperties,
     putProperty,
     addressClaimSince,
@@ -1603,18 +1554,13 @@ actor Property {
     notify,
     auditLog
   );
-  func readAdmins() : [Principal] { admins };
-  func readIdentityRelayEntries() : [Principal] { identityRelayEntries };
-  func writeIdentityRelayEntries(v : [Principal]) { identityRelayEntries := v };
   include QueriesMixin(
+    settings,
     ownedBy,
     isAdmin,
     properties,
     addressIdx,
-    readAdmins,
     isIdentityRelay,
-    readIdentityRelayEntries,
-    writeIdentityRelayEntries,
     auditLog,
     isTrustedCanister,
     viewFor,
@@ -1624,62 +1570,12 @@ actor Property {
     addressKey,
     SEVEN_DAYS_NS
   );
-  func writePayCanisterId(v : Text) { payCanisterId := v };
-  func writeJobCanisterId(v : ?Principal) { jobCanisterId := v };
-  func readQuoteCanisterId() : Text { quoteCanisterId };
-  func writeQuoteCanisterId(v : Text) { quoteCanisterId := v };
-  func readListingCanisterId() : Text { listingCanisterId };
-  func writeListingCanisterId(v : Text) { listingCanisterId := v };
-  func readPhotoCanisterId() : Text { photoCanisterId };
-  func writePhotoCanisterId(v : Text) { photoCanisterId := v };
-  func readBillsCanisterId() : Text { billsCanisterId };
-  func writeBillsCanisterId(v : Text) { billsCanisterId := v };
-  func readReportCanisterId() : Text { reportCanisterId };
-  func writeReportCanisterId(v : Text) { reportCanisterId := v };
-  func readMaxUpdatesPerMin() : Nat { maxUpdatesPerMin };
-  func writeMaxUpdatesPerMin(v : Nat) { maxUpdatesPerMin := v };
-  func readAdminInitialized() : Bool { adminInitialized };
-  func writeAdminInitialized(v : Bool) { adminInitialized := v };
-  func writeAdmins(v : [Principal]) { admins := v };
-  func readAuditCanisterId() : ?Principal { auditCanisterId };
-  func writeAuditCanisterId(v : ?Principal) { auditCanisterId := v };
-  func readTrustedCanisterEntries() : [Principal] { trustedCanisterEntries };
-  func writeTrustedCanisterEntries(v : [Principal]) { trustedCanisterEntries := v };
-  func writeNotifierEntries(v : [Principal]) { notifierEntries := v };
-  func readBootstrapNonce() : ?Text { bootstrapNonce };
-  func writeBootstrapNonce(v : ?Text) { bootstrapNonce := v };
   include AdminMixin(
+    canisterIds,
+    settings,
     isAdmin,
-    readPayCanisterId,
-    writePayCanisterId,
-    readJobCanisterId,
-    writeJobCanisterId,
-    readQuoteCanisterId,
-    writeQuoteCanisterId,
-    readListingCanisterId,
-    writeListingCanisterId,
-    readPhotoCanisterId,
-    writePhotoCanisterId,
-    readBillsCanisterId,
-    writeBillsCanisterId,
-    readReportCanisterId,
-    writeReportCanisterId,
-    readMaxUpdatesPerMin,
-    writeMaxUpdatesPerMin,
-    readAdminInitialized,
-    writeAdminInitialized,
-    readAdmins,
-    writeAdmins,
     auditLog,
-    readAuditCanisterId,
-    writeAuditCanisterId,
-    readTrustedCanisterEntries,
-    writeTrustedCanisterEntries,
-    readNotifierEntries,
-    writeNotifierEntries,
     ownedBy,
-    readBootstrapNonce,
-    writeBootstrapNonce,
     insurancePolicies,
     roomsByProperty,
     rooms
@@ -1722,7 +1618,7 @@ actor Property {
     addressClaimSince
   );
   include BulkImportMixin(
-    readIsPaused,
+    settings,
     isAdmin,
     addressKey,
     addressIdx,

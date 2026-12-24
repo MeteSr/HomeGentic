@@ -36,13 +36,13 @@ import VetKeysMixin "../mixins/VetKeys";
 import Types "../Types";
 
 mixin (
+  canisterIds : Types.CanisterIds,
   requireActive : Principal -> Result.Result<(), Types.Error>,
   requests : Map.Map<Text, Types.QuoteRequest>,
   isRequester : (Types.QuoteRequest, Principal) -> Bool,
   usageSummaries : Map.Map<Text, Types.UsageSummary>,
   quotesFor : Text -> Iter.Iter<Types.Quote>,
   isAdmin : Principal -> Bool,
-  readContrCanisterId : () -> Text,
   contractorStats : Principal -> async* Result.Result<?Types.ContractorStats, Types.Error>,
   contractorMatches : (Types.QuoteRequest, Types.ContractorStats) -> Bool
 ) {
@@ -152,7 +152,7 @@ mixin (
     }));
     if not isRequester(r, msg.caller) and not isAdmin(msg.caller) and not quoted {
       if r.status != #Open and r.status != #Quoted { return #err(#NotAuthorized) };
-      if Text.size(readContrCanisterId()) == 0 { return #err(#NotAuthorized) }; // can't verify — fail closed
+      if Text.size(canisterIds.contrCanisterId) == 0 { return #err(#NotAuthorized) }; // can't verify — fail closed
       switch (await* contractorStats(msg.caller)) {
         case #err(e) { return #err(e) }
         case #ok(null) { return #err(#NotAuthorized) }

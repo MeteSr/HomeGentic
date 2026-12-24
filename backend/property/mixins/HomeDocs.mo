@@ -47,6 +47,7 @@ import InsuranceRecordsMixin "../mixins/InsuranceRecords";
 import Types "../Types";
 
 mixin (
+  settings : Types.Settings,
   requireActive : Principal -> Result.Result<(), Types.Error>,
   properties : Map.Map<Text, Types.Property>,
   checkAuthorized : (Text, Principal, Bool) -> Bool,
@@ -66,7 +67,6 @@ mixin (
   hwClaimsByProperty : Index.Index,
   hasFullControl : (Text, Principal) -> Bool,
   mortgageLoans : Map.Map<Text, HomeFinance.Loan>,
-  readNotifierEntries : () -> [Principal],
   ownedBy : Principal -> Iter.Iter<Types.Property>,
   floodZones : Map.Map<Text, FloodZone.FloodZone>,
   isIdentityRelay : Principal -> Bool,
@@ -538,7 +538,7 @@ mixin (
   /// company and renewal date, and the loan terms the PMI reminder needs (no
   /// lender, balance or value). Notifiers and admins only.
   public query (msg) func getPulseHomeFinance(owner : Principal) : async Result.Result<[Types.PulseHomeFinance], Types.Error> {
-    if not Admin.contains(readNotifierEntries(), msg.caller) and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    if not Admin.contains(settings.notifierEntries, msg.caller) and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     let out = List.empty<Types.PulseHomeFinance>();
     for p in ownedBy(owner) {
       if p.isActive {
@@ -628,7 +628,7 @@ mixin (
   /// with tax years saved: the two newest years' exemption status and
   /// petition deadline (no values or notes). Notifiers and admins only.
   public query (msg) func getPulsePropertyTax(owner : Principal) : async Result.Result<[Types.PulsePropertyTax], Types.Error> {
-    if not Admin.contains(readNotifierEntries(), msg.caller) and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    if not Admin.contains(settings.notifierEntries, msg.caller) and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     let out = List.empty<Types.PulsePropertyTax>();
     for p in ownedBy(owner) {
       if p.isActive {

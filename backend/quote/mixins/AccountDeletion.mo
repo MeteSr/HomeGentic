@@ -40,21 +40,13 @@ import PaymentsMixin "../mixins/Payments";
 import Types "../Types";
 
 mixin (
+  canisterIds : Types.CanisterIds,
+  settings : Types.Settings,
   sealedBids : Map.Map<Text, Types.SealedBid>,
   jobPayments : Map.Map<Text, Types.JobPayment>,
   checkoutAttempts : Map.Map<Text, [JobPayments.CheckoutAttempt]>,
   quotesByContractor : Index.Index,
   isAdmin : Principal -> Bool,
-  readVetkdKeyName : () -> Text,
-  writeVetkdKeyName : Text -> (),
-  readPayCanisterId : () -> Text,
-  writePayCanisterId : Text -> (),
-  readContrCanisterId : () -> Text,
-  writeContrCanisterId : Text -> (),
-  readFeeCanisterId : () -> Text,
-  writeFeeCanisterId : Text -> (),
-  readPropCanisterId : () -> Text,
-  writePropCanisterId : Text -> (),
   sealedBidsByBidder : Index.Index,
   sealedBidsByContractor : Map.Map<Text, Text>,
   sealedBidsByRequest : Map.Map<Text, [Text]>,
@@ -224,20 +216,20 @@ mixin (
     // different key derives a different decryption key and those bids could
     // never be revealed (vetkeys skill: the key name is fixed for the life of
     // the data). deploy.sh sets key_1 before the first bid exists.
-    if name != readVetkdKeyName() and sealedBids.size() > 0 {
+    if name != settings.vetkdKeyName and sealedBids.size() > 0 {
       return #err(#InvalidInput("The vetKD key can't change once sealed bids exist"))
     };
-    writeVetkdKeyName(name);
+    settings.vetkdKeyName := name;
     #ok(())
   };
 
-  public query func getVetkdKeyName() : async Text { readVetkdKeyName() };
+  public query func getVetkdKeyName() : async Text { settings.vetkdKeyName };
 
   /// Wire the quote canister to the payment canister for live tier enforcement.
   /// Must be called once after both canisters are deployed.
   public shared (msg) func setPaymentCanisterId(id : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writePayCanisterId(id.toText());
+    canisterIds.payCanisterId := id.toText();
     #ok(())
   };
 
@@ -245,7 +237,7 @@ mixin (
   /// When set, getOpenRequestsForMe() queries the contractor's serviceZips before filtering.
   public shared (msg) func setContractorCanisterId(id : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeContrCanisterId(id.toText());
+    canisterIds.contrCanisterId := id.toText();
     #ok(())
   };
 
@@ -253,7 +245,7 @@ mixin (
   /// referral fee. fee.setQuoteCanisterId must name this canister too.
   public shared (msg) func setFeeCanisterId(id : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeFeeCanisterId(id.toText());
+    canisterIds.feeCanisterId := id.toText();
     #ok(())
   };
 
@@ -262,7 +254,7 @@ mixin (
   /// is a delegated manager.  Must be called once after both canisters are deployed.
   public shared (msg) func setPropertyCanisterId(id : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writePropCanisterId(id.toText());
+    canisterIds.propCanisterId := id.toText();
     #ok(())
   }
 

@@ -69,36 +69,28 @@ actor Job {
 
   // ─── Stable State ────────────────────────────────────────────────────────────
 
-  private var isPaused : Bool;
-  private var pauseExpiryNs : ?Int;
-  private var adminListEntries : [Principal];
-  private var adminInitialized : Bool;
-  private var authorizedSensors : [Principal];
-  private var trustedCanisterEntries : [Principal];
+  /// Values the mixins read and change, one record per kind (motoko-commandments 9).
+  private let canisterIds : Types.CanisterIds;
+  private let settings : Types.Settings;
+  private let counters : Types.Counters;
   /// H-20: Bootstrap nonce — must be set via setBootstrapNonce() before the
   /// first addAdmin() call. Consumed on first successful use. Prevents any
   /// anonymous caller from claiming admin during initial deployment.
-  private var bootstrapNonce : ?Text;
   /// Contractor canister ID — set post-deploy via setContractorCanisterId().
   /// When set, verifyJob() notifies the contractor canister on full verification.
-  private var contrCanisterId : Text;
   /// Property canister ID — set post-deploy via setPropertyCanisterId().
   /// When set, createSensorJob() cross-calls getPropertyOwner() to verify
   /// that the sensor device's stored homeowner actually owns the property.
-  private var propCanisterId : Text;
   /// Payment canister ID — set post-deploy via setPaymentCanisterId().
   /// Currently unused: the product has no per-tier job cap (see CLAUDE.md
   /// tier table); storage is bounded by MAX_JOBS_PER_PROPERTY instead.
-  private var payCanisterId : Text;
   /// Fee canister ID — set post-deploy via setFeeCanisterId(). When set, a
   /// job verified by both parties is reported for the Contractor Free
   /// referral fee.
-  private var feeCanisterId : Text;
   /// Photo canister ID (setPhotoCanisterId / PUBLIC_CANISTER_ID:photo). M-2
   /// (security audit 2026-11-10): addJobPaper asks it whether a close-out
   /// paper is a real vault document of the right kind on the job's home.
   /// Empty = filing papers is unavailable (fails closed).
-  private var photoCanisterId : Text;
 
   // ─── Stable State ────────────────────────────────────────────────────────────
 
@@ -153,7 +145,6 @@ actor Job {
   /// Push-notification outbox read by the notification relay (see
   /// shared/Notify.mo). notifierEntries are the principals allowed to read it.
   private let notifyLog : Map.Map<Nat, Notify.Event>;
-  private var notifyLatestSeq : Nat;
   private var notifierEntries : [Principal];
 
   private func countError(method : Text) {
@@ -201,7 +192,6 @@ actor Job {
   private let updateCallLimits : Map.Map<Text, (Nat, Int)>;
 
   /// Admin-adjustable rate limit — default 30/min.
-  private var maxUpdatesPerMin : Nat;
 
   /// Per-caller limit on the access-checked reads that are update calls (each
   /// one calls `property`), counted apart from writes. These reads are
@@ -209,11 +199,10 @@ actor Job {
   /// Admin-adjustable; 0 disables it. Changing this default only affects a
   /// fresh install.
   private let readCallLimits : RateLimit.Limits;
-  private var maxReadsPerMin : Nat;
 
   private func tryConsumeReadSlot(caller : Principal) : Bool {
     if isAdmin(caller) or isTrustedCanister(caller) { return true };
-    RateLimit.tryConsume(readCallLimits, caller.toText(), Time.now(), maxReadsPerMin)
+    RateLimit.tryConsume(readCallLimits, caller.toText(), Time.now(), settings.maxReadsPerMin)
   };
   // ── Ingress inspection ────────────────────────────────────────────────────
   /// Reject anonymous callers and zero-byte payloads before execution.
@@ -334,26 +323,26 @@ actor Job {
 
   private func tryConsumeUpdateSlot(caller : Principal) : Bool {
     if isAdmin(caller) or isTrustedCanister(caller) { return true };
-    RateLimit.tryConsume(updateCallLimits, caller.toText(), Time.now(), maxUpdatesPerMin)
+    RateLimit.tryConsume(updateCallLimits, caller.toText(), Time.now(), settings.maxUpdatesPerMin)
   };
 
   /// Read-only twin of tryConsumeUpdateSlot for `system func inspect`: true
   /// when the caller has already used this minute's update allowance.
   private func overUpdateLimit(caller : Principal) : Bool {
     if isAdmin(caller) or isTrustedCanister(caller) { return false };
-    RateLimit.isOver(updateCallLimits, caller.toText(), Time.now(), maxUpdatesPerMin)
+    RateLimit.isOver(updateCallLimits, caller.toText(), Time.now(), settings.maxUpdatesPerMin)
   };
 
   private func isAdmin(caller : Principal) : Bool {
-    Admin.contains(adminListEntries, caller)
+    Admin.contains(settings.adminListEntries, caller)
   };
 
   private func isSensor(caller : Principal) : Bool {
-    Admin.contains(authorizedSensors, caller)
+    Admin.contains(settings.authorizedSensors, caller)
   };
 
   private func isTrustedCanister(p : Principal) : Bool {
-    Admin.contains(trustedCanisterEntries, p)
+    Admin.contains(settings.trustedCanisterEntries, p)
   };
 
   private func isNotifier(p : Principal) : Bool {
@@ -362,9 +351,9 @@ actor Job {
 
   /// Tell the homeowner a job is waiting for their signature.
   private func notifyAwaitingSignature(job : Job) {
-    notifyLatestSeq := Notify.record(
+    counters.notifyLatestSeq := Notify.record(
       notifyLog,
-      notifyLatestSeq,
+      counters.notifyLatestSeq,
       "job_awaiting_signature",
       ?job.homeowner,
       job.id,
@@ -375,9 +364,9 @@ actor Job {
   /// Tell the homeowner their job is now fully verified, when the other
   /// party's signature completed it (they already know when they sign last).
   private func notifyJobVerified(job : Job) {
-    notifyLatestSeq := Notify.record(
+    counters.notifyLatestSeq := Notify.record(
       notifyLog,
-      notifyLatestSeq,
+      counters.notifyLatestSeq,
       "job_verified",
       ?job.homeowner,
       job.id,
@@ -389,9 +378,9 @@ actor Job {
   /// relay only sends it when the contractor has ContractorPro. summary holds
   /// the contractor's principal (Notify.mo).
   private func notifyReviewRequest(job : Job, contractor : Principal) {
-    notifyLatestSeq := Notify.record(
+    counters.notifyLatestSeq := Notify.record(
       notifyLog,
-      notifyLatestSeq,
+      counters.notifyLatestSeq,
       "review_request",
       ?job.homeowner,
       job.id,
@@ -401,9 +390,9 @@ actor Job {
 
   /// Tell the homeowner a critical sensor reading opened a job for them.
   private func notifySensorAlert(job : Job) {
-    notifyLatestSeq := Notify.record(
+    counters.notifyLatestSeq := Notify.record(
       notifyLog,
-      notifyLatestSeq,
+      counters.notifyLatestSeq,
       "sensor_alert",
       ?job.homeowner,
       job.id,
@@ -443,9 +432,9 @@ actor Job {
   /// Tell the linked contractor the homeowner has signed and is waiting on them.
   private func notifyAwaitingContractorSignature(job : Job, contractor : Principal) {
     if not takeContractorNotice(job.homeowner, contractor, Time.now()) { return };
-    notifyLatestSeq := Notify.record(
+    counters.notifyLatestSeq := Notify.record(
       notifyLog,
-      notifyLatestSeq,
+      counters.notifyLatestSeq,
       "job_awaiting_contractor_signature",
       ?contractor,
       job.id,
@@ -455,7 +444,7 @@ actor Job {
 
   private func requireActive(caller : Principal) : Result.Result<(), Error> {
     if caller.isAnonymous() { return #err(#NotAuthorized) };
-    if Admin.pausedNow(isPaused, pauseExpiryNs, Time.now()) { return #err(#Paused) };
+    if Admin.pausedNow(settings.isPaused, settings.pauseExpiryNs, Time.now()) { return #err(#Paused) };
     if not tryConsumeUpdateSlot(caller) {
       return #err(#RateLimited)
     };
@@ -466,8 +455,8 @@ actor Job {
   /// when it is not wired, local dev). A property canister
   /// that didn't answer is #Unavailable, not an opaque reject (M-4).
   private func authorize(propertyId : Text, owner : Principal, caller : Principal, requireWrite : Bool) : async* Result.Result<(), Error> {
-    if propCanisterId == "" { return if caller == owner { #ok(()) } else { #err(#NotAuthorized) } };
-    await* Canisters.authorize(propCanisterId, propertyId, caller, requireWrite)
+    if canisterIds.propCanisterId == "" { return if caller == owner { #ok(()) } else { #err(#NotAuthorized) } };
+    await* Canisters.authorize(canisterIds.propCanisterId, propertyId, caller, requireWrite)
   };
 
   /// New job ID: a random RFC 4122 v4 UUID (owner requirement — IDs must not
@@ -482,14 +471,14 @@ actor Job {
   /// (M-2). Returns false when the property canister is not wired (local dev),
   /// and #Unavailable when it didn't answer (M-4).
   private func isPropertyParty(propertyId : Text, p : Principal) : async* Result.Result<Bool, Error> {
-    if propCanisterId == "" { return #ok(false) };
-    try { #ok(await Canisters.property(propCanisterId).isAuthorized(propertyId, p, false)) }
+    if canisterIds.propCanisterId == "" { return #ok(false) };
+    try { #ok(await Canisters.property(canisterIds.propCanisterId).isAuthorized(propertyId, p, false)) }
     catch _ { #err(#Unavailable(Canisters.unavailable("property"))) }
   };
 
   /// The property's current owner, or #NotFound / #Unavailable (M-4).
   private func propertyOwner(propertyId : Text) : async* Result.Result<Principal, Error> {
-    switch (await* Canisters.ownerOf(propCanisterId, propertyId)) {
+    switch (await* Canisters.ownerOf(canisterIds.propCanisterId, propertyId)) {
       case #ok(?owner) { #ok(owner) }
       case #ok(null) { #err(#NotFound) }
       case #err(e) { #err(e) }
@@ -550,9 +539,9 @@ actor Job {
   /// Reports a job both parties verified to `fee`, which decides whether a
   /// referral fee is now due. Failures are printed: the job stays verified.
   private func reportReferralJob(job : Job, contractor : Principal) : async* () {
-    if feeCanisterId == "" { return };
+    if canisterIds.feeCanisterId == "" { return };
     try {
-      switch (await Canisters.fee(feeCanisterId).recordReferralJobVerified(job.id, contractor, job.propertyId, serviceTypeText(job.serviceType))) {
+      switch (await Canisters.fee(canisterIds.feeCanisterId).recordReferralJobVerified(job.id, contractor, job.propertyId, serviceTypeText(job.serviceType))) {
         case #err(_) { Debug.print("job: fee.recordReferralJobVerified rejected " # job.id) }
         case #ok(_) {}
       }
@@ -577,8 +566,8 @@ actor Job {
   /// ?(hasProfile, isVerified) otherwise. Fails closed: a failed call reads
   /// as "no profile, not verified".
   private func contractorStatus(p : Principal) : async ?(Bool, Bool) {
-    if Text.size(contrCanisterId) == 0 { return null };
-    let contrActor = actor (contrCanisterId) : actor {
+    if Text.size(canisterIds.contrCanisterId) == 0 { return null };
+    let contrActor = actor (canisterIds.contrCanisterId) : actor {
       getContractorStats : query (Principal) -> async ?{ isVerified : Bool }
     };
     try {
@@ -617,20 +606,20 @@ actor Job {
   /// Notifiers and admins only.
   public query (msg) func getNotificationEvents(afterSeq : Nat, limit : Nat) : async Result.Result<Notify.Page, Error> {
     if not isNotifier(msg.caller) and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    #ok(Notify.page(notifyLog, notifyLatestSeq, afterSeq, limit))
+    #ok(Notify.page(notifyLog, counters.notifyLatestSeq, afterSeq, limit))
   };
 
   public shared (msg) func pause(durationSeconds : ?Nat) : async Result.Result<(), Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    isPaused := true;
-    pauseExpiryNs := Admin.pauseExpiry(durationSeconds, Time.now());
+    settings.isPaused := true;
+    settings.pauseExpiryNs := Admin.pauseExpiry(durationSeconds, Time.now());
     #ok(())
   };
 
   public shared (msg) func unpause() : async Result.Result<(), Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    isPaused := false;
-    pauseExpiryNs := null;
+    settings.isPaused := false;
+    settings.pauseExpiryNs := null;
     #ok(())
   };
 
@@ -639,7 +628,7 @@ actor Job {
   /// (or stop) counting. Only touches jobs that already have an attestation
   /// entry. Contractor canister or admin only. Returns the entries changed.
   public shared (msg) func refreshContractorAttestation(contractor : Principal, isVerified : Bool) : async Result.Result<Nat, Error> {
-    let fromContr = Text.size(contrCanisterId) > 0 and msg.caller.toText() == contrCanisterId;
+    let fromContr = Text.size(canisterIds.contrCanisterId) > 0 and msg.caller.toText() == canisterIds.contrCanisterId;
     if not fromContr and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     var changed : Nat = 0;
     for j in Index.records(jobsByContractor, contractor.toText(), jobs) {
@@ -708,8 +697,6 @@ actor Job {
 
   private let inboxDayCounts : Map.Map<Text, (Int, Nat)>; // owner → (day, drafts that day)
 
-  private var inboxRelayEntries : [Principal];
-
   private transient let draftsByOwner = Index.empty();
 
   private transient let draftIndexes : [Index.Keyed<EmailDraft>] = Index.indexed(emailDrafts, [
@@ -764,34 +751,30 @@ actor Job {
   /// Re-read sibling IDs from icp-cli's PUBLIC_CANISTER_ID:<name> variables;
   /// see Canisters.envId. Runs on install and on every upgrade.
   func syncCanisterIds<system>() {
-    contrCanisterId := Canisters.envId<system>("contractor", contrCanisterId);
-    propCanisterId := Canisters.envId<system>("property", propCanisterId);
-    payCanisterId := Canisters.envId<system>("payment", payCanisterId);
-    feeCanisterId := Canisters.envId<system>("fee", feeCanisterId);
-    photoCanisterId := Canisters.envId<system>("photo", photoCanisterId)
+    canisterIds.contrCanisterId := Canisters.envId<system>("contractor", canisterIds.contrCanisterId);
+    canisterIds.propCanisterId := Canisters.envId<system>("property", canisterIds.propCanisterId);
+    canisterIds.payCanisterId := Canisters.envId<system>("payment", canisterIds.payCanisterId);
+    canisterIds.feeCanisterId := Canisters.envId<system>("fee", canisterIds.feeCanisterId);
+    canisterIds.photoCanisterId := Canisters.envId<system>("photo", canisterIds.photoCanisterId)
   };
-  func readPropCanisterId() : Text { propCanisterId };
   include OqlMixin(
+    canisterIds,
     permitStatuses,
     jobsByHomeowner,
     isAdmin,
-    readPropCanisterId,
     jobsByProperty,
     costCategories,
     jobs,
     isTrustedCanister,
     loggedByCurrent
   );
-  func readPhotoCanisterId() : Text { photoCanisterId };
-  func readContrCanisterId() : Text { contrCanisterId };
   include PermitCloseoutMixin(
+    canisterIds,
     permitStatuses,
     jobs,
-    readPhotoCanisterId,
     jobsByProperty,
     MAX_PROPERTY_BATCH,
     isAdmin,
-    readPropCanisterId,
     jobsByHomeowner,
     costShares,
     formerOwners,
@@ -816,15 +799,13 @@ actor Job {
     notifyAwaitingSignature,
     notifyJobVerified,
     notifyReviewRequest,
-    reportReferralJob,
-    readContrCanisterId
+    reportReferralJob
   );
-  func readIsPaused() : Bool { isPaused };
   include SensorJobsMixin(
+    canisterIds,
+    settings,
     newJobId,
-    readIsPaused,
     isSensor,
-    readPropCanisterId,
     jobsByProperty,
     jobs,
     putJob,
@@ -833,61 +814,18 @@ actor Job {
     MAX_JOBS_PER_PROPERTY,
     isTrustedCanister
   );
-  func writeContrCanisterId(v : Text) { contrCanisterId := v };
-  func readFeeCanisterId() : Text { feeCanisterId };
-  func writeFeeCanisterId(v : Text) { feeCanisterId := v };
-  func writePhotoCanisterId(v : Text) { photoCanisterId := v };
-  func writePropCanisterId(v : Text) { propCanisterId := v };
-  func readPayCanisterId() : Text { payCanisterId };
-  func writePayCanisterId(v : Text) { payCanisterId := v };
-  func readAuthorizedSensors() : [Principal] { authorizedSensors };
-  func writeAuthorizedSensors(v : [Principal]) { authorizedSensors := v };
-  func readMaxUpdatesPerMin() : Nat { maxUpdatesPerMin };
-  func writeMaxUpdatesPerMin(v : Nat) { maxUpdatesPerMin := v };
-  func readMaxReadsPerMin() : Nat { maxReadsPerMin };
-  func writeMaxReadsPerMin(v : Nat) { maxReadsPerMin := v };
-  func readAdminInitialized() : Bool { adminInitialized };
-  func writeAdminInitialized(v : Bool) { adminInitialized := v };
-  func readAdminListEntries() : [Principal] { adminListEntries };
-  func writeAdminListEntries(v : [Principal]) { adminListEntries := v };
-  func readTrustedCanisterEntries() : [Principal] { trustedCanisterEntries };
-  func writeTrustedCanisterEntries(v : [Principal]) { trustedCanisterEntries := v };
-  func readBootstrapNonce() : ?Text { bootstrapNonce };
-  func writeBootstrapNonce(v : ?Text) { bootstrapNonce := v };
   include AdminMixin(
-    isAdmin,
-    readContrCanisterId,
-    writeContrCanisterId,
-    readFeeCanisterId,
-    writeFeeCanisterId,
-    readPhotoCanisterId,
-    writePhotoCanisterId,
-    readPropCanisterId,
-    writePropCanisterId,
-    readPayCanisterId,
-    writePayCanisterId,
-    readAuthorizedSensors,
-    writeAuthorizedSensors,
-    readMaxUpdatesPerMin,
-    writeMaxUpdatesPerMin,
-    readMaxReadsPerMin,
-    writeMaxReadsPerMin,
-    readAdminInitialized,
-    writeAdminInitialized,
-    readAdminListEntries,
-    writeAdminListEntries,
-    readTrustedCanisterEntries,
-    writeTrustedCanisterEntries,
-    readBootstrapNonce,
-    writeBootstrapNonce
+    canisterIds,
+    settings,
+    isAdmin
   );
   include SubcontractorImportMixin(
+    canisterIds,
     newJobId,
     requireActive,
     isAdmin,
     MAX_JOB_AMOUNT_CENTS,
     optTooLong,
-    readPropCanisterId,
     jobsByProperty,
     jobs,
     putJob,
@@ -896,15 +834,14 @@ actor Job {
     MAX_JOBS_PER_PROPERTY
   );
   include InvitesMixin(
+    canisterIds,
     jobs,
     inviteTokens,
     requireActive,
     authorize,
-    readPropCanisterId,
     serviceTypeText,
     optTooLong,
     isPropertyParty,
-    readContrCanisterId,
     contractorStatus,
     putJob,
     contractorAttest,
@@ -913,9 +850,9 @@ actor Job {
     notifyAwaitingSignature,
     reportReferralJob
   );
-  func readNotifyLatestSeq() : Nat { notifyLatestSeq };
-  func writeNotifyLatestSeq(v : Nat) { notifyLatestSeq := v };
   include ProposalsMixin(
+    canisterIds,
+    counters,
     pendingProposalCounts,
     jobsByHomeowner,
     jobs,
@@ -931,11 +868,8 @@ actor Job {
     optTooLong,
     MAX_PENDING_PROPOSALS_PER_CONTRACTOR,
     isAdmin,
-    readPropCanisterId,
     isPropertyParty,
     jobsByProperty,
-    readNotifyLatestSeq,
-    writeNotifyLatestSeq,
     MAX_PERMIT_CHARS,
     MAX_PENDING_PROPOSALS_PER_PROPERTY,
     contractorStatus,
@@ -943,10 +877,8 @@ actor Job {
     notifyLog,
     serviceTypeText
   );
-  func readInboxRelayEntries() : [Principal] { inboxRelayEntries };
-  func writeInboxRelayEntries(v : [Principal]) { inboxRelayEntries := v };
-  func readPauseExpiryNs() : ?Int { pauseExpiryNs };
   include EmailInboxMixin(
+    settings,
     requireActive,
     inboxByOwner,
     inboxTokens,
@@ -955,21 +887,18 @@ actor Job {
     inboxDayCounts,
     emailDrafts,
     isAdmin,
-    readInboxRelayEntries,
-    writeInboxRelayEntries,
     calendarFeeds,
     calendarFeedTokens,
     forgetCalendarFeed,
     draftsByOwner,
     newJobId,
     draftIndexes,
-    readIsPaused,
-    MAX_JOB_AMOUNT_CENTS,
-    readPauseExpiryNs
+    MAX_JOB_AMOUNT_CENTS
   );
   include LocalCostsMixin(
+    canisterIds,
+    settings,
     requireActive,
-    readPropCanisterId,
     propertyOwner,
     costShares,
     sharesByOwner,
@@ -983,7 +912,6 @@ actor Job {
     sharesByZip3,
     notifyLog,
     isAdmin,
-    readIsPaused,
     soldHome,
     jobIndexes,
     costCategories,
@@ -994,12 +922,12 @@ actor Job {
     errsByMethod
   );
   include JobsMixin(
+    canisterIds,
     newJobId,
     jobs,
     jobsByProperty,
     MAX_PROPERTY_BATCH,
     isAdmin,
-    readPropCanisterId,
     requireActive,
     MAX_JOB_AMOUNT_CENTS,
     optTooLong,

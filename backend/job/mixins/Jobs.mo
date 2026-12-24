@@ -43,12 +43,12 @@ import LocalCostsMixin "../mixins/LocalCosts";
 import Types "../Types";
 
 mixin (
+  canisterIds : Types.CanisterIds,
   newJobId : () -> async Text,
   jobs : Map.Map<Text, Types.Job>,
   jobsByProperty : Index.Index,
   MAX_PROPERTY_BATCH : Nat,
   isAdmin : Principal -> Bool,
-  readPropCanisterId : () -> Text,
   requireActive : Principal -> Result.Result<(), Types.Error>,
   MAX_JOB_AMOUNT_CENTS : Nat,
   optTooLong : (?Text, Nat) -> Bool,
@@ -262,9 +262,9 @@ mixin (
     // X-5: with no property canister wired, a caller sees only jobs they
     // recorded themselves, never everyone's (as bills does).
     let open = isAdmin(msg.caller) or isTrustedCanister(msg.caller);
-    let unwired = not open and Text.size(readPropCanisterId()) == 0;
+    let unwired = not open and Text.size(canisterIds.propCanisterId) == 0;
     let roles : [?Canisters.AccessRole] =
-      if open or unwired { [] } else { await Canisters.property(readPropCanisterId()).getAccessRoles(ids, msg.caller) };
+      if open or unwired { [] } else { await Canisters.property(canisterIds.propCanisterId).getAccessRoles(ids, msg.caller) };
     let out = List.empty<Types.Job>();
     for i in ids.keys() {
       if unwired {
@@ -308,9 +308,9 @@ mixin (
     // X-5: with no property canister wired, a caller sees only jobs they
     // recorded themselves, never everyone's (as bills does).
     let open = isAdmin(msg.caller) or isTrustedCanister(msg.caller);
-    let unwired = not open and Text.size(readPropCanisterId()) == 0;
+    let unwired = not open and Text.size(canisterIds.propCanisterId) == 0;
     let roles : [?Canisters.AccessRole] =
-      if open or unwired { [] } else { await Canisters.property(readPropCanisterId()).getAccessRoles(ids, msg.caller) };
+      if open or unwired { [] } else { await Canisters.property(canisterIds.propCanisterId).getAccessRoles(ids, msg.caller) };
     let out = List.empty<(Text, Types.CostCategory)>();
     for i in ids.keys() {
       if open or unwired or (i < roles.size() and Canisters.hasRole(roles[i])) {

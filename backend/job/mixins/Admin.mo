@@ -37,31 +37,9 @@ import SensorJobsMixin "../mixins/SensorJobs";
 import Types "../Types";
 
 mixin (
-  isAdmin : Principal -> Bool,
-  readContrCanisterId : () -> Text,
-  writeContrCanisterId : Text -> (),
-  readFeeCanisterId : () -> Text,
-  writeFeeCanisterId : Text -> (),
-  readPhotoCanisterId : () -> Text,
-  writePhotoCanisterId : Text -> (),
-  readPropCanisterId : () -> Text,
-  writePropCanisterId : Text -> (),
-  readPayCanisterId : () -> Text,
-  writePayCanisterId : Text -> (),
-  readAuthorizedSensors : () -> [Principal],
-  writeAuthorizedSensors : [Principal] -> (),
-  readMaxUpdatesPerMin : () -> Nat,
-  writeMaxUpdatesPerMin : Nat -> (),
-  readMaxReadsPerMin : () -> Nat,
-  writeMaxReadsPerMin : Nat -> (),
-  readAdminInitialized : () -> Bool,
-  writeAdminInitialized : Bool -> (),
-  readAdminListEntries : () -> [Principal],
-  writeAdminListEntries : [Principal] -> (),
-  readTrustedCanisterEntries : () -> [Principal],
-  writeTrustedCanisterEntries : [Principal] -> (),
-  readBootstrapNonce : () -> ?Text,
-  writeBootstrapNonce : ?Text -> ()
+  canisterIds : Types.CanisterIds,
+  settings : Types.Settings,
+  isAdmin : Principal -> Bool
 ) {
   // ─── Admin Functions ──────────────────────────────────────────────────────────
 
@@ -69,7 +47,7 @@ mixin (
   /// auto-increment on job verification. Must be called once post-deploy.
   public shared (msg) func setContractorCanisterId(id : Text) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeContrCanisterId(id);
+    canisterIds.contrCanisterId := id;
     #ok(())
   };
 
@@ -77,7 +55,7 @@ mixin (
   /// referral fee. fee.setJobCanisterId must name this canister too.
   public shared (msg) func setFeeCanisterId(id : Text) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeFeeCanisterId(id);
+    canisterIds.feeCanisterId := id;
     #ok(())
   };
 
@@ -85,7 +63,7 @@ mixin (
   /// vault documents filed as close-out papers (addJobPaper).
   public shared (msg) func setPhotoCanisterId(id : Text) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writePhotoCanisterId(id);
+    canisterIds.photoCanisterId := id;
     #ok(())
   };
 
@@ -93,7 +71,7 @@ mixin (
   /// Must be called once after both canisters are deployed.
   public shared (msg) func setPropertyCanisterId(id : Text) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writePropCanisterId(id);
+    canisterIds.propCanisterId := id;
     #ok(())
   };
 
@@ -101,52 +79,52 @@ mixin (
   /// Must be called once after both canisters are deployed.
   public shared (msg) func setPaymentCanisterId(id : Text) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writePayCanisterId(id);
+    canisterIds.payCanisterId := id;
     #ok(())
   };
 
   /// Authorize a Sensor canister principal to call createSensorJob().
   public shared (msg) func addSensorCanister(sensor : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeAuthorizedSensors(Admin.add(readAuthorizedSensors(), sensor));
+    settings.authorizedSensors := Admin.add(settings.authorizedSensors, sensor);
     #ok(())
   };
 
   /// Set the update-call rate limit (admin only). Pass 0 to disable enforcement.
   public shared (msg) func setUpdateRateLimit(n : Nat) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeMaxUpdatesPerMin(n);
+    settings.maxUpdatesPerMin := n;
     #ok(())
   };
 
   /// Set the per-minute limit on access-checked update reads (admin only). Pass 0 to disable it.
   public shared (msg) func setReadRateLimit(n : Nat) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeMaxReadsPerMin(n);
+    settings.maxReadsPerMin := n;
     #ok(())
   };
 
   /// H-20: Set the one-time bootstrap nonce before calling addAdmin() the first time.
   /// Ignored once adminInitialized = true, and can only be set once.
   public shared (msg) func setBootstrapNonce(nonce : Text) : async () {
-    if Admin.canSetNonce(msg.caller, readAdminInitialized(), readBootstrapNonce()) { writeBootstrapNonce(?nonce) }
+    if Admin.canSetNonce(msg.caller, settings.adminInitialized, settings.bootstrapNonce) { settings.bootstrapNonce := ?nonce }
   };
 
   public shared (msg) func addAdmin(newAdmin : Principal, nonce : Text) : async Result.Result<(), Types.Error> {
-    switch Admin.authorizeAdd(readAdminInitialized(), isAdmin(msg.caller), readBootstrapNonce(), nonce) {
+    switch Admin.authorizeAdd(settings.adminInitialized, isAdmin(msg.caller), settings.bootstrapNonce, nonce) {
       case #denied { return #err(#NotAuthorized) }
-      case #bootstrap { writeBootstrapNonce(null) } // the nonce is single use
+      case #bootstrap { settings.bootstrapNonce := null } // the nonce is single use
       case #admin {}
     };
-    writeAdminListEntries(Admin.add(readAdminListEntries(), newAdmin));
-    writeAdminInitialized(true);
+    settings.adminListEntries := Admin.add(settings.adminListEntries, newAdmin);
+    settings.adminInitialized := true;
     #ok(())
   };
 
   /// Remove an existing admin principal (existing admin only).
   public shared (msg) func removeAdmin(target : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeAdminListEntries(Admin.remove(readAdminListEntries(), target));
+    settings.adminListEntries := Admin.remove(settings.adminListEntries, target);
     #ok(())
   };
 
@@ -155,18 +133,18 @@ mixin (
   /// restricted functions (e.g. createSensorJob). Admin only.
   public shared (msg) func addTrustedCanister(p : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeTrustedCanisterEntries(Admin.add(readTrustedCanisterEntries(), p));
+    settings.trustedCanisterEntries := Admin.add(settings.trustedCanisterEntries, p);
     #ok(())
   };
 
   public shared (msg) func removeTrustedCanister(p : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeTrustedCanisterEntries(Admin.remove(readTrustedCanisterEntries(), p));
+    settings.trustedCanisterEntries := Admin.remove(settings.trustedCanisterEntries, p);
     #ok(())
   };
 
   public query func getTrustedCanisters() : async [Principal] {
-    readTrustedCanisterEntries()
+    settings.trustedCanisterEntries
   }
 
 }

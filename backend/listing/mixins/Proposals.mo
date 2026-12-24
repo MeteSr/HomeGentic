@@ -23,10 +23,10 @@ import PhotoReviewMixin "../mixins/PhotoReview";
 import Types "../Types";
 
 mixin (
+  canisterIds : Types.CanisterIds,
   requireActive : Principal -> Result.Result<(), Types.Error>,
   tooLong : (Text, Nat) -> Bool,
   listTooBig : [Text] -> Bool,
-  readAgentCanisterId : () -> Text,
   requests : Map.Map<Text, Types.ListingBidRequest>,
   proposals : Map.Map<Text, Types.ListingProposal>,
   proposalsByAgent : Index.Index,
@@ -68,8 +68,8 @@ mixin (
     if listTooBig(marketingCommitments) { return #err(#InvalidInput("too many or too long marketingCommitments")) };
     if listTooBig(includedServices) { return #err(#InvalidInput("too many or too long includedServices")) };
 
-    if Text.size(readAgentCanisterId()) == 0 { return #err(#Unavailable("Licence checks are unavailable right now. Please try again later.")) };
-    let agentActor = actor (readAgentCanisterId()) : actor {
+    if Text.size(canisterIds.agentCanisterId) == 0 { return #err(#Unavailable("Licence checks are unavailable right now. Please try again later.")) };
+    let agentActor = actor (canisterIds.agentCanisterId) : actor {
       getProfile : query (Principal) -> async ?{
         name : Text;
         email : Text;

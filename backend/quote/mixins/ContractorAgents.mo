@@ -38,7 +38,7 @@ import VisitsMixin "../mixins/Visits";
 import Types "../Types";
 
 mixin (
-  readContrCanisterId : () -> Text,
+  canisterIds : Types.CanisterIds,
   tryConsumeUpdateSlot : Principal -> Bool,
   agentOffersOff : Map.Map<Principal, Int>,
   requests : Map.Map<Text, Types.QuoteRequest>,
@@ -61,8 +61,8 @@ mixin (
   /// The agent's live registration on the contractor canister, or why it
   /// couldn't be read.
   private func agentRegistration(agent : Principal) : async* Result.Result<?AgentKeys.AgentRegistration, Types.Error> {
-    if readContrCanisterId() == "" { return #err(#Unavailable(Canisters.unavailable("contractor"))) };
-    try { #ok(await AgentKeys.registry(readContrCanisterId()).getAgentRegistration(agent)) }
+    if canisterIds.contrCanisterId == "" { return #err(#Unavailable(Canisters.unavailable("contractor"))) };
+    try { #ok(await AgentKeys.registry(canisterIds.contrCanisterId).getAgentRegistration(agent)) }
     catch _ { #err(#Unavailable(Canisters.unavailable("contractor"))) }
   };
 
@@ -133,8 +133,8 @@ mixin (
   /// 2026-11-30). Scope ReadLeads.
   public composite query (msg) func agentGetMyQuotes() : async Result.Result<[Types.AgentQuoteView], Types.Error> {
     if msg.caller.isAnonymous() { return #err(#NotAuthorized) };
-    if readContrCanisterId() == "" { return #err(#Unavailable(Canisters.unavailable("contractor"))) };
-    let reg = try { await AgentKeys.registry(readContrCanisterId()).getAgentRegistration(msg.caller) }
+    if canisterIds.contrCanisterId == "" { return #err(#Unavailable(Canisters.unavailable("contractor"))) };
+    let reg = try { await AgentKeys.registry(canisterIds.contrCanisterId).getAgentRegistration(msg.caller) }
               catch _ { return #err(#Unavailable(Canisters.unavailable("contractor"))) };
     switch reg {
       case null { #err(#NotAuthorized) }

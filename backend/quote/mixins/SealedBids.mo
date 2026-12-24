@@ -34,6 +34,7 @@ import NotifyKinds "../../shared/NotifyKinds";
 import Types "../Types";
 
 mixin (
+  settings : Types.Settings,
   tierOpenLimit : Types.SubscriptionTier -> Nat,
   requireActive : Principal -> Result.Result<(), Types.Error>,
   MAX_CIPHERTEXT_BYTES : Nat,
@@ -41,7 +42,6 @@ mixin (
   requests : Map.Map<Text, Types.QuoteRequest>,
   referralGate : Principal -> async* Result.Result<Bool, Types.Error>,
   sealedBidsByContractor : Map.Map<Text, Text>,
-  readVetkdKeyName : () -> Text,
   revealedBids : Map.Map<Text, [Types.RevealedBid]>,
   nextReqId : () -> Text,
   TIMELINE_TOO_LONG : Text,
@@ -260,7 +260,7 @@ mixin (
   /// Everywhere else use revealBidsEncrypted and decrypt client-side.
   public shared (msg) func revealBids(requestId : Text) : async Result.Result<[Types.RevealedBid], Types.Error> {
     switch requireActive(msg.caller) { case #err(e) { return #err(e) } case _ {} };
-    if readVetkdKeyName() != "dfx_test_key" {
+    if settings.vetkdKeyName != "dfx_test_key" {
       return #err(#InvalidInput("Mock reveal is disabled; use revealBidsEncrypted"))
     };
 

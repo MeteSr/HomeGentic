@@ -41,6 +41,7 @@ import ProposalsMixin "../mixins/Proposals";
 import Types "../Types";
 
 mixin (
+  settings : Types.Settings,
   requireActive : Principal -> Result.Result<(), Types.Error>,
   inboxByOwner : Map.Map<Text, Text>,
   inboxTokens : Map.Map<Text, Principal>,
@@ -49,17 +50,13 @@ mixin (
   inboxDayCounts : Map.Map<Text, (Int, Nat)>,
   emailDrafts : Map.Map<Text, Types.EmailDraft>,
   isAdmin : Principal -> Bool,
-  readInboxRelayEntries : () -> [Principal],
-  writeInboxRelayEntries : [Principal] -> (),
   calendarFeeds : Map.Map<Text, Types.CalendarFeed>,
   calendarFeedTokens : Map.Map<Text, Principal>,
   forgetCalendarFeed : Principal -> Bool,
   draftsByOwner : Index.Index,
   newJobId : () -> async Text,
   draftIndexes : [Index.Keyed<Types.EmailDraft>],
-  readIsPaused : () -> Bool,
-  MAX_JOB_AMOUNT_CENTS : Nat,
-  readPauseExpiryNs : () -> ?Int
+  MAX_JOB_AMOUNT_CENTS : Nat
 ) {
   // ─── Email inbox: forwarded invoices become draft jobs ─────────────────────
   //
@@ -126,7 +123,7 @@ mixin (
   /// The Worker asks before it spends a model call on a message (H-2,
   /// 2026-10-28 audit), so mail to made-up or full inboxes costs nothing.
   public query (msg) func relayCheckInboxToken(token : Text) : async Types.InboxCheck {
-    if not Admin.contains(readInboxRelayEntries(), msg.caller) { return #unknown };
+    if not Admin.contains(settings.inboxRelayEntries, msg.caller) { return #unknown };
     let owner = switch inboxTokens.get(token) { case ?o { o } case null { return #unknown } };
     if Index.count(draftsByOwner, owner.toText()) >= MAX_OPEN_DRAFTS { return #full };
     let day = Time.now() / 86_400_000_000_000;
@@ -141,8 +138,8 @@ mixin (
   /// `token`. #NotFound for an unknown token; #InvalidInput when the owner
   /// has too many open drafts or hit today's cap.
   public shared (msg) func relayAddEmailDraft(token : Text, input : Types.EmailDraftInput) : async Result.Result<Text, Types.Error> {
-    if not Admin.contains(readInboxRelayEntries(), msg.caller) { return #err(#NotAuthorized) };
-    if Admin.pausedNow(readIsPaused(), readPauseExpiryNs(), Time.now()) { return #err(#Paused) };
+    if not Admin.contains(settings.inboxRelayEntries, msg.caller) { return #err(#NotAuthorized) };
+    if Admin.pausedNow(settings.isPaused, settings.pauseExpiryNs, Time.now()) { return #err(#Paused) };
     let owner = switch inboxTokens.get(token) { case ?o { o } case null { return #err(#NotFound) } };
     if Index.count(draftsByOwner, owner.toText()) >= MAX_OPEN_DRAFTS { return #err(#InvalidInput("too many open drafts")) };
     let day = Time.now() / 86_400_000_000_000;
@@ -206,13 +203,13 @@ mixin (
 
   public shared (msg) func addInboxRelay(p : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeInboxRelayEntries(Admin.add(readInboxRelayEntries(), p));
+    settings.inboxRelayEntries := Admin.add(settings.inboxRelayEntries, p);
     #ok(())
   };
 
   public shared (msg) func removeInboxRelay(p : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    writeInboxRelayEntries(Admin.remove(readInboxRelayEntries(), p));
+    settings.inboxRelayEntries := Admin.remove(settings.inboxRelayEntries, p);
     #ok(())
   };
 
