@@ -11,11 +11,12 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
 import { resolve } from "path";
 import { readdirSync } from "fs";
+import { canisterSource } from "../helpers/canisterSource";
 
 const BACKEND = resolve(__dirname, "../../../../backend");
 
 function readCanister(name: string): string {
-  return readFileSync(resolve(BACKEND, name, "main.mo"), "utf-8");
+  return canisterSource(name);
 }
 
 function canisterNames(): string[] {
@@ -68,7 +69,7 @@ describe("14.4.4: report canister — detailed pause behaviour", () => {
   const admin = readFileSync(resolve(__dirname, "../../../../backend/shared/Admin.mo"), "utf-8");
 
   it("timed pause: durationSeconds ?Nat → computed as Time.now() + secs * 1_000_000_000", () => {
-    expect(src).toMatch(/pauseExpiryNs\s*:=\s*Admin\.pauseExpiry\(durationSeconds,\s*Time\.now\(\)\)/);
+    expect(src).toMatch(/(?:pauseExpiryNs\s*:=\s*|writePauseExpiryNs\()Admin\.pauseExpiry\(durationSeconds,\s*Time\.now\(\)\)/);
     expect(admin).toMatch(/secs \* 1_000_000_000/);
   });
 
@@ -80,7 +81,7 @@ describe("14.4.4: report canister — detailed pause behaviour", () => {
     const unpaIdx = src.indexOf("func unpause");
     expect(unpaIdx).toBeGreaterThan(-1);
     const unpaBody = src.slice(unpaIdx, unpaIdx + 300);
-    expect(unpaBody).toMatch(/isPaused\s*:=\s*false/);
-    expect(unpaBody).toMatch(/pauseExpiryNs\s*:=\s*null/);
+    expect(unpaBody).toMatch(/isPaused\s*:=\s*false|writeIsPaused\(false\)/);
+    expect(unpaBody).toMatch(/pauseExpiryNs\s*:=\s*null|writePauseExpiryNs\(null\)/);
   });
 });

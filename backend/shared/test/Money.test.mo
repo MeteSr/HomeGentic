@@ -18,4 +18,4 @@ assert Money.chargeable(50, 0);
 assert Money.chargeable(50, 50);
 assert not Money.chargeable(1_999, 2_000);
 assert Money.chargeable(2_000, 2_000);
-assert Money.chargeable(66_667, 2_000);
+assert Money.chargeable(66_667, 2_000)

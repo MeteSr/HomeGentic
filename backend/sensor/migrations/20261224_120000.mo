@@ -35,10 +35,10 @@ module {
       unit : Text;
       value : Float
     };
-  type Severity = {#Critical; #Info; #Warning};
+  type Severity = { #Critical; #Info; #Warning };
 
   type OldActor = { events : Map.Map<Text, SensorEvent> };
   type NewActor = {};
 
-  public func migration(_ : OldActor) : NewActor { {} };
-};
+  public func migration(_ : OldActor) : NewActor { {} }
+}

@@ -21,5 +21,5 @@ module {
     "- `getContractorAgentEndpoints(contractor)` (query, public): the same, for each of a contractor's live agents that has a checked web address. Empty when there are none. HomeGentic's assistant uses it to offer asking a contractor's agent about open times or an estimate, which shares only what the homeowner approves.\n" #
     "- `relayRecordAgentEndpoint(contractor, input)`, `relayDropAgentEndpoint(agent)`, `relayListAgentEndpoints(offset)`, `relayListAgentEndpointsAfter(after)`: HomeGentic's own Worker only (it records the domain check and re-checks it weekly).\n\n" #
     Shared.common()
-  };
-};
+  }
+}

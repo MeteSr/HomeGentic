@@ -15,36 +15,36 @@ module {
   /// Values in cents, null when the owner didn't enter them. `petitionDeadline`
   /// is "YYYY-MM-DD" in the tax year, or "".
   public type YearInput = {
-    year               : Nat;
-    marketValueCents   : ?Nat;
+    year : Nat;
+    marketValueCents : ?Nat;
     assessedValueCents : ?Nat;
-    taxableValueCents  : ?Nat;
-    exemption          : Exemption;
-    petitionDeadline   : Text;
-    notes              : Text;
+    taxableValueCents : ?Nat;
+    exemption : Exemption;
+    petitionDeadline : Text;
+    notes : Text
   };
 
   public type Year = {
-    year               : Nat;
-    marketValueCents   : ?Nat;
+    year : Nat;
+    marketValueCents : ?Nat;
     assessedValueCents : ?Nat;
-    taxableValueCents  : ?Nat;
-    exemption          : Exemption;
-    petitionDeadline   : Text;
-    notes              : Text;
-    updatedAt          : Int;
+    taxableValueCents : ?Nat;
+    exemption : Exemption;
+    petitionDeadline : Text;
+    notes : Text;
+    updatedAt : Int
   };
 
   /// What the weekly Home Pulse email reads: no values or notes.
   public type PulseYear = {
-    year             : Nat;
-    exemption        : Exemption;
-    petitionDeadline : Text;
+    year : Nat;
+    exemption : Exemption;
+    petitionDeadline : Text
   };
 
   public type PulsePropertyTax = {
     propertyId : Text;
-    years      : [PulseYear];
+    years : [PulseYear]
   };
 
   public let MIN_YEAR : Nat = 1950;
@@ -57,7 +57,7 @@ module {
   public let PULSE_YEARS : Nat = 2;
 
   func tooBig(v : ?Nat) : Bool {
-    switch v { case (?c) c > MAX_VALUE_CENTS; case null false }
+    switch v { case ?c { c > MAX_VALUE_CENTS } case null { false } }
   };
 
   public func clean(y : YearInput) : YearInput {
@@ -66,17 +66,19 @@ module {
 
   /// The problem with a (cleaned) year, or null.
   public func validate(y : YearInput) : ?Text {
-    if (y.year < MIN_YEAR or y.year > MAX_YEAR) return ?"Tax year must be 1950 to 2100";
-    if (tooBig(y.marketValueCents))   return ?"Market value is over $1,000,000,000";
-    if (tooBig(y.assessedValueCents)) return ?"Assessed value is over $1,000,000,000";
-    if (tooBig(y.taxableValueCents))  return ?"Taxable value is over $1,000,000,000";
-    if (y.petitionDeadline != "") {
-      if (not Insurance.isDateFrom(y.petitionDeadline, MIN_YEAR))
-        return ?"Petition deadline must be a real date written YYYY-MM-DD";
-      if (not y.petitionDeadline.startsWith(#text(y.year.toText() # "-")))
-        return ?"The petition deadline must be in the tax year it's for";
+    if y.year < MIN_YEAR or y.year > MAX_YEAR { return ?"Tax year must be 1950 to 2100" };
+    if tooBig(y.marketValueCents) { return ?"Market value is over $1,000,000,000" };
+    if tooBig(y.assessedValueCents) { return ?"Assessed value is over $1,000,000,000" };
+    if tooBig(y.taxableValueCents) { return ?"Taxable value is over $1,000,000,000" };
+    if y.petitionDeadline != "" {
+      if not Insurance.isDateFrom(y.petitionDeadline, MIN_YEAR) {
+        return ?"Petition deadline must be a real date written YYYY-MM-DD"
+      };
+      if not y.petitionDeadline.startsWith(#text(y.year.toText() # "-")) {
+        return ?"The petition deadline must be in the tax year it's for"
+      }
     };
-    if (y.notes.size() > MAX_NOTES) return ?"Notes are over 1,000 characters";
+    if y.notes.size() > MAX_NOTES { return ?"Notes are over 1,000 characters" };
     null
   };
 
@@ -89,5 +91,5 @@ module {
 
   public func pulseYear(y : Year) : PulseYear {
     { year = y.year; exemption = y.exemption; petitionDeadline = y.petitionDeadline }
-  };
-};
+  }
+}

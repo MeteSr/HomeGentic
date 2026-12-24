@@ -11,44 +11,44 @@
  * for balances and conversion state.
  */
 
-import Array     "mo:core/Array";
-import Iter      "mo:core/Iter";
-import Map       "mo:core/Map";
-import Nat       "mo:core/Nat";
-import Option    "mo:core/Option";
+import Array "mo:core/Array";
+import Iter "mo:core/Iter";
+import Map "mo:core/Map";
+import Nat "mo:core/Nat";
+import Option "mo:core/Option";
 import Principal "mo:core/Principal";
-import Result    "mo:core/Result";
-import Text      "mo:core/Text";
-import Time      "mo:core/Time";
+import Result "mo:core/Result";
+import Text "mo:core/Text";
+import Time "mo:core/Time";
 import RateLimit "../shared/RateLimit";
 import Admin "../shared/Admin";
 import Canisters "../shared/Canisters";
 import Inspect "../shared/Inspect";
 import Errors "../shared/Errors";
 
-persistent actor Referrals {
+actor Referrals {
 
   // ─── Types ────────────────────────────────────────────────────────────────────
 
   public type Referral = {
-    referrer    : Text;   // Principal as text
-    referee     : Text;
-    code        : Text;
-    referredAt  : Int;
-    convertedAt : ?Int;
+    referrer : Text; // Principal as text
+    referee : Text;
+    code : Text;
+    referredAt : Int;
+    convertedAt : ?Int
   };
 
   public type Error = Errors.Common or {
     #AlreadyReferred;
     #SelfReferral;
     #CodeNotFound;
-    #AlreadyConverted;
+    #AlreadyConverted
   };
 
   public type Stats = {
-    totalCodes     : Nat;
+    totalCodes : Nat;
     totalReferrals : Nat;
-    totalConverted : Nat;
+    totalConverted : Nat
   };
 
   // ─── State ────────────────────────────────────────────────────────────────────
@@ -79,7 +79,7 @@ persistent actor Referrals {
   private transient let MAX_CALLS_PER_MIN : Nat = 10;
 
   private func tryConsumeSlot(caller : Principal) : Bool {
-    if (isAdmin(caller)) return true;
+    if isAdmin(caller) { return true };
     RateLimit.tryConsume(callLimits, caller.toText(), Time.now(), MAX_CALLS_PER_MIN)
   };
 
@@ -105,25 +105,25 @@ persistent actor Referrals {
       #setBootstrapNonce : Any;
       #setPaymentCanisterId : Any;
       #unpause : Any;
-      #useReferralCode : Any;
-    };
+      #useReferralCode : Any
+    }
   }) : Bool {
     // CD-19 (cycle-drain audit 2026-12-16; every plain query since 2026-12-17):
     // clients call these as queries, which cost us nothing. Sent as an update,
     // one would run on every replica at our expense, so it is refused here.
     switch msg {
-      case (#getMyReferrals _ or #getCreditBalance _ or #metrics _) return false;
-      case _ {};
+      case #getMyReferrals(_) or #getCreditBalance(_) or #metrics(_) { return false }
+      case _ {}
     };
     // CD-26: 64 KiB for methods that take free text, records or lists, 8 KiB
     // for the rest (scripts/ci/inspect-gate.mjs sorts them by parameter type).
     let max = switch msg {
-      case _ Inspect.MAX_SMALL_ARG_BYTES;
+      case _ { Inspect.MAX_SMALL_ARG_BYTES }
     };
-    if (not Inspect.accept(caller, arg, max)) return false;
-    switch (msg) {
-      case (#addAdmin _) true;
-      case _ { isAdmin(caller) or caller.isController() };
+    if not Inspect.accept(caller, arg, max) { return false };
+    switch msg {
+      case #addAdmin(_) { true }
+      case _ { isAdmin(caller) or caller.isController() }
     }
   };
 
@@ -137,10 +137,10 @@ persistent actor Referrals {
   private func padNum(n : Nat) : Text {
     let s = n.toText();
     let len = Text.size(s);
-    if (len >= 6) { s } else {
+    if len >= 6 { s } else {
       var pad = s;
       var i = len;
-      while (i < 6) { pad := "0" # pad; i += 1 };
+      while i < 6 { pad := "0" # pad; i += 1 };
       pad
     }
   };
@@ -151,82 +151,82 @@ persistent actor Referrals {
   };
 
   private func requireActive(caller : Principal) : Result.Result<(), Error> {
-    if (caller.isAnonymous()) return #err(#NotAuthorized);
-    if (Admin.pausedNow(paused, pauseExpiryNs, Time.now())) return #err(#Paused);
-    if (not tryConsumeSlot(caller)) return #err(#RateLimited);
+    if caller.isAnonymous() { return #err(#NotAuthorized) };
+    if Admin.pausedNow(paused, pauseExpiryNs, Time.now()) { return #err(#Paused) };
+    if not tryConsumeSlot(caller) { return #err(#RateLimited) };
     #ok(())
   };
 
   private func addCredit(p : Text, amount : Nat) {
     let current = credits.get(p).get(0);
-    credits.add(p, current + amount);
+    credits.add(p, current + amount)
   };
 
   // ─── Public API ───────────────────────────────────────────────────────────────
 
   /// Get (or lazily create) the caller's unique referral code.
   /// L6: the anonymous principal gets no code (it would be a shared identity).
-  public shared(msg) func getMyCode() : async Text {
-    if (msg.caller.isAnonymous()) return "";
+  public shared (msg) func getMyCode() : async Text {
+    if msg.caller.isAnonymous() { return "" };
     let key = msg.caller.toText();
-    switch (referrerCode.get(key)) {
-      case (?code) code;
+    switch referrerCode.get(key) {
+      case ?code { code }
       case null {
-        switch (requireActive(msg.caller)) { case (#err _) return ""; case _ {} };
+        switch requireActive(msg.caller) { case #err(_) { return "" } case _ {} };
         let code = makeCode();
         referrerCode.add(key, code);
         codeOwner.add(code, key);
         code
-      };
+      }
     }
   };
 
   /// Record that the caller is signing up via `code`.
   /// Call once during onboarding — idempotent error if already referred.
-  public shared(msg) func useReferralCode(code : Text) : async Result.Result<(), Error> {
-    switch (requireActive(msg.caller)) { case (#err(e)) return #err(e); case _ {} };
+  public shared (msg) func useReferralCode(code : Text) : async Result.Result<(), Error> {
+    switch requireActive(msg.caller) { case #err(e) { return #err(e) } case _ {} };
     let callerId = msg.caller.toText();
 
-    if (Text.size(code) == 0) return #err(#InvalidInput("code cannot be empty"));
-    if (Text.size(code) > 32) return #err(#InvalidInput("code too long"));
+    if Text.size(code) == 0 { return #err(#InvalidInput("code cannot be empty")) };
+    if Text.size(code) > 32 { return #err(#InvalidInput("code too long")) };
 
     // Resolve the referrer
-    let referrer = switch (codeOwner.get(code)) {
-      case null    return #err(#CodeNotFound);
-      case (?r)    r;
+    let referrer = switch codeOwner.get(code) {
+      case null { return #err(#CodeNotFound) }
+      case ?r { r }
     };
 
-    if (referrer == callerId) return #err(#SelfReferral);
+    if referrer == callerId { return #err(#SelfReferral) };
 
     // Only allow one referral per referee
-    if (Option.isSome(referralOf.get(callerId))) {
-      return #err(#AlreadyReferred);
+    if Option.isSome(referralOf.get(callerId)) {
+      return #err(#AlreadyReferred)
     };
 
     // L6: a code can only be attached at onboarding, i.e. while the caller is
     // not on a paid plan. Otherwise an existing subscriber could attach a code
     // before a renewal (payment calls markConverted on every paid activation).
-    if (Text.size(paymentCanisterId) > 0 and not isAdmin(msg.caller)) {
+    if Text.size(paymentCanisterId) > 0 and not isAdmin(msg.caller) {
       let pay = Canisters.payment(paymentCanisterId);
-      let tier = try { await pay.getTierForPrincipal(msg.caller) } catch (_) {
+      let tier = try { await pay.getTierForPrincipal(msg.caller) } catch _ {
         return #err(#Unavailable("Could not verify subscription status; try again later"))
       };
-      switch (tier) {
-        case (#Free or #ContractorFree) {};
-        case _ { return #err(#InvalidInput("Referral codes can only be used before your first paid subscription")) };
+      switch tier {
+        case #Free or #ContractorFree {}
+        case _ { return #err(#InvalidInput("Referral codes can only be used before your first paid subscription")) }
       };
       // Re-check after the await (TOCTOU): one referral per referee.
-      if (Option.isSome(referralOf.get(callerId))) {
-        return #err(#AlreadyReferred);
-      };
+      if Option.isSome(referralOf.get(callerId)) {
+        return #err(#AlreadyReferred)
+      }
     };
 
     let r : Referral = {
       referrer;
-      referee    = callerId;
+      referee = callerId;
       code;
       referredAt = Time.now();
-      convertedAt = null;
+      convertedAt = null
     };
     referralOf.add(callerId, r);
     #ok(())
@@ -235,42 +235,42 @@ persistent actor Referrals {
   /// Mark a referee as converted (first paid month complete).
   /// Awards $10 credit to both referrer and referee.
   /// Must be called by the registered payment canister.
-  public shared(msg) func markConverted(referee : Principal) : async Result.Result<(), Error> {
+  public shared (msg) func markConverted(referee : Principal) : async Result.Result<(), Error> {
     let caller = msg.caller.toText();
-    if (caller != paymentCanisterId and not isAdmin(msg.caller)) {
-      return #err(#NotAuthorized);
+    if caller != paymentCanisterId and not isAdmin(msg.caller) {
+      return #err(#NotAuthorized)
     };
 
     let refText = referee.toText();
-    switch (referralOf.get(refText)) {
-      case null   return #err(#CodeNotFound);
-      case (?r) {
-        if (Option.isSome(r.convertedAt)) return #err(#AlreadyConverted);
+    switch referralOf.get(refText) {
+      case null { return #err(#CodeNotFound) }
+      case ?r {
+        if Option.isSome(r.convertedAt) { return #err(#AlreadyConverted) };
         let updated : Referral = {
-          referrer    = r.referrer;
-          referee     = r.referee;
-          code        = r.code;
-          referredAt  = r.referredAt;
-          convertedAt = ?Time.now();
+          referrer = r.referrer;
+          referee = r.referee;
+          code = r.code;
+          referredAt = r.referredAt;
+          convertedAt = ?Time.now()
         };
         referralOf.add(refText, updated);
         addCredit(r.referrer, CREDIT_CENTS);
-        addCredit(r.referee,  CREDIT_CENTS);
+        addCredit(r.referee, CREDIT_CENTS);
         #ok(())
-      };
+      }
     }
   };
 
   /// All referrals made by the caller (people who used their code).
-  public shared query(msg) func getMyReferrals() : async [Referral] {
+  public shared query (msg) func getMyReferrals() : async [Referral] {
     let callerId = msg.caller.toText();
     let all = referralOf.values().toArray();
     all.filter(func(r) { r.referrer == callerId })
   };
 
   /// Credit balance in cents (1000 = $10.00).
-  public shared query(msg) func getCreditBalance() : async Nat {
-    if (msg.caller.isAnonymous()) return 0;
+  public shared query (msg) func getCreditBalance() : async Nat {
+    if msg.caller.isAnonymous() { return 0 };
     let key = msg.caller.toText();
     credits.get(key).get(0)
   };
@@ -279,28 +279,28 @@ persistent actor Referrals {
 
   /// Admin only. Returns #NotAuthorized instead of an assert trap, so a
   /// refused call says why (canister-security skill).
-  public shared(msg) func setPaymentCanisterId(id : Text) : async Result.Result<(), Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
+  public shared (msg) func setPaymentCanisterId(id : Text) : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     paymentCanisterId := id;
     #ok(())
   };
 
   /// H-20: Set the one-time bootstrap nonce before calling addAdmin() the first time.
   /// Ignored once adminInitialized = true, and can only be set once.
-  public shared(msg) func setBootstrapNonce(nonce: Text) : async () {
-    if (Admin.canSetNonce(msg.caller, adminInitialized, bootstrapNonce)) bootstrapNonce := ?nonce;
+  public shared (msg) func setBootstrapNonce(nonce : Text) : async () {
+    if Admin.canSetNonce(msg.caller, adminInitialized, bootstrapNonce) { bootstrapNonce := ?nonce }
   };
 
   /// First call requires the bootstrap nonce (H-20); subsequent calls require an existing admin.
-  public shared(msg) func addAdmin(p : Principal, nonce : Text) : async Result.Result<(), Text> {
-    switch (Admin.authorizeAdd(adminInitialized, isAdmin(msg.caller), bootstrapNonce, nonce)) {
-      case (#denied)    { return #err("unauthorized") };
-      case (#bootstrap) { bootstrapNonce := null };  // the nonce is single use
-      case (#admin)     {};
+  public shared (msg) func addAdmin(p : Principal, nonce : Text) : async Result.Result<(), Text> {
+    switch Admin.authorizeAdd(adminInitialized, isAdmin(msg.caller), bootstrapNonce, nonce) {
+      case #denied { return #err("unauthorized") }
+      case #bootstrap { bootstrapNonce := null } // the nonce is single use
+      case #admin {}
     };
     let t = p.toText();
-    if (Option.isNull(adminList.find(func(a) { a == t }))) {
-      adminList := adminList.concat([t]);
+    if Option.isNull(adminList.find(func(a) { a == t })) {
+      adminList := adminList.concat([t])
     };
     adminInitialized := true;
     #ok(())
@@ -309,25 +309,25 @@ persistent actor Referrals {
   /// Removes an admin, so a leaked or departed admin key can be revoked
   /// (canister-security pitfall 8). Refuses to remove the last admin, which
   /// would leave the canister with no one to manage it.
-  public shared(msg) func removeAdmin(p : Principal) : async Result.Result<(), Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
+  public shared (msg) func removeAdmin(p : Principal) : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     let t = p.toText();
     let rest = adminList.filter(func(a) { a != t });
-    if (rest.size() == 0) return #err(#InvalidInput("Can't remove the last admin"));
+    if rest.size() == 0 { return #err(#InvalidInput("Can't remove the last admin")) };
     adminList := rest;
     #ok(())
   };
 
-  public shared(msg) func pause(durationSeconds : ?Nat) : async Result.Result<(), Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
+  public shared (msg) func pause(durationSeconds : ?Nat) : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     paused := true;
     pauseExpiryNs := Admin.pauseExpiry(durationSeconds, Time.now());
     #ok(())
   };
 
-  public shared(msg) func unpause() : async Result.Result<(), Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
-    paused        := false;
+  public shared (msg) func unpause() : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    paused := false;
     pauseExpiryNs := null;
     #ok(())
   };
@@ -337,11 +337,11 @@ persistent actor Referrals {
   public query func metrics() : async Stats {
     let all = referralOf.values().toArray();
     {
-      totalCodes     = codeCounter;
+      totalCodes = codeCounter;
       totalReferrals = all.size();
       totalConverted = all.filter(func(r) {
         Option.isSome(r.convertedAt)
-      }).size();
+      }).size()
     }
   };
 
@@ -350,7 +350,7 @@ persistent actor Referrals {
   /// Re-read sibling IDs from icp-cli's PUBLIC_CANISTER_ID:<name> variables;
   /// see Canisters.envId. Runs on install and on every upgrade.
   func syncCanisterIds<system>() {
-    paymentCanisterId := Canisters.envId<system>("payment", paymentCanisterId);
+    paymentCanisterId := Canisters.envId<system>("payment", paymentCanisterId)
   };
-  syncCanisterIds<system>();
+  syncCanisterIds<system>()
 }

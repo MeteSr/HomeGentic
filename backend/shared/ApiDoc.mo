@@ -19,5 +19,5 @@ module {
     "- **Admin methods:** methods for administrators, relays and other HomeGentic canisters (`pause`, `addAdmin`, `set...CanisterId`, `relay...`, `add...Relay`, `addTrustedCanister`, `addNotifier` and similar) return `#NotAuthorized` for ordinary users.\n" #
     "- **deleteMyData:** every canister has `deleteMyData()`. It permanently deletes the caller's data in that canister and cannot be undone; jobs on a home the caller doesn't own (sold, managed or worked on) stay on that home's record. It is part of account deletion, which the user normally does from Settings in the web app.\n" #
     "- **Not here:** photos and documents, AI chat, payments, and sign-in live outside these canisters and can't be reached through them.\n\n"
-  };
-};
+  }
+}

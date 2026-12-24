@@ -12,6 +12,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
 import { resolve } from "path";
+import { canisterSource } from "../helpers/canisterSource";
 
 const ROOT = resolve(__dirname, "../../../../");
 
@@ -20,7 +21,7 @@ function read(rel: string): string {
 }
 
 describe("14.4.3: report canister schema versioning", () => {
-  const canister = read("backend/report/main.mo");
+  const canister = canisterSource("report");
 
   it("ReportSnapshot type includes schemaVersion: ?Nat", () => {
     expect(canister).toMatch(/schemaVersion\s*:\s*\?Nat/);

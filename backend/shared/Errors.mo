@@ -36,6 +36,6 @@ module {
     #InvalidInput : Text;
     #Paused;
     #RateLimited;
-    #Unavailable : Text;
-  };
-};
+    #Unavailable : Text
+  }
+}

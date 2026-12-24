@@ -8,5 +8,5 @@ module {
   type OldActor = { zipIndex : Map.Map<Text, [Principal]> };
   type NewActor = {};
 
-  public func migration(_ : OldActor) : NewActor { {} };
-};
+  public func migration(_ : OldActor) : NewActor { {} }
+}

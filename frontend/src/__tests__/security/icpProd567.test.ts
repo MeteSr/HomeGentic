@@ -2,7 +2,7 @@
  * TDD — PROD.5 / PROD.6 / PROD.7
  *
  * PROD.5  deploy.sh builds frontend and deploys the frontend canister
- * PROD.6  all backend canisters use `persistent actor` + mo:core/Map (no preupgrade needed)
+ * PROD.6  all backend canisters are plain moc 2 actors (every field persists) with no upgrade hooks
  * PROD.7  deploy.sh wires addAdmin for every canister that has the method
  *         (auth is excluded — its deployer is set atomically via --argument at install time)
  */
@@ -10,6 +10,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "fs";
 import { resolve } from "path";
+import { canisterSource } from "../helpers/canisterSource";
 
 const ROOT = resolve(__dirname, "../../../../");
 
@@ -56,16 +57,16 @@ describe("PROD.5 — deploy.sh includes frontend build and deploy", () => {
   });
 });
 
-// ── PROD.6 — all canisters use persistent actor (no preupgrade needed) ────────
+// ── PROD.6 — all canisters are moc 2 actors with no upgrade hooks ─────────────
 
-describe("PROD.6 — all backend canisters use persistent actor", () => {
-  // `persistent actor` makes ALL module-level vars implicitly stable.
-  // mo:core/Map is a functional B-tree that lives in stable memory natively.
-  // Neither requires a `system func preupgrade()` — the upgrade is safe as-is.
+describe("PROD.6 — all backend canisters are moc 2 actors with no upgrade hooks", () => {
+  // On moc 2 every actor field is stable unless `transient` (the `persistent`
+  // keyword is redundant, motoko-commandments 2), and stable state comes from
+  // the migration chain, so no `preupgrade`/`postupgrade` hook is needed.
 
   const backendDirs = readdirSync(resolve(ROOT, "backend")).filter((d) => {
     try {
-      readFileSync(resolve(ROOT, "backend", d, "main.mo"), "utf-8");
+      canisterSource(d);
       return true;
     } catch {
       return false;
@@ -77,15 +78,16 @@ describe("PROD.6 — all backend canisters use persistent actor", () => {
   });
 
   for (const dir of backendDirs) {
-    it(`backend/${dir}/main.mo uses 'persistent actor'`, () => {
-      const src = readFileSync(resolve(ROOT, "backend", dir, "main.mo"), "utf-8");
-      expect(src).toMatch(/^persistent actor/m);
+    it(`backend/${dir}/main.mo is a plain actor with no upgrade hooks`, () => {
+      const src = canisterSource(dir);
+      expect(src).toMatch(/^actor/m);
+      expect(src).not.toMatch(/system\s+func\s+(pre|post)upgrade/);
     });
   }
 
   it("no canister imports mo:base/HashMap (heap-allocated, would need preupgrade)", () => {
     for (const dir of backendDirs) {
-      const src = readFileSync(resolve(ROOT, "backend", dir, "main.mo"), "utf-8");
+      const src = canisterSource(dir);
       // mo:base/HashMap is the old heap-allocated HashMap that loses state on upgrade
       // mo:core/Map is a stable B-tree — safe without preupgrade
       expect(
@@ -186,7 +188,7 @@ describe("PROD.8 — property/quote/photo/bills read the caller's tier live from
 
   for (const canister of ["property", "quote", "photo", "bills"]) {
     it(`${canister}/main.mo reads the tier via getTierForPrincipal and keeps no local tier cache`, () => {
-      const src = read(`backend/${canister}/main.mo`);
+      const src = canisterSource(canister);
       expect(src).toContain("getTierForPrincipal(");
       expect(src).not.toMatch(/tierGrants/);
       expect(src).not.toMatch(/func setTier\(/);
@@ -198,7 +200,7 @@ describe("PROD.8 — property/quote/photo/bills read the caller's tier live from
   }
 
   it("payment/main.mo no longer pushes tiers to other canisters", () => {
-    const src = read("backend/payment/main.mo");
+    const src = canisterSource("payment");
     expect(src).not.toContain("propagateTier");
     expect(src).not.toContain("setTierCanisterIds");
     expect(deploy()).not.toContain("setTierCanisterIds");
@@ -217,7 +219,7 @@ describe("SEC.2 — updateCallLimits declared as stable let in every canister", 
 
   const backendDirs = readdirSync(resolve(ROOT, "backend")).filter((d) => {
     try {
-      readFileSync(resolve(ROOT, "backend", d, "main.mo"), "utf-8");
+      canisterSource(d);
       return true;
     } catch {
       return false;
@@ -226,7 +228,7 @@ describe("SEC.2 — updateCallLimits declared as stable let in every canister", 
 
   it("every canister that declares updateCallLimits uses stable 'private let' (not transient)", () => {
     for (const dir of backendDirs) {
-      const src = readFileSync(resolve(ROOT, "backend", dir, "main.mo"), "utf-8");
+      const src = canisterSource(dir);
       if (!src.includes("updateCallLimits")) continue;
       expect(
         src,
@@ -237,7 +239,7 @@ describe("SEC.2 — updateCallLimits declared as stable let in every canister", 
 
   it("every canister that declares updateCallLimits uses 'let' not 'var' (Map is mutated in-place)", () => {
     for (const dir of backendDirs) {
-      const src = readFileSync(resolve(ROOT, "backend", dir, "main.mo"), "utf-8");
+      const src = canisterSource(dir);
       if (!src.includes("updateCallLimits")) continue;
       expect(
         src,
@@ -260,7 +262,7 @@ describe("SEC.1 — Principal.isAnonymous guard in every update-capable canister
 
   const backendDirs = readdirSync(resolve(ROOT, "backend")).filter((d) => {
     try {
-      readFileSync(resolve(ROOT, "backend", d, "main.mo"), "utf-8");
+      canisterSource(d);
       return true;
     } catch {
       return false;
@@ -278,7 +280,7 @@ describe("SEC.1 — Principal.isAnonymous guard in every update-capable canister
 
   for (const canister of CANISTERS_WITH_UPDATE_FUNCS) {
     it(`backend/${canister}/main.mo rejects the anonymous principal`, () => {
-      const src = readFileSync(resolve(ROOT, "backend", canister, "main.mo"), "utf-8");
+      const src = canisterSource(canister);
       expect(
         src,
         `backend/${canister}/main.mo must call Principal.isAnonymous`
@@ -288,7 +290,7 @@ describe("SEC.1 — Principal.isAnonymous guard in every update-capable canister
 
   it("every canister that has a requireActive(caller) guard includes isAnonymous check", () => {
     for (const dir of backendDirs) {
-      const src = readFileSync(resolve(ROOT, "backend", dir, "main.mo"), "utf-8");
+      const src = canisterSource(dir);
       // If a canister has requireActive(caller : Principal), the isAnonymous guard
       // must appear inside that function (not just at individual call sites).
       if (/requireActive\(caller\s*:\s*Principal\)/.test(src)) {
@@ -320,7 +322,7 @@ describe("H-20 — every canister with an admin bootstrap requires a nonce", () 
 
   for (const canister of NONCE_GATED_CANISTERS) {
     it(`backend/${canister}/main.mo declares a bootstrapNonce guard`, () => {
-      const src = read(`backend/${canister}/main.mo`);
+      const src = canisterSource(canister);
       expect(
         src,
         `backend/${canister}/main.mo must declare a bootstrapNonce state var`
@@ -332,17 +334,17 @@ describe("H-20 — every canister with an admin bootstrap requires a nonce", () 
     });
 
     it(`backend/${canister}/main.mo's addAdmin/initAdmins consumes the nonce before the first grant`, () => {
-      const src = read(`backend/${canister}/main.mo`);
+      const src = canisterSource(canister);
       // The bootstrap branch must check the nonce and consume it (set to null)
       // rather than granting admin on an unconditioned first call.
       expect(
         src,
         `backend/${canister}/main.mo must compare the caller-supplied nonce against bootstrapNonce`
-      ).toMatch(/if\s*\(nonce\s*!=\s*n\)|nonce\s*==\s*n|Admin\.(?:authorizeAdd|nonceMatches)\([^;]{0,80}?bootstrapNonce,\s*nonce\)/);
+      ).toMatch(/if\s*\(nonce\s*!=\s*n\)|nonce\s*==\s*n|Admin\.(?:authorizeAdd|nonceMatches)\([^;]{0,80}?(?:bootstrapNonce|readBootstrapNonce\(\)),\s*nonce\)/);
       expect(
         src,
         `backend/${canister}/main.mo must consume the nonce (set bootstrapNonce := null) after use`
-      ).toMatch(/bootstrapNonce\s*:=\s*null/);
+      ).toMatch(/bootstrapNonce\s*:=\s*null|writeBootstrapNonce\(null\)/);
     });
   }
 });
@@ -359,7 +361,7 @@ describe("SEC.3 — inspect_message cycle-drain mitigation (advisory)", () => {
   //
   const backendDirs = readdirSync(resolve(ROOT, "backend")).filter((d) => {
     try {
-      readFileSync(resolve(ROOT, "backend", d, "main.mo"), "utf-8");
+      canisterSource(d);
       return true;
     } catch {
       return false;
@@ -367,7 +369,7 @@ describe("SEC.3 — inspect_message cycle-drain mitigation (advisory)", () => {
   });
 
   const readCanister = (name: string) =>
-    readFileSync(resolve(ROOT, "backend", name, "main.mo"), "utf-8");
+    canisterSource(name);
 
   it("backend/auth/main.mo implements inspect to reject anonymous/empty-payload calls", () => {
     const src = readCanister("auth");
@@ -394,7 +396,7 @@ describe("SEC.3 — inspect_message cycle-drain mitigation (advisory)", () => {
 
   it("advisory — count of canisters with inspect (track adoption progress)", () => {
     const withInspect = backendDirs.filter((d) => {
-      const src = readFileSync(resolve(ROOT, "backend", d, "main.mo"), "utf-8");
+      const src = canisterSource(d);
       return /system\s+func\s+inspect/.test(src);
     });
     // Every canister has one since CD-5 (2026-11-01).

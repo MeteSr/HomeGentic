@@ -38,8 +38,8 @@ module {
   /// Counts one call and returns true while today's count is under `max`.
   public func take(b : DailyBudget, now : Int, max : Nat) : Bool {
     let day = now / DAY_NS;
-    if (day != b.day) { b.day := day; b.used := 0 };
-    if (b.used >= max) return false;
+    if day != b.day { b.day := day; b.used := 0 };
+    if b.used >= max { return false };
     b.used += 1;
     true
   };
@@ -48,5 +48,5 @@ module {
   /// attaching `fee` (as report.attest checks). Attaching more than the
   /// balance traps, and a canister drained to its freezing threshold stops
   /// answering everyone.
-  public func affordable(balance : Nat, fee : Nat) : Bool { balance >= 2 * fee };
-};
+  public func affordable(balance : Nat, fee : Nat) : Bool { balance >= 2 * fee }
+}

@@ -4,7 +4,7 @@
 /// "insufficient_funds" or "trap" (the call is rejected).
 import Array "mo:core/Array";
 
-persistent actor {
+actor {
   type Account = { owner : Principal; subaccount : ?Blob };
   type TransferFromArgs = {
     spender_subaccount : ?Blob;
@@ -13,7 +13,7 @@ persistent actor {
     amount : Nat;
     fee : ?Nat;
     memo : ?Blob;
-    created_at_time : ?Nat64;
+    created_at_time : ?Nat64
   };
   type TransferFromError = {
     #BadFee : { expected_fee : Nat };
@@ -24,7 +24,7 @@ persistent actor {
     #CreatedInFuture : { ledger_time : Nat64 };
     #Duplicate : { duplicate_of : Nat };
     #TemporarilyUnavailable;
-    #GenericError : { error_code : Nat; message : Text };
+    #GenericError : { error_code : Nat; message : Text }
   };
   public type Call = { caller : Principal; from : Principal; to : Principal; amount : Nat; fee : ?Nat };
 
@@ -38,9 +38,9 @@ persistent actor {
     let call : Call = { caller = msg.caller; from = a.from.owner; to = a.to.owner; amount = a.amount; fee = a.fee };
     // A trap rolls this call back, so a rejected transfer leaves no record.
     calls := calls.concat([call]);
-    if (mode == "trap") { assert false };
-    if (mode == "insufficient_allowance") return #Err(#InsufficientAllowance { allowance = 1 });
-    if (mode == "insufficient_funds") return #Err(#InsufficientFunds { balance = 2 });
+    if mode == "trap" { assert false };
+    if mode == "insufficient_allowance" { return #Err(#InsufficientAllowance { allowance = 1 }) };
+    if mode == "insufficient_funds" { return #Err(#InsufficientFunds { balance = 2 }) };
     #Ok(1)
-  };
-};
+  }
+}

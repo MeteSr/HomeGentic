@@ -76,5 +76,5 @@ module {
     "- `completeSuccessionClaim(claimId)`: the claimant takes over the home record, only once the claim is approved and 30 days have passed since it was opened. Like a claimed transfer, the previous household loses access and it can't be reversed; unlike one, the claimant keeps the household's insurance, claims, inventory, house guide, warranty, mortgage and tax records and its personal documents. This passes on the HomeGentic record only: it doesn't transfer the property or act in any estate or probate matter.\n" #
     "- Ownership transfers (`initiateTransfer`, `claimTransfer`, `cancelTransfer`) hand the home and its record to a new owner. The previous household's closing, title, deed, insurance, HOA and other personal documents, and its insurance-claim and inventory photos, stay private to whoever uploaded them; work records, job photos, utility bills and HOA dues go with the home. The mortgage, home insurance, property tax and other regular costs the previous owner entered are deleted, and their report links and listing for the home end. A successor who completes a succession claim inherits everything, personal documents and regular costs included; the previous owner's report links and listing still end. A transfer can't be reversed once claimed.\n\n" #
     Shared.common()
-  };
-};
+  }
+}

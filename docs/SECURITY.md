@@ -36,7 +36,7 @@ private transient var updateCallLimits : Map.Map<Text, (Nat, Int)> = Map.empty()
 ```
 
 SEC.2 tests assert that no canister uses bare `var updateCallLimits` (which
-would persist across upgrades in a `persistent actor`).
+would persist across upgrades in a persistent actor).
 
 **Known limitation — window resets on upgrade (H-2):** Because
 `updateCallLimits` is `transient`, every canister upgrade clears all
@@ -132,7 +132,7 @@ Map.delete(activeSubscribers, Text.compare, callerKey);
 
 ## Canister Upgrade Safety
 
-All canisters use `persistent actor` — the Motoko compiler makes every
+All canisters are persistent actors (every actor is, on moc 2) — the Motoko compiler makes every
 module-level variable implicitly stable. No `preupgrade`/`postupgrade` hooks
 are needed (and none exist). The SEC.6/PROD.6 test suite verifies this.
 

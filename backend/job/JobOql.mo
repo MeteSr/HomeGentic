@@ -28,11 +28,11 @@ module {
       { name = "homeownerSigned"; typeName = #bool; nullable = false; description = "The homeowner has signed" },
       { name = "contractorSigned"; typeName = #bool; nullable = false; description = "The contractor has signed" },
       { name = "costCategory"; typeName = #text; nullable = true; description = "The owner's own mark for their improvements record: Improvement or Repair (a note for their tax preparer, not a tax determination)" },
-    ];
+    ]
   };
 
   public let ENTITIES : [Oql.Entity] = [JOBS];
 
   /// Most homes one query reads. Pro allows 20 homes.
-  public let MAX_HOMES : Nat = 20;
-};
+  public let MAX_HOMES : Nat = 20
+}

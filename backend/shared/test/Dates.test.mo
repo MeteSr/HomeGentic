@@ -21,4 +21,4 @@ assert Dates.yearOf(1_709_164_800 * s) == 2024; // 2024-02-29
 assert Dates.yearOf(1_735_689_600 * s) == 2025; // 2025-01-01
 // 2100 is not a leap year: 2100-12-31 and 2101-01-01
 assert Dates.yearOf(4_133_894_400 * s) == 2100;
-assert Dates.yearOf(4_133_980_800 * s) == 2101;
+assert Dates.yearOf(4_133_980_800 * s) == 2101

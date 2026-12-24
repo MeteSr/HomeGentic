@@ -11,7 +11,7 @@
 //   legitimately take: `small` when every parameter is a scalar, an ID-like
 //   Text, or a variant with no payloads (8 KiB, Inspect.MAX_SMALL_ARG_BYTES),
 //   `large` otherwise (free text, records, lists: 64 KiB, Inspect.MAX_ARG_BYTES).
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -107,8 +107,25 @@ function smallType(type, paramName, src, seen = new Set()) {
   return false;
 }
 
+/**
+ * A canister's public methods live in main.mo and in its mixins/*.mo files;
+ * its types in Types.mo (main.mo keeps aliases to them).
+ */
+export function canisterSource(canister) {
+  const dir = join(ROOT, "backend", canister);
+  const read = (f) => readFileSync(join(dir, f), "utf8");
+  const mixins = existsSync(join(dir, "mixins"))
+    ? readdirSync(join(dir, "mixins"))
+        .filter((f) => f.endsWith(".mo"))
+        .sort()
+        .map((f) => read(join("mixins", f)))
+    : [];
+  const types = existsSync(join(dir, "Types.mo")) ? read("Types.mo") : "";
+  return { src: [read("main.mo"), ...mixins].join("\n"), typeSrc: `${types}\n${read("main.mo")}` };
+}
+
 export function analyse(canister) {
-  const src = readFileSync(join(ROOT, "backend", canister, "main.mo"), "utf8");
+  const { src, typeSrc } = canisterSource(canister);
   const plainQueries = [];
   const composite = [];
   const small = [];
@@ -125,7 +142,7 @@ export function analyse(canister) {
     const isSmall = params.every((p) => {
       const i = p.indexOf(":");
       if (i < 0) return false;
-      return smallType(p.slice(i + 1), p.slice(0, i).trim(), src);
+      return smallType(p.slice(i + 1).replace(/\bTypes\./g, ""), p.slice(0, i).trim(), typeSrc);
     });
     (isSmall ? small : large).push(name);
   }

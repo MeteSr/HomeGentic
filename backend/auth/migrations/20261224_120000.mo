@@ -5,13 +5,13 @@ import Map "mo:core/Map";
 // maps and nothing has written them since, so no session is lost; the
 // postupgrade hook that re-keyed them by token hash is gone.
 module {
-  type AgentSession = {expiresAt : Int; owner : Principal};
+  type AgentSession = { expiresAt : Int; owner : Principal };
 
   type OldActor = {
     agentSessions : Map.Map<Text, AgentSession>;
-    agentSessionByOwner : Map.Map<Principal, Text>;
+    agentSessionByOwner : Map.Map<Principal, Text>
   };
   type NewActor = {};
 
-  public func migration(_ : OldActor) : NewActor { {} };
-};
+  public func migration(_ : OldActor) : NewActor { {} }
+}

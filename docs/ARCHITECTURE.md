@@ -170,8 +170,8 @@ Left out to keep the graph readable:
 
 ## Canister Map
 
-All 20 canisters use `persistent actor` (Motoko mo:core) — all variables
-are implicitly stable, so no `preupgrade`/`postupgrade` hooks are needed.
+All 20 canisters are a plain `actor` (Motoko mo:core; on moc 2 every actor is
+persistent) — all variables are implicitly stable, so no `preupgrade`/`postupgrade` hooks are needed.
 `transient var` is used for in-memory structures that should reset on upgrade
 (e.g. rate-limit sliding-window maps). Each canister exports `metrics()`,
 `pause()`, and `unpause()` for operational control.
@@ -586,21 +586,22 @@ routed at the moment.
 
 ## Data Persistence Model
 
-All canisters use `persistent actor` with `mo:core/Map` (a functional B-tree):
+All canisters are plain (persistent, on moc 2) actors with `mo:core/Map` (a B-tree):
 
 ```
-persistent actor {
+actor {
   // All vars are implicitly stable — survive upgrades automatically.
-  // No preupgrade / postupgrade hooks needed.
-  private var records : Map.Map<Text, Record> = Map.empty();
+  // No preupgrade / postupgrade hooks needed. Values come from the
+  // migration chain (backend/<c>/migrations/), not initializers.
+  private let records : Map.Map<Text, Record>;
 
-  // Exception: transient var resets on upgrade (correct for rate-limit windows)
-  private transient var updateCallLimits : Map.Map<Text, (Nat, Int)> = Map.empty();
+  // transient resets on upgrade (caches such as the vetKD public keys)
+  private transient var vetkdKeyCache : ?Blob = null;
 }
 ```
 
-`mo:core/Map` is a purely functional B-tree that lives in stable memory natively.
-Reads are O(log n); writes via `Map.add` / `Map.delete` return new tree roots.
+`mo:core/Map` is a mutable B-tree kept on the persistent heap. Reads and writes
+(`map.get`, `map.add`, `map.remove`) are O(log n) and change the map in place.
 
 Photo bytes are stored on-chain in the `photo` canister, keyed by a
 SHA-256 hash that also drives duplicate detection. See

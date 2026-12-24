@@ -61,6 +61,10 @@ jobs:
           echo "moc: $MOC_BIN"
           "$MOC_BIN" --version
 
+      - name: Motoko formatting (moc 2 syntax) and lint
+        # mops install (above) fetched the mo-fmt and lintoko that mops.toml pins.
+        run: bash scripts/ci/check-motoko-style.sh
+
       - name: Motoko unit tests
         run: bash scripts/ci/test-motoko-units.sh
 

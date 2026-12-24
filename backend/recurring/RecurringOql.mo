@@ -23,7 +23,7 @@ module {
       { name = "visitCount"; typeName = #int; nullable = false; description = "How many visits the household has logged" },
       { name = "lastVisitDate"; typeName = #text; nullable = true; description = "The latest visit logged, YYYY-MM-DD; null when none" },
       { name = "nextVisitEstimate"; typeName = #text; nullable = true; description = "For an Active service: the last visit logged (or the start date) plus the frequency, YYYY-MM-DD. An estimate from the household's own log, not an appointment with the provider; a past date means a visit hasn't been logged since. Null when Paused or Cancelled" },
-    ];
+    ]
   };
 
   public let VISITS : Oql.Entity = {
@@ -38,11 +38,11 @@ module {
       { name = "note"; typeName = #text; nullable = true; description = "The household's note on the visit" },
       { name = "serviceType"; typeName = #text; nullable = false; description = "The service's type" },
       { name = "providerName"; typeName = #text; nullable = false; description = "The service's provider" },
-    ];
+    ]
   };
 
   public let ENTITIES : [Oql.Entity] = [SERVICES, VISITS];
 
   /// Most homes one query reads. Pro allows 20 homes.
-  public let MAX_HOMES : Nat = 20;
-};
+  public let MAX_HOMES : Nat = 20
+}

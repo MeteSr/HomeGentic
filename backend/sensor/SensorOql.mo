@@ -15,7 +15,7 @@ module {
       { name = "source"; typeName = #text; nullable = false; description = "The platform: Nest, Ecobee, MoenFlo, RingAlarm, HoneywellHome, RheemEcoNet, Sense, EmporiaVue, Rachio, SmartThings, HomeAssistant, EnphaseEnvoy, TeslaPowerwall, LGThinQ, GESmartHQ, SolarEdge or Manual" },
       { name = "registeredDate"; typeName = #text; nullable = false; description = "When it was linked, YYYY-MM-DD (UTC)" },
       { name = "active"; typeName = #bool; nullable = false; description = "False once the device was unlinked" },
-    ];
+    ]
   };
 
   public let EVENTS : Oql.Entity = {
@@ -34,11 +34,11 @@ module {
       { name = "date"; typeName = #text; nullable = false; description = "Day it was reported, YYYY-MM-DD (UTC); compares correctly as text" },
       { name = "time"; typeName = #text; nullable = false; description = "When it was reported, YYYY-MM-DDTHH:MM:SSZ (UTC); sorts correctly as text" },
       { name = "jobId"; typeName = #text; nullable = true; description = "The pending job opened for a Critical event, if one was" },
-    ];
+    ]
   };
 
   public let ENTITIES : [Oql.Entity] = [DEVICES, EVENTS];
 
   /// Most homes one query reads. Pro allows 20 homes.
-  public let MAX_HOMES : Nat = 20;
-};
+  public let MAX_HOMES : Nat = 20
+}

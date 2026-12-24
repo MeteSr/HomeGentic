@@ -16,5 +16,5 @@ module {
     "- `createScheduleEntry(propertyId, systemName, taskDescription, plannedYear, plannedMonth, estimatedCostCents)`: adds a planned task. `plannedMonth` is a month number (1 = January) or null.\n" #
     "- `markCompleted(entryId)`: marks a planned task done. It doesn't create a job record. Use the job canister's `createJob` for that.\n\n" #
     Shared.common()
-  };
-};
+  }
+}

@@ -31,5 +31,5 @@ module {
     "- `agentSubmitQuote(requestId, amount, timeline, validUntil)`: scope SubmitQuote. As `submitQuote`, including the 3% referral fee for a contractor on the free plan, and only up to the most the contractor lets the agent quote. The homeowner is notified.\n" #
     "- `agentOfferVisitTimes(quoteId, slots, note)`: scope OfferVisitTimes. As `offerVisitTimes`; the homeowner still picks the time.\n\n" #
     Shared.common()
-  };
-};
+  }
+}

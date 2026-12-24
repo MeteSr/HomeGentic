@@ -5,89 +5,89 @@
  * design handoff about a live registry check), and post-transaction reviews.
  */
 
-import Array     "mo:core/Array";
-import Map       "mo:core/Map";
-import Int       "mo:core/Int";
-import Iter      "mo:core/Iter";
-import Nat       "mo:core/Nat";
-import Option    "mo:core/Option";
+import Array "mo:core/Array";
+import Map "mo:core/Map";
+import Int "mo:core/Int";
+import Iter "mo:core/Iter";
+import Nat "mo:core/Nat";
+import Option "mo:core/Option";
 import Principal "mo:core/Principal";
-import Result    "mo:core/Result";
-import Set       "mo:core/Set";
-import Text      "mo:core/Text";
-import Time      "mo:core/Time";
-import Index     "../shared/Index";
+import Result "mo:core/Result";
+import Set "mo:core/Set";
+import Text "mo:core/Text";
+import Time "mo:core/Time";
+import Index "../shared/Index";
 import RateLimit "../shared/RateLimit";
 import Admin "../shared/Admin";
 import Inspect "../shared/Inspect";
 import Errors "../shared/Errors";
 import Canisters "../shared/Canisters";
 
-persistent actor Agent {
+actor Agent {
 
   // ─── Types ──────────────────────────────────────────────────────────────────
 
   public type AgentProfile = {
-    id:                   Principal;
-    name:                 Text;
-    brokerage:            Text;
-    licenseNumber:        Text;
-    licenseState:         Text;
-    county:               Text;
-    serviceCities:        [Text];
-    bio:                  Text;
-    phone:                Text;
-    email:                Text;
-    avgDaysOnMarket:      Nat;
-    listingsLast12Months: Nat;
-    isVerified:           Bool;
-    lastVerifiedAt:       Int;   // 0 = never verified
-    cardOnFile:           Bool;
-    createdAt:            Int;
-    updatedAt:            Int;
+    id : Principal;
+    name : Text;
+    brokerage : Text;
+    licenseNumber : Text;
+    licenseState : Text;
+    county : Text;
+    serviceCities : [Text];
+    bio : Text;
+    phone : Text;
+    email : Text;
+    avgDaysOnMarket : Nat;
+    listingsLast12Months : Nat;
+    isVerified : Bool;
+    lastVerifiedAt : Int; // 0 = never verified
+    cardOnFile : Bool;
+    createdAt : Int;
+    updatedAt : Int
   };
 
   public type RegisterArgs = {
-    name:          Text;
-    brokerage:     Text;
-    licenseNumber: Text;
-    licenseState:  Text;
-    county:        Text;
-    serviceCities: [Text];
-    bio:           Text;
-    phone:         Text;
-    email:         Text;
+    name : Text;
+    brokerage : Text;
+    licenseNumber : Text;
+    licenseState : Text;
+    county : Text;
+    serviceCities : [Text];
+    bio : Text;
+    phone : Text;
+    email : Text
   };
 
   public type UpdateArgs = RegisterArgs;
 
   public type AgentReview = {
-    id:                Text;
-    agentId:           Principal;
-    reviewerPrincipal: Principal;
-    rating:            Nat;   // 1–5
-    comment:           Text;
-    transactionId:     Text;  // proposalId of the won bid
-    createdAt:         Int;
+    id : Text;
+    agentId : Principal;
+    reviewerPrincipal : Principal;
+    rating : Nat; // 1–5
+    comment : Text;
+    transactionId : Text; // proposalId of the won bid
+    createdAt : Int
   };
 
   public type AddReviewArgs = {
-    agentId:       Principal;
-    rating:        Nat;
-    comment:       Text;
-    transactionId: Text;
+    agentId : Principal;
+    rating : Nat;
+    comment : Text;
+    transactionId : Text
   };
 
   public type Error = Errors.Common or {
     #AlreadyExists;
-    #DuplicateReview;
+    #DuplicateReview
   };
 
   public type Metrics = {
-    totalAgents:    Nat;
-    verifiedAgents: Nat;
-    totalReviews:   Nat;
-    isPaused:       Bool;
+    totalAgents : Nat;
+    verifiedAgents : Nat;
+    totalReviews : Nat;
+    isPaused : Bool
   };
 
   // ─── Stable State ────────────────────────────────────────────────────────────
@@ -122,7 +122,7 @@ persistent actor Agent {
   /// owner) allowed to read agent email/phone — e.g. the Bid to List mailer.
   private var contactReaders : [Principal];
 
-  private transient let MAX_BIO_LEN     : Nat = 2000;
+  private transient let MAX_BIO_LEN : Nat = 2000;
   private transient let MAX_COMMENT_LEN : Nat = 1000;
   private transient let MAX_REVIEWS_PER_DAY : Nat = 10;
   private transient let ONE_DAY_NS : Int = 86_400_000_000_000;
@@ -165,8 +165,8 @@ persistent actor Agent {
       #setUpdateRateLimit : Any;
       #unpause : Any;
       #updateProfile : Any;
-      #verifyAgent : Any;
-    };
+      #verifyAgent : Any
+    }
   }) : Bool {
     // CD-19 (cycle-drain audit 2026-12-16; every plain query since 2026-12-17):
     // clients call these as queries, which cost us nothing. Sent as an update,
@@ -174,79 +174,79 @@ persistent actor Agent {
     switch msg {
       case (#getMyProfile _ or #getProfile _ or #getAllProfiles _ or #getProfilesByCounty _
         or #getAgentsForCity _ or #countVerifiedAgentsForCities _ or #isVerifiedAgent _
-        or #getReviews _ or #metrics _) return false;
-      case _ {};
+        or #getReviews _ or #metrics _) { return false }
+      case _ {}
     };
     // A caller that has used its per-minute update allowance is refused before
     // the ingress fee is charged. The methods would refuse it anyway.
-    if (overUpdateLimit(caller)) return false;
+    if overUpdateLimit(caller) { return false };
     // CD-26: 64 KiB for methods that take free text, records or lists, 8 KiB
     // for the rest (scripts/ci/inspect-gate.mjs sorts them by parameter type).
     let max = switch msg {
-      case (#register _ or #updateProfile _ or #addReview _ or #initAdmins _) Inspect.MAX_ARG_BYTES;
-      case _ Inspect.MAX_SMALL_ARG_BYTES;
+      case #register(_) or #updateProfile(_) or #addReview(_) or #initAdmins(_) { Inspect.MAX_ARG_BYTES }
+      case _ { Inspect.MAX_SMALL_ARG_BYTES }
     };
     Inspect.accept(caller, arg, max)
   };
 
-  private func isAdmin(caller: Principal) : Bool {
+  private func isAdmin(caller : Principal) : Bool {
     Admin.contains(adminEntries, caller)
   };
 
-  private func tryConsumeUpdateSlot(caller: Principal) : Bool {
-    if (isAdmin(caller)) return true;
+  private func tryConsumeUpdateSlot(caller : Principal) : Bool {
+    if isAdmin(caller) { return true };
     RateLimit.tryConsume(updateCallLimits, caller.toText(), Time.now(), maxUpdatesPerMin)
   };
 
   /// Read-only twin of tryConsumeUpdateSlot for `system func inspect`: true
   /// when the caller has already used this minute's update allowance.
-  private func overUpdateLimit(caller: Principal) : Bool {
-    if (isAdmin(caller)) return false;
+  private func overUpdateLimit(caller : Principal) : Bool {
+    if isAdmin(caller) { return false };
     RateLimit.isOver(updateCallLimits, caller.toText(), Time.now(), maxUpdatesPerMin)
   };
 
-  private func requireActive(caller: Principal) : Result.Result<(), Error> {
-    if (caller.isAnonymous()) return #err(#NotAuthorized);
-    if (Admin.pausedNow(isPaused, pauseExpiryNs, Time.now())) return #err(#Paused);
-    if (not tryConsumeUpdateSlot(caller)) {
+  private func requireActive(caller : Principal) : Result.Result<(), Error> {
+    if caller.isAnonymous() { return #err(#NotAuthorized) };
+    if Admin.pausedNow(isPaused, pauseExpiryNs, Time.now()) { return #err(#Paused) };
+    if not tryConsumeUpdateSlot(caller) {
       return #err(#RateLimited)
     };
     #ok(())
   };
 
-  private func validateArgs(a: RegisterArgs) : ?Text {
-    if (Text.size(a.name) == 0)          return ?"name cannot be empty";
-    if (Text.size(a.licenseNumber) == 0) return ?"licenseNumber cannot be empty";
-    if (Text.size(a.licenseState) == 0)  return ?"licenseState cannot be empty";
-    if (Text.size(a.bio) > MAX_BIO_LEN)  return ?("bio exceeds " # MAX_BIO_LEN.toText() # " characters");
-    if (a.serviceCities.size() == 0)     return ?"serviceCities cannot be empty";
-    if (a.serviceCities.size() > 10)     return ?"serviceCities cannot exceed 10 cities";
+  private func validateArgs(a : RegisterArgs) : ?Text {
+    if Text.size(a.name) == 0 { return ?"name cannot be empty" };
+    if Text.size(a.licenseNumber) == 0 { return ?"licenseNumber cannot be empty" };
+    if Text.size(a.licenseState) == 0 { return ?"licenseState cannot be empty" };
+    if Text.size(a.bio) > MAX_BIO_LEN { return ?("bio exceeds " # MAX_BIO_LEN.toText() # " characters") };
+    if a.serviceCities.size() == 0 { return ?"serviceCities cannot be empty" };
+    if a.serviceCities.size() > 10 { return ?"serviceCities cannot exceed 10 cities" };
     // L8: size caps so one profile can't blow up the public list queries.
-    if (Text.size(a.name) > 200)          return ?"name too long";
-    if (Text.size(a.brokerage) > 200)     return ?"brokerage too long";
-    if (Text.size(a.licenseNumber) > 100) return ?"licenseNumber too long";
-    if (Text.size(a.licenseState) > 50)   return ?"licenseState too long";
-    if (Text.size(a.county) > 100)        return ?"county too long";
-    if (Text.size(a.phone) > 50)          return ?"phone too long";
-    if (Text.size(a.email) > 254)         return ?"email too long";
-    for (c in a.serviceCities.values()) { if (Text.size(c) > 100) return ?"service city too long" };
+    if Text.size(a.name) > 200 { return ?"name too long" };
+    if Text.size(a.brokerage) > 200 { return ?"brokerage too long" };
+    if Text.size(a.licenseNumber) > 100 { return ?"licenseNumber too long" };
+    if Text.size(a.licenseState) > 50 { return ?"licenseState too long" };
+    if Text.size(a.county) > 100 { return ?"county too long" };
+    if Text.size(a.phone) > 50 { return ?"phone too long" };
+    if Text.size(a.email) > 254 { return ?"email too long" };
+    for c in a.serviceCities.values() { if Text.size(c) > 100 { return ?"service city too long" } };
     null
   };
 
-  private func canReadContact(caller: Principal, agentId: Principal) : Bool {
+  private func canReadContact(caller : Principal, agentId : Principal) : Bool {
     caller == agentId or isAdmin(caller) or caller.toText() == listingCanisterId
       or Admin.contains(contactReaders, caller)
   };
 
   /// M5: public profile reads hide email and phone, which would let a homeowner
   /// contact a bidding agent directly and skip the platform fee.
-  private func view(p: AgentProfile, caller: Principal) : AgentProfile {
-    if (canReadContact(caller, p.id)) { p } else { { p with email = ""; phone = "" } }
+  private func view(p : AgentProfile, caller : Principal) : AgentProfile {
+    if canReadContact(caller, p.id) { p } else { { p with email = ""; phone = "" } }
   };
 
   private transient let MAX_PROFILE_PAGE : Nat = 500;
 
-  private func viewAll(it: Iter.Iter<AgentProfile>, caller: Principal) : [AgentProfile] {
+  private func viewAll(it : Iter.Iter<AgentProfile>, caller : Principal) : [AgentProfile] {
     it.take(MAX_PROFILE_PAGE).map(func(p) { view(p, caller) }).toArray()
   };
 
@@ -254,146 +254,146 @@ persistent actor Agent {
 
   /// Register as an agent (self, one profile per principal). Not verified by default —
   /// verifyAgent() (admin) gates bidding, per invariant 05 (licence re-check).
-  public shared(msg) func register(args: RegisterArgs) : async Result.Result<AgentProfile, Error> {
-    switch (requireActive(msg.caller)) { case (#err(e)) return #err(e); case _ {} };
-    switch (profiles.get(msg.caller)) {
-      case (?_) { return #err(#AlreadyExists) };
-      case null {};
+  public shared (msg) func register(args : RegisterArgs) : async Result.Result<AgentProfile, Error> {
+    switch requireActive(msg.caller) { case #err(e) { return #err(e) } case _ {} };
+    switch profiles.get(msg.caller) {
+      case ?_ { return #err(#AlreadyExists) }
+      case null {}
     };
-    switch (validateArgs(args)) {
-      case (?msg2) { return #err(#InvalidInput(msg2)) };
-      case null {};
+    switch validateArgs(args) {
+      case ?msg2 { return #err(#InvalidInput(msg2)) }
+      case null {}
     };
     let now = Time.now();
-    let profile: AgentProfile = {
-      id                   = msg.caller;
-      name                 = args.name;
-      brokerage            = args.brokerage;
-      licenseNumber        = args.licenseNumber;
-      licenseState         = args.licenseState;
-      county               = args.county;
-      serviceCities        = args.serviceCities;
-      bio                  = args.bio;
-      phone                = args.phone;
-      email                = args.email;
-      avgDaysOnMarket      = 0;
+    let profile : AgentProfile = {
+      id = msg.caller;
+      name = args.name;
+      brokerage = args.brokerage;
+      licenseNumber = args.licenseNumber;
+      licenseState = args.licenseState;
+      county = args.county;
+      serviceCities = args.serviceCities;
+      bio = args.bio;
+      phone = args.phone;
+      email = args.email;
+      avgDaysOnMarket = 0;
       listingsLast12Months = 0;
-      isVerified           = false;
-      lastVerifiedAt       = 0;
-      cardOnFile           = false;
-      createdAt            = now;
-      updatedAt            = now;
+      isVerified = false;
+      lastVerifiedAt = 0;
+      cardOnFile = false;
+      createdAt = now;
+      updatedAt = now
     };
     profiles.add(msg.caller, profile);
     #ok(profile)
   };
 
-  public query(msg) func getMyProfile() : async ?AgentProfile {
+  public query (msg) func getMyProfile() : async ?AgentProfile {
     profiles.get(msg.caller)
   };
 
   /// Email/phone are blanked unless the caller is the agent, an admin, the
   /// listing canister or a contact reader (M5).
-  public query(msg) func getProfile(agentId: Principal) : async ?AgentProfile {
-    switch (profiles.get(agentId)) {
-      case null { null };
-      case (?p) { ?view(p, msg.caller) };
+  public query (msg) func getProfile(agentId : Principal) : async ?AgentProfile {
+    switch profiles.get(agentId) {
+      case null { null }
+      case ?p { ?view(p, msg.caller) }
     }
   };
 
   /// Capped at MAX_PROFILE_PAGE entries (L8); contact fields redacted (M5).
-  public query(msg) func getAllProfiles() : async [AgentProfile] {
+  public query (msg) func getAllProfiles() : async [AgentProfile] {
     viewAll(profiles.values(), msg.caller)
   };
 
-  public query(msg) func getProfilesByCounty(county: Text) : async [AgentProfile] {
-    viewAll(profiles.values().filter(func(p: AgentProfile) : Bool { p.county == county }), msg.caller)
+  public query (msg) func getProfilesByCounty(county : Text) : async [AgentProfile] {
+    viewAll(profiles.values().filter(func(p : AgentProfile) : Bool { p.county == county }), msg.caller)
   };
 
   /// Cities are matched lowercase; caller passes an already-lowercased city.
-  public query(msg) func getAgentsForCity(city: Text, limit: Nat) : async [AgentProfile] {
-    let matches = profiles.values().filter(func(p: AgentProfile) : Bool {
+  public query (msg) func getAgentsForCity(city : Text, limit : Nat) : async [AgentProfile] {
+    let matches = profiles.values().filter(func(p : AgentProfile) : Bool {
       p.isVerified and Option.isSome(p.serviceCities.find(func(c) { c == city }))
     });
     matches.take(Nat.min(limit, MAX_PROFILE_PAGE)).map(func(p) { view(p, msg.caller) }).toArray()
   };
 
-  public shared(msg) func updateProfile(args: UpdateArgs) : async Result.Result<AgentProfile, Error> {
-    switch (requireActive(msg.caller)) { case (#err(e)) return #err(e); case _ {} };
-    switch (profiles.get(msg.caller)) {
-      case null { #err(#NotFound) };
-      case (?existing) {
-        switch (validateArgs(args)) {
-          case (?m) { return #err(#InvalidInput(m)) };
-          case null {};
+  public shared (msg) func updateProfile(args : UpdateArgs) : async Result.Result<AgentProfile, Error> {
+    switch requireActive(msg.caller) { case #err(e) { return #err(e) } case _ {} };
+    switch profiles.get(msg.caller) {
+      case null { #err(#NotFound) }
+      case ?existing {
+        switch validateArgs(args) {
+          case ?m { return #err(#InvalidInput(m)) }
+          case null {}
         };
         // M3: changing any identity/licence field drops verification until an
         // admin re-verifies — no keeping the badge under someone else's licence.
         let identityChanged = args.name != existing.name or args.brokerage != existing.brokerage
           or args.licenseNumber != existing.licenseNumber or args.licenseState != existing.licenseState;
-        let updated: AgentProfile = {
-          id                   = existing.id;
-          name                 = args.name;
-          brokerage            = args.brokerage;
-          licenseNumber        = args.licenseNumber;
-          licenseState         = args.licenseState;
-          county               = args.county;
-          serviceCities        = args.serviceCities;
-          bio                  = args.bio;
-          phone                = args.phone;
-          email                = args.email;
-          avgDaysOnMarket      = existing.avgDaysOnMarket;
+        let updated : AgentProfile = {
+          id = existing.id;
+          name = args.name;
+          brokerage = args.brokerage;
+          licenseNumber = args.licenseNumber;
+          licenseState = args.licenseState;
+          county = args.county;
+          serviceCities = args.serviceCities;
+          bio = args.bio;
+          phone = args.phone;
+          email = args.email;
+          avgDaysOnMarket = existing.avgDaysOnMarket;
           listingsLast12Months = existing.listingsLast12Months;
-          isVerified           = existing.isVerified and not identityChanged;
-          lastVerifiedAt       = if (identityChanged) 0 else existing.lastVerifiedAt;
-          cardOnFile           = existing.cardOnFile;
-          createdAt            = existing.createdAt;
-          updatedAt            = Time.now();
+          isVerified = existing.isVerified and not identityChanged;
+          lastVerifiedAt = if identityChanged { 0 } else { existing.lastVerifiedAt };
+          cardOnFile = existing.cardOnFile;
+          createdAt = existing.createdAt;
+          updatedAt = Time.now()
         };
         profiles.add(msg.caller, updated);
         #ok(updated)
-      };
+      }
     }
   };
 
   /// Mark the caller's card on file as authorized (A1 step 3). Never charges —
   /// only the listing-fee webhook charges, on selection.
-  public shared(msg) func setCardOnFile(onFile: Bool) : async Result.Result<(), Error> {
-    switch (requireActive(msg.caller)) { case (#err(e)) return #err(e); case _ {} };
-    switch (profiles.get(msg.caller)) {
-      case null { #err(#NotFound) };
-      case (?existing) {
+  public shared (msg) func setCardOnFile(onFile : Bool) : async Result.Result<(), Error> {
+    switch requireActive(msg.caller) { case #err(e) { return #err(e) } case _ {} };
+    switch profiles.get(msg.caller) {
+      case null { #err(#NotFound) }
+      case ?existing {
         profiles.add(msg.caller, { existing with cardOnFile = onFile; updatedAt = Time.now() });
         #ok(())
-      };
+      }
     }
   };
 
   // ─── Verification (invariant 05: re-checked every 90 days, admin-approved v1) ─
 
-  public shared(msg) func verifyAgent(agentId: Principal) : async Result.Result<AgentProfile, Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
-    switch (profiles.get(agentId)) {
-      case null { #err(#NotFound) };
-      case (?existing) {
+  public shared (msg) func verifyAgent(agentId : Principal) : async Result.Result<AgentProfile, Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    switch profiles.get(agentId) {
+      case null { #err(#NotFound) }
+      case ?existing {
         let updated = { existing with isVerified = true; lastVerifiedAt = Time.now(); updatedAt = Time.now() };
         profiles.add(agentId, updated);
         #ok(updated)
-      };
+      }
     }
   };
 
   /// Withdraw a lapsed/failed licence (admin). Open bids on a revoked agent
   /// must be withdrawn by the listing canister separately (invariant 05).
-  public shared(msg) func revokeAgent(agentId: Principal) : async Result.Result<AgentProfile, Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
-    switch (profiles.get(agentId)) {
-      case null { #err(#NotFound) };
-      case (?existing) {
+  public shared (msg) func revokeAgent(agentId : Principal) : async Result.Result<AgentProfile, Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    switch profiles.get(agentId) {
+      case null { #err(#NotFound) }
+      case ?existing {
         let updated = { existing with isVerified = false; updatedAt = Time.now() };
         profiles.add(agentId, updated);
         #ok(updated)
-      };
+      }
     }
   };
 
@@ -401,20 +401,20 @@ persistent actor Agent {
   /// cities a call). Counts only, so anyone may ask: the "Thinking of
   /// selling?" prompt and the public seller page offer Bid to List only where
   /// enough agents would bid.
-  public query func countVerifiedAgentsForCities(cities: [Text]) : async [Nat] {
-    let norm = func(t: Text) : Text { t.trim(#char ' ').toLower() };
+  public query func countVerifiedAgentsForCities(cities : [Text]) : async [Nat] {
+    let norm = func(t : Text) : Text { t.trim(#char ' ').toLower() };
     cities.values().take(20).map(func(city : Text) : Nat {
       let c = norm(city);
-      profiles.values().filter(func(p: AgentProfile) : Bool {
+      profiles.values().filter(func(p : AgentProfile) : Bool {
         p.isVerified and Option.isSome(p.serviceCities.find(func(s : Text) : Bool { norm(s) == c }))
       }).size()
     }).toArray()
   };
 
-  public query func isVerifiedAgent(principal: Principal) : async Bool {
-    switch (profiles.get(principal)) {
-      case null { false };
-      case (?p) { p.isVerified };
+  public query func isVerifiedAgent(principal : Principal) : async Bool {
+    switch profiles.get(principal) {
+      case null { false }
+      case ?p { p.isVerified }
     }
   };
 
@@ -422,81 +422,83 @@ persistent actor Agent {
 
   /// Admin or the wired listing canister only. Recomputes avgDaysOnMarket as a
   /// weighted average: (old_avg * old_count + new_days) / new_count.
-  public shared(msg) func recordListingClose(agentId: Principal, daysOnMarket: Nat) : async Result.Result<(), Error> {
-    if (not isAdmin(msg.caller) and msg.caller.toText() != listingCanisterId) {
-      return #err(#NotAuthorized);
+  public shared (msg) func recordListingClose(agentId : Principal, daysOnMarket : Nat) : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) and msg.caller.toText() != listingCanisterId {
+      return #err(#NotAuthorized)
     };
-    switch (profiles.get(agentId)) {
-      case null { #err(#NotFound) };
-      case (?existing) {
+    switch profiles.get(agentId) {
+      case null { #err(#NotFound) }
+      case ?existing {
         let newCount = existing.listingsLast12Months + 1;
         let newAvg = (existing.avgDaysOnMarket * existing.listingsLast12Months + daysOnMarket) / newCount;
         profiles.add(agentId, {
-          existing with avgDaysOnMarket = newAvg; listingsLast12Months = newCount; updatedAt = Time.now()
+          existing with avgDaysOnMarket = newAvg;
+          listingsLast12Months = newCount;
+          updatedAt = Time.now()
         });
         #ok(())
-      };
+      }
     }
   };
 
   // ─── Reviews ─────────────────────────────────────────────────────────────────
 
-  private func tryConsumeReviewSlot(reviewer: Principal) : Bool {
+  private func tryConsumeReviewSlot(reviewer : Principal) : Bool {
     let key = reviewer.toText();
     let now = Time.now();
-    switch (reviewRateLimits.get(key)) {
-      case null { reviewRateLimits.add(key, (1, now)); true };
-      case (?(count, windowStart)) {
-        if (now - windowStart >= ONE_DAY_NS) { reviewRateLimits.add(key, (1, now)); true }
-        else if (count >= MAX_REVIEWS_PER_DAY) { false }
+    switch reviewRateLimits.get(key) {
+      case null { reviewRateLimits.add(key, (1, now)); true }
+      case ?(count, windowStart) {
+        if now - windowStart >= ONE_DAY_NS { reviewRateLimits.add(key, (1, now)); true }
+        else if count >= MAX_REVIEWS_PER_DAY { false }
         else { reviewRateLimits.add(key, (count + 1, windowStart)); true }
-      };
+      }
     }
   };
 
-  public shared(msg) func addReview(args: AddReviewArgs) : async Result.Result<AgentReview, Error> {
-    switch (requireActive(msg.caller)) { case (#err(e)) return #err(e); case _ {} };
-    if (args.rating < 1 or args.rating > 5) return #err(#InvalidInput("rating must be 1-5"));
-    if (Text.size(args.comment) > MAX_COMMENT_LEN) return #err(#InvalidInput("comment too long"));
-    if (Text.size(args.transactionId) == 0) return #err(#InvalidInput("transactionId cannot be empty"));
-    if (Text.size(args.transactionId) > 100) return #err(#InvalidInput("transactionId too long"));
-    if (args.agentId == msg.caller) return #err(#NotAuthorized);  // M4: no self-review
+  public shared (msg) func addReview(args : AddReviewArgs) : async Result.Result<AgentReview, Error> {
+    switch requireActive(msg.caller) { case #err(e) { return #err(e) } case _ {} };
+    if args.rating < 1 or args.rating > 5 { return #err(#InvalidInput("rating must be 1-5")) };
+    if Text.size(args.comment) > MAX_COMMENT_LEN { return #err(#InvalidInput("comment too long")) };
+    if Text.size(args.transactionId) == 0 { return #err(#InvalidInput("transactionId cannot be empty")) };
+    if Text.size(args.transactionId) > 100 { return #err(#InvalidInput("transactionId too long")) };
+    if args.agentId == msg.caller { return #err(#NotAuthorized) }; // M4: no self-review
 
     let dedupKey = msg.caller.toText() # "|" # args.transactionId;
-    switch (reviewDedup.get(dedupKey)) {
-      case (?_) { return #err(#DuplicateReview) };
-      case null {};
+    switch reviewDedup.get(dedupKey) {
+      case ?_ { return #err(#DuplicateReview) }
+      case null {}
     };
-    if (Option.isSome(reviewByTransaction.get(args.transactionId))) return #err(#DuplicateReview);
+    if Option.isSome(reviewByTransaction.get(args.transactionId)) { return #err(#DuplicateReview) };
 
     // M4: the transaction must be a real, fee-paid Bid to List award by this
     // agent, and the caller must be that listing's homeowner. Fails closed
     // when the listing canister isn't wired.
-    if (Text.size(listingCanisterId) == 0) return #err(#Unavailable("Transaction checks are unavailable right now. Please try again later."));
-    let listingActor = actor(listingCanisterId) : actor {
-      getReviewEligibility : query (Text) -> async ?{ agentId: Principal; homeowner: Principal; awarded: Bool };
+    if Text.size(listingCanisterId) == 0 { return #err(#Unavailable("Transaction checks are unavailable right now. Please try again later.")) };
+    let listingActor = actor (listingCanisterId) : actor {
+      getReviewEligibility : query (Text) -> async ?{ agentId : Principal; homeowner : Principal; awarded : Bool }
     };
     switch (await listingActor.getReviewEligibility(args.transactionId)) {
-      case null { return #err(#NotFound) };
-      case (?e) {
-        if (not e.awarded or e.agentId != args.agentId or e.homeowner != msg.caller) return #err(#NotAuthorized);
-      };
+      case null { return #err(#NotFound) }
+      case ?e {
+        if not e.awarded or e.agentId != args.agentId or e.homeowner != msg.caller { return #err(#NotAuthorized) }
+      }
     };
     // Re-check after the await (TOCTOU): a concurrent call may have reviewed it.
-    if (Option.isSome(reviewByTransaction.get(args.transactionId))) return #err(#DuplicateReview);
-    if (not tryConsumeReviewSlot(msg.caller)) {
-      return #err(#InvalidInput("Rate limit exceeded: max " # MAX_REVIEWS_PER_DAY.toText() # " reviews per day"));
+    if Option.isSome(reviewByTransaction.get(args.transactionId)) { return #err(#DuplicateReview) };
+    if not tryConsumeReviewSlot(msg.caller) {
+      return #err(#InvalidInput("Rate limit exceeded: max " # MAX_REVIEWS_PER_DAY.toText() # " reviews per day"))
     };
 
     reviewCounter += 1;
-    let review: AgentReview = {
-      id                = "REVIEW_" # reviewCounter.toText();
-      agentId           = args.agentId;
+    let review : AgentReview = {
+      id = "REVIEW_" # reviewCounter.toText();
+      agentId = args.agentId;
       reviewerPrincipal = msg.caller;
-      rating            = args.rating;
-      comment           = args.comment;
-      transactionId     = args.transactionId;
-      createdAt         = Time.now();
+      rating = args.rating;
+      comment = args.comment;
+      transactionId = args.transactionId;
+      createdAt = Time.now()
     };
     Index.put(reviews, reviewsIndexes, review.id, review);
     reviewDedup.add(dedupKey, true);
@@ -504,7 +506,7 @@ persistent actor Agent {
     #ok(review)
   };
 
-  public query func getReviews(agentId: Principal) : async [AgentReview] {
+  public query func getReviews(agentId : Principal) : async [AgentReview] {
     Index.records(reviewsByAgent, agentId.toText(), reviews).toArray()
   };
 
@@ -520,92 +522,92 @@ persistent actor Agent {
   /// one review per awarded transaction and 10 reviews/day; dropping them would
   /// let someone delete their account and review the same transaction again.
   /// They hold ids only, no review content.
-  public shared(msg) func deleteMyData() : async Result.Result<Nat, Error> {
-    switch (requireActive(msg.caller)) { case (#err(e)) return #err(e); case _ {} };
-    if (msg.caller.isAnonymous()) return #err(#NotAuthorized);
+  public shared (msg) func deleteMyData() : async Result.Result<Nat, Error> {
+    switch requireActive(msg.caller) { case #err(e) { return #err(e) } case _ {} };
+    if msg.caller.isAnonymous() { return #err(#NotAuthorized) };
     let caller = msg.caller;
     var removed = 0;
 
     // CD-6: by index, not a scan of every review (anyone can call this).
     let reviewIds = Set.empty<Text>();
-    for (id in Index.ids(reviewsByAgent, caller.toText())) { reviewIds.add(id) };
-    for (id in Index.ids(reviewsByReviewer, caller.toText())) { reviewIds.add(id) };
-    for (id in reviewIds.toArray().values()) {
+    for id in Index.ids(reviewsByAgent, caller.toText()) { reviewIds.add(id) };
+    for id in Index.ids(reviewsByReviewer, caller.toText()) { reviewIds.add(id) };
+    for id in reviewIds.toArray().values() {
       Index.delete(reviews, reviewsIndexes, id);
-      removed += 1;
+      removed += 1
     };
 
-    if (Option.isSome(profiles.get(caller))) { profiles.remove(caller); removed += 1 };
+    if Option.isSome(profiles.get(caller)) { profiles.remove(caller); removed += 1 };
 
     #ok(removed)
   };
 
   // ─── Admin ───────────────────────────────────────────────────────────────────
 
-  public shared(msg) func setListingCanisterId(id: Text) : async Result.Result<(), Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
+  public shared (msg) func setListingCanisterId(id : Text) : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     listingCanisterId := id;
     #ok(())
   };
 
   /// M5: allow a principal (e.g. the Bid to List mailer identity) to read
   /// agent email/phone from the profile queries. Admin only.
-  public shared(msg) func addContactReader(p: Principal) : async Result.Result<(), Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
+  public shared (msg) func addContactReader(p : Principal) : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     contactReaders := Admin.add(contactReaders, p);
     #ok(())
   };
 
-  public shared(msg) func removeContactReader(p: Principal) : async Result.Result<(), Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
+  public shared (msg) func removeContactReader(p : Principal) : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     contactReaders := Admin.remove(contactReaders, p);
     #ok(())
   };
 
-  public shared(msg) func setUpdateRateLimit(n: Nat) : async Result.Result<(), Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
+  public shared (msg) func setUpdateRateLimit(n : Nat) : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     maxUpdatesPerMin := n;
     #ok(())
   };
 
   /// H-20: Set the one-time bootstrap nonce before calling initAdmins() the first time.
   /// Ignored once adminInitialized = true, and can only be set once.
-  public shared(msg) func setBootstrapNonce(nonce: Text) : async () {
-    if (Admin.canSetNonce(msg.caller, adminInitialized, bootstrapNonce)) bootstrapNonce := ?nonce;
+  public shared (msg) func setBootstrapNonce(nonce : Text) : async () {
+    if Admin.canSetNonce(msg.caller, adminInitialized, bootstrapNonce) { bootstrapNonce := ?nonce }
   };
 
-  public shared(msg) func initAdmins(newAdmins: [Principal], nonce: Text) : async Result.Result<(), Error> {
-    if (adminInitialized) return #err(#NotAuthorized);
-    if (msg.caller.isAnonymous()) return #err(#NotAuthorized);
-    if (newAdmins.size() == 0) return #err(#InvalidInput("admin list cannot be empty"));
-    if (not Admin.nonceMatches(bootstrapNonce, nonce)) return #err(#NotAuthorized);
+  public shared (msg) func initAdmins(newAdmins : [Principal], nonce : Text) : async Result.Result<(), Error> {
+    if adminInitialized { return #err(#NotAuthorized) };
+    if msg.caller.isAnonymous() { return #err(#NotAuthorized) };
+    if newAdmins.size() == 0 { return #err(#InvalidInput("admin list cannot be empty")) };
+    if not Admin.nonceMatches(bootstrapNonce, nonce) { return #err(#NotAuthorized) };
     bootstrapNonce := null;
     adminEntries := newAdmins;
     adminInitialized := true;
     #ok(())
   };
 
-  public shared(msg) func addAdmin(newAdmin: Principal) : async Result.Result<(), Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
+  public shared (msg) func addAdmin(newAdmin : Principal) : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     adminEntries := Admin.add(adminEntries, newAdmin);
     #ok(())
   };
 
-  public shared(msg) func removeAdmin(target: Principal) : async Result.Result<(), Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
+  public shared (msg) func removeAdmin(target : Principal) : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     adminEntries := Admin.remove(adminEntries, target);
     #ok(())
   };
 
-  public shared(msg) func pause(durationSeconds: ?Nat) : async Result.Result<(), Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
+  public shared (msg) func pause(durationSeconds : ?Nat) : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     isPaused := true;
     pauseExpiryNs := Admin.pauseExpiry(durationSeconds, Time.now());
     #ok(())
   };
 
-  public shared(msg) func unpause() : async Result.Result<(), Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
+  public shared (msg) func unpause() : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     isPaused := false;
     pauseExpiryNs := null;
     #ok(())
@@ -613,12 +615,12 @@ persistent actor Agent {
 
   public query func metrics() : async Metrics {
     var verified = 0;
-    for (p in profiles.values()) { if (p.isVerified) { verified += 1 } };
+    for p in profiles.values() { if p.isVerified { verified += 1 } };
     {
-      totalAgents    = profiles.size();
+      totalAgents = profiles.size();
       verifiedAgents = verified;
-      totalReviews   = reviews.size();
-      isPaused;
+      totalReviews = reviews.size();
+      isPaused
     }
   };
 
@@ -627,7 +629,7 @@ persistent actor Agent {
   /// Re-read sibling IDs from icp-cli's PUBLIC_CANISTER_ID:<name> variables;
   /// see Canisters.envId. Runs on install and on every upgrade.
   func syncCanisterIds<system>() {
-    listingCanisterId := Canisters.envId<system>("listing", listingCanisterId);
+    listingCanisterId := Canisters.envId<system>("listing", listingCanisterId)
   };
-  syncCanisterIds<system>();
+  syncCanisterIds<system>()
 }

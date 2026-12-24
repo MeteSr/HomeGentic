@@ -15,7 +15,7 @@ do {
   assert p("-0.25") == ?#float(-0.25);
   assert p("2e3") == ?#float(2000.0);
   assert p("\"hi\"") == ?#text("hi");
-  assert p("\"\"") == ?#text("");
+  assert p("\"\"") == ?#text("")
 };
 
 // string escapes, including \u (BMP and a surrogate pair)
@@ -24,7 +24,7 @@ do {
   assert p("\"line\\nnext\\ttab\"") == ?#text("line\nnext\ttab");
   assert p("\"caf\\u00e9\"") == ?#text("café");
   assert p("\"\\ud83d\\ude00\"") == ?#text("😀");
-  assert p("\"plain é\"") == ?#text("plain é");
+  assert p("\"plain é\"") == ?#text("plain é")
 };
 
 // arrays and objects keep order
@@ -33,7 +33,7 @@ do {
   assert p("[1, \"a\", true, null]") == ?#arr([#int(1), #text("a"), #bool(true), #null_]);
   assert p("{}") == ?#obj([]);
   assert p("{\"start\":\"jobs\",\"limit\":10}") == ?#obj([("start", #text("jobs")), ("limit", #int(10))]);
-  assert p(" { \"a\" : [ { \"b\" : 1 } ] } ") == ?#obj([("a", #arr([#obj([("b", #int(1))])]))]);
+  assert p(" { \"a\" : [ { \"b\" : 1 } ] } ") == ?#obj([("a", #arr([#obj([("b", #int(1))])]))])
 };
 
 // invalid input is null, never a trap
@@ -51,18 +51,18 @@ do {
   assert p("01") == null;
   assert p("-") == null;
   assert p("1.") == null;
-  assert p("\"\\u12\"") == null;
+  assert p("\"\\u12\"") == null
 };
 
 // nesting is capped so a hostile query can't recurse without bound
 do {
   var deep = "";
   var i = 0;
-  while (i < 40) { deep #= "["; i += 1 };
+  while i < 40 { deep #= "["; i += 1 };
   i := 0;
-  while (i < 40) { deep #= "]"; i += 1 };
+  while i < 40 { deep #= "]"; i += 1 };
   assert p(deep) == null;
-  assert p("[[[[[[[[1]]]]]]]]") != null;
+  assert p("[[[[[[[[1]]]]]]]]") != null
 };
 
 // field lookup helper
@@ -70,5 +70,5 @@ do {
   let o = #obj([("a", #int(1)), ("b", #text("x"))]);
   assert Json.field(o, "a") == ?#int(1);
   assert Json.field(o, "c") == null;
-  assert Json.field(#int(1), "a") == null;
-};
+  assert Json.field(#int(1), "a") == null
+}
