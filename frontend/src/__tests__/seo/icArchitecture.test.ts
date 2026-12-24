@@ -8,6 +8,7 @@ import { existsSync, readFileSync } from "fs";
 import { resolve } from "path";
 // @ts-expect-error — plain .mjs build helper, no types
 import { EXPOSED, discoveryFiles } from "../../../scripts/icArchitecture.mjs";
+import { canisterSource } from "../helpers/canisterSource";
 
 const BACKEND = resolve(__dirname, "../../../../backend");
 const names: string[] = EXPOSED.map((c: { name: string }) => c.name);
@@ -70,7 +71,7 @@ describe("ICP MCP discoverability files", () => {
   it("gives every exposed canister a getApiDoc() query", () => {
     for (const n of names) {
       expect(existsSync(resolve(BACKEND, n, "ApiDoc.mo")), `${n}/ApiDoc.mo`).toBe(true);
-      expect(readFileSync(resolve(BACKEND, n, "main.mo"), "utf8")).toMatch(
+      expect(canisterSource(n)).toMatch(
         /public query func getApiDoc\(\) : async Text/,
       );
     }

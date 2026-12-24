@@ -40,7 +40,7 @@ All 20 canisters share the following infrastructure.
 
 ### Stable Storage
 
-Every canister uses `persistent actor` (Motoko `mo:core`). All variables are implicitly stable — no `preupgrade`/`postupgrade` hooks needed. `transient var` is used for in-memory structures that reset on upgrade (e.g. rate-limit sliding windows, caller-guard sets).
+Every canister is a plain `actor` (Motoko `mo:core`; persistent on moc 2). All variables are implicitly stable — no `preupgrade`/`postupgrade` hooks needed. `transient var` is used for in-memory structures that reset on upgrade (e.g. rate-limit sliding windows, caller-guard sets).
 
 ### Anonymous Rejection
 

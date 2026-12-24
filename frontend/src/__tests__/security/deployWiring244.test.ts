@@ -15,6 +15,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync, statSync } from "fs";
 import { resolve, join } from "path";
+import { canisterSource } from "../helpers/canisterSource";
 
 const ROOT = resolve(__dirname, "../../../../");
 
@@ -40,7 +41,7 @@ function collectMotokWiringFunctions(): WiringCall[] {
     } catch {
       continue;
     }
-    const src = readFileSync(moPath, "utf-8");
+    const src = canisterSource(entry);
     // Match:  public shared(msg) func setFooCanisterId
     //         public shared func setBarCanisterId
     const re = /public\s+shared(?:\s*\([^)]*\))?\s+func\s+(set\w+CanisterId)\s*\(/g;

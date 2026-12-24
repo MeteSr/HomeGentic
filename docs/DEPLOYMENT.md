@@ -707,7 +707,7 @@ bash scripts/upgrade.sh
 
 `scripts/upgrade.sh` upgrades the core canisters (auth, property, job, contractor,
 quote, payment, photo, monitoring) in place; `scripts/deploy.sh` upgrades all of
-them. Canisters use `persistent actor` with enhanced orthogonal persistence — state
+them. Canisters are plain (on moc 2, persistent) actors with enhanced orthogonal persistence — state
 survives upgrades with no hooks, as long as the new stable types are compatible
 with the running ones. The `stable-compat-check` CI job enforces that on every PR;
 see [UPGRADE_RUNBOOK.md](UPGRADE_RUNBOOK.md).

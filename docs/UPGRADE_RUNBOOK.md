@@ -6,7 +6,7 @@ This document describes how HomeGentic canisters are upgraded safely and the sch
 
 ## How upgrades preserve state
 
-Every canister is a `persistent actor` using Motoko's **enhanced orthogonal persistence (EOP)**. All `var`s are stable by default and survive upgrades as-is — there are no `preupgrade`/`postupgrade` hooks and no serialisation step. `transient` declarations reset on every upgrade (caches, install-time constants). The per-minute rate-limit maps are stable, not transient; turning one transient would drop a stable var, so they stay as they are.
+Every canister is a persistent actor (a plain `actor` on moc 2) using Motoko's **enhanced orthogonal persistence (EOP)**. All `var`s are stable by default and survive upgrades as-is — there are no `preupgrade`/`postupgrade` hooks and no serialisation step. `transient` declarations reset on every upgrade (caches, install-time constants). The per-minute rate-limit maps are stable, not transient; turning one transient would drop a stable var, so they stay as they are.
 
 **Initial values come from the migration chain.** Each canister's stable fields are declared without initializers in `main.mo`; their values come from `backend/<name>/migrations/`, a chain of timestamped files that runs in full on a fresh install and, on an upgrade, runs only the files the canister hasn't applied yet (the `migrating-motoko-actors` skill). The chains were adopted on 2026-12-16 and start from an empty canister. A default set in the first migration (`maxUpdatesPerMin = 30`, `platformFeeCents`, the vetKD key names, …) is applied once: change it on a deployed canister with its admin setter, or with a new migration file that sets the new value.
 

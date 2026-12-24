@@ -22,7 +22,6 @@ import Debug "mo:core/Debug";
 import Error "mo:core/Error";
 import Map "mo:core/Map";
 import Int "mo:core/Int";
-import Iter "mo:core/Iter";
 import Nat "mo:core/Nat";
 import Nat8 "mo:core/Nat8";
 import Option "mo:core/Option";
@@ -40,8 +39,16 @@ import Admin "../shared/Admin";
 import Canisters "../shared/Canisters";
 import ThresholdCost "../shared/ThresholdCost";
 import Inspect "../shared/Inspect";
-import Errors "../shared/Errors";
-import ApiDoc "ApiDoc";
+
+import Types "Types";
+import GenerateMixin "mixins/Generate";
+import ViewMixin "mixins/View";
+import ShareLinksMixin "mixins/ShareLinks";
+import AccountDeletionMixin "mixins/AccountDeletion";
+import AdminMixin "mixins/Admin";
+import RiskProfileMixin "mixins/RiskProfile";
+import ScoreCertificateMixin "mixins/ScoreCertificate";
+import AttestationMixin "mixins/Attestation";
 
 actor Report {
 
@@ -50,176 +57,41 @@ actor Report {
   // (J-2/H-3) and rebuilds both on-chain; the types stay for Candid and for the
   // stored snapshot. Rooms and recurring services are still owner-supplied.
 
-  public type JobInput = {
-    serviceType : Text;
-    description : Text;
-    contractorName : ?Text;
-    amountCents : Nat;
-    date : Text; // YYYY-MM-DD
-    isDiy : Bool;
-    permitNumber : ?Text;
-    warrantyMonths : ?Nat;
-    isVerified : Bool;
-    status : Text
-  };
+  public type JobInput = Types.JobInput;
 
-  /// Buyer-facing summary for one recurring service contract.
-  /// Built by the frontend from recurringService.toSummary() before calling generateReport.
-  public type RecurringServiceInput = {
-    serviceType : Text; // human-readable label, e.g. "Pest Control"
-    providerName : Text;
-    frequency : Text; // human-readable label, e.g. "Monthly"
-    status : Text; // "Active" | "Paused" | "Cancelled"
-    startDate : Text; // YYYY-MM-DD
-    lastVisitDate : ?Text; // YYYY-MM-DD, null = no visits logged
-    totalVisits : Nat
-  };
+  public type RecurringServiceInput = Types.RecurringServiceInput;
 
-  /// Buyer-facing summary for one room. Built by the frontend from room canister data.
-  public type RoomInput = {
-    name : Text;
-    floorType : Text;
-    paintColor : Text;
-    paintBrand : Text;
-    paintCode : Text;
-    fixtureCount : Nat
-  };
+  public type RoomInput = Types.RoomInput;
 
-  public type PropertyInput = {
-    address : Text;
-    city : Text;
-    state : Text;
-    zipCode : Text;
-    propertyType : Text;
-    yearBuilt : Nat;
-    squareFeet : Nat;
-    verificationLevel : Text // "Unverified" | "Basic" | "Premium"
-  };
+  public type PropertyInput = Types.PropertyInput;
 
   // ─── Cert Types ───────────────────────────────────────────────────────────────
 
-  /// Immutable on-chain score certificate. Payload is JSON (no personal data).
-  public type CertRecord = {
-    id : Text;
-    propertyId : Text;
-    payload : Text; // JSON-encoded CertPayload (address, score, grade, certified, generatedAt)
-    issuedAt : Int
-  };
+  public type CertRecord = Types.CertRecord;
 
   // ─── Stored Types ─────────────────────────────────────────────────────────────
 
-  public type VisibilityLevel = { #Public; #BuyerOnly };
+  public type VisibilityLevel = Types.VisibilityLevel;
 
-  /// Cost categories a shared report may carry. Deliberately has no mortgage or
-  /// "other housing" entry — those stay private to the household.
-  public type BillsCategory = {
-    #Electric;
-    #Gas;
-    #Water;
-    #Internet;
-    #Telecom;
-    #OtherUtility;
-    #PropertyTax;
-    #HOA;
-    #HomeInsurance
-  };
+  public type BillsCategory = Types.BillsCategory;
 
-  /// #Statements n = average of n months of bills; #Scheduled = from a fixed schedule.
-  public type BillsBasis = { #Statements : Nat; #Scheduled };
+  public type BillsBasis = Types.BillsBasis;
 
-  public type BillsSummaryLine = {
-    category : BillsCategory;
-    avgMonthlyCents : Nat;
-    basis : BillsBasis
-  };
+  public type BillsSummaryLine = Types.BillsSummaryLine;
 
-  /// Owner-chosen monthly cost averages attached to a report for buyers/agents.
-  public type BillsSummary = {
-    lines : [BillsSummaryLine];
-    asOf : Text // YYYY-MM-DD
-  };
+  public type BillsSummary = Types.BillsSummary;
 
-  /// #716: where the home's permits and lien waivers stood when the report
-  /// was made, from what the household recorded on its jobs. Counts only.
-  public type PermitCounts = { open : Nat; closed : Nat; expired : Nat; unrecorded : Nat };
-  public type CloseoutSummary = {
-    permits : PermitCounts;
-    largeJobs : Nat; // contractor jobs over thresholdCents
-    largeJobsWithWaiver : Nat; // of those, with a final lien waiver filed
-    thresholdCents : Nat
-  };
-  /// What getReportCloseout returns: permits is null on a link that hides them.
-  public type CloseoutView = {
-    permits : ?PermitCounts;
-    largeJobs : Nat;
-    largeJobsWithWaiver : Nat;
-    thresholdCents : Nat
-  };
+  public type PermitCounts = Types.PermitCounts;
+  public type CloseoutSummary = Types.CloseoutSummary;
+  public type CloseoutView = Types.CloseoutView;
 
-  /// Immutable snapshot of property state at time of report generation.
-  public type ReportSnapshot = {
-    snapshotId : Text;
-    propertyId : Text;
-    generatedBy : Principal;
-    address : Text;
-    city : Text;
-    state : Text;
-    zipCode : Text;
-    propertyType : Text;
-    yearBuilt : Nat;
-    squareFeet : Nat;
-    verificationLevel : Text;
-    jobs : [JobInput];
-    recurringServices : [RecurringServiceInput];
-    rooms : ?[RoomInput]; // null for reports generated before 1.4.7
-    totalAmountCents : Nat;
-    verifiedJobCount : Nat;
-    diyJobCount : Nat;
-    permitCount : Nat;
-    generatedAt : Time.Time;
-    schemaVersion : ?Nat // 14.4.3 — null = pre-14.4.3, 2 = current; use ?Nat so old records upgrade safely
-  };
+  public type ReportSnapshot = Types.ReportSnapshot;
 
-  /// Share link record — separate from the snapshot so we can revoke without
-  /// destroying the snapshot.
-  ///
-  /// hideAmounts / hideContractors / hidePermits / hideDescriptions are stored
-  /// as ?Bool so that links created before these fields were added deserialize
-  /// cleanly with null (treated as false). This is the Motoko-idiomatic way to
-  /// add fields to a stable record type without breaking upgrade compatibility.
-  public type ShareLink = {
-    token : Text;
-    snapshotId : Text;
-    propertyId : Text;
-    createdBy : Principal;
-    expiresAt : ?Time.Time; // null = never
-    visibility : VisibilityLevel;
-    viewCount : Nat;
-    isActive : Bool;
-    createdAt : Time.Time;
-    // 14.2.3 — disclosure flags stored on-chain and enforced in getReport()
-    hideAmounts : ?Bool; // null = false (pre-14.2.3 links)
-    hideContractors : ?Bool;
-    hidePermits : ?Bool;
-    hideDescriptions : ?Bool
-  };
+  public type ShareLink = Types.ShareLink;
 
-  public type Error = Errors.Common or {
-    #Expired;
-    #Revoked;
-    /// Caller attempted to share a report for an unverified property.
-    /// The property must reach #Basic or #Premium before a share link
-    /// can be issued.
-    #UnverifiedProperty
-  };
+  public type Error = Types.Error;
 
-  public type Metrics = {
-    totalReports : Nat;
-    totalShareLinks : Nat;
-    activeLinks : Nat;
-    totalViews : Nat;
-    isPaused : Bool
-  };
+  public type Metrics = Types.Metrics;
 
   // ─── Stable State ─────────────────────────────────────────────────────────────
 
@@ -280,20 +152,7 @@ actor Report {
   private let publicReportsOff : Map.Map<Principal, ()>;
 
   // ─── Signed attestations ─────────────────────────────────────────────────────
-  /// Each report (as its share link shows it) and each score certificate is
-  /// signed with an Ed25519 key held by the IC's threshold signing service
-  /// (sign_with_schnorr), derived for this canister. `message` is the exact
-  /// UTF-8 JSON that was signed, so anyone with the public key can check it
-  /// with any Ed25519 library; the web app's /verify-record page does it in
-  /// the browser. Kept in side maps (not new fields on ReportSnapshot or
-  /// CertRecord) per the stable-memory rule.
-  public type Attestation = {
-    message : Text; // the signed JSON
-    signature : Blob; // 64-byte Ed25519 signature over message's UTF-8 bytes
-    publicKey : Blob; // 32-byte Ed25519 public key that signed it
-    keyName : Text; // IC master key it was derived from ("key_1" on mainnet)
-    signedAt : Int // ns
-  };
+  public type Attestation = Types.Attestation;
   /// "test_key_1" until deploy.sh sets "key_1" on mainnet (like quote/market's vetKD key).
   private var attestKeyName : Text;
   /// "report:<snapshotId>" / "cert:<certId>" → attestation.
@@ -456,48 +315,9 @@ actor Report {
   private transient let MAX_FIELD_CHARS : Nat = 200;
   private transient let MAX_CERT_PAYLOAD_CHARS : Nat = 8_192;
 
-  /// Subset of property.Property (Candid record subtyping drops the rest).
-  type PropFacts = {
-    owner : Principal;
-    address : Text;
-    city : Text;
-    state : Text;
-    zipCode : Text;
-    propertyType : { #SingleFamily; #Condo; #Townhouse; #MultiFamily };
-    yearBuilt : Nat;
-    squareFeet : Nat;
-    verificationLevel : { #Unverified; #PendingReview; #Basic; #Premium }
-  };
+  type PropFacts = Types.PropFacts;
 
-  /// Shape of job.Job as returned by job.getJobsForProperty.
-  type JobRec = {
-    id : Text;
-    propertyId : Text;
-    homeowner : Principal;
-    contractor : ?Principal;
-    title : Text;
-    serviceType : ServiceTypes.ServiceType;
-    description : Text;
-    contractorName : ?Text;
-    amount : Nat;
-    completedDate : Int;
-    permitNumber : ?Text;
-    warrantyMonths : ?Nat;
-    isDiy : Bool;
-    status : {
-      #Pending;
-      #InProgress;
-      #Completed;
-      #Verified;
-      #PendingHomeownerApproval;
-      #RejectedByHomeowner
-    };
-    verified : Bool;
-    homeownerSigned : Bool;
-    contractorSigned : Bool;
-    createdAt : Int;
-    sourceQuoteId : ?Text
-  };
+  type JobRec = Types.JobRec;
 
   private func levelText(l : { #Unverified; #PendingReview; #Basic; #Premium }) : Text {
     switch l { case #Unverified { "Unverified" } case #PendingReview { "PendingReview" } case #Basic { "Basic" } case #Premium { "Premium" } }
@@ -544,8 +364,8 @@ actor Report {
     } catch _ { null }
   };
 
-  type PaperRec = { kind : { #FinalLienWaiver; #NoticeOfCommencement }; photoId : Text; addedBy : Principal; addedAt : Int };
-  type CloseoutRec = { jobId : Text; permitStatus : ?{ #Open; #Closed; #Expired }; papers : [PaperRec] };
+  type PaperRec = Types.PaperRec;
+  type CloseoutRec = Types.CloseoutRec;
 
   /// #716: the job canister's close-outs for a property. Null when it isn't
   /// wired or doesn't answer (the report is still made, without a summary).
@@ -737,8 +557,8 @@ actor Report {
 
   // ─── Attestation helpers ─────────────────────────────────────────────────────
 
-  type SchnorrAlgorithm = { #ed25519; #bip340secp256k1 };
-  type SchnorrKeyId = { algorithm : SchnorrAlgorithm; name : Text };
+  type SchnorrAlgorithm = Types.SchnorrAlgorithm;
+  type SchnorrKeyId = Types.SchnorrKeyId;
 
   transient let thresholdSigner : actor {
     schnorr_public_key : ({ canister_id : ?Principal; derivation_path : [Blob]; key_id : SchnorrKeyId })
@@ -859,7 +679,7 @@ actor Report {
         # ",\"fixtureCount\":" # r.fixtureCount.toText() # "}"
     };
     "{\"type\":\"homegentic.report\",\"v\":1"
-      # ",\"issuer\":" # jsonStr(Principal.fromActor(Report).toText())
+      # ",\"issuer\":" # jsonStr(selfPrincipal().toText())
       # ",\"snapshotId\":" # jsonStr(snap.snapshotId)
       # ",\"propertyId\":" # jsonStr(snap.propertyId)
       # ",\"generatedAtMs\":" # Int.toText(snap.generatedAt / 1_000_000)
@@ -1002,169 +822,6 @@ actor Report {
     }
   };
 
-  // ─── Core: Generate Report ────────────────────────────────────────────────────
-
-  /// Create an immutable snapshot and issue a share link.
-  ///
-  /// Rejects with #UnverifiedProperty if the property canister is configured
-  /// and the property has not reached #Basic or #Premium verification.
-  /// This prevents unverified homeowners from sharing "official" HomeGentic
-  /// reports with buyers or insurers.
-  ///
-  /// Pass expiryDays = null for a link that never expires.
-  /// Generate a certified property history snapshot and issue a share link.
-  ///
-  /// Candid evolution note: params 1-6 match the original signature exactly.
-  /// Params 7-11 are NEW and placed at the END as opt types so that callers
-  /// built against the previous 6-param interface continue to work — Candid
-  /// fills missing trailing opt args with null on the receiving end.
-  ///
-  ///   7. rooms            — room digital-twin data (null → no room section)
-  ///   8. hideAmounts      — redact job costs in getReport response
-  ///   9. hideContractors  — redact contractor names
-  ///  10. hidePermits      — redact permit numbers
-  ///  11. hideDescriptions — redact job description text
-  ///  12. billsSummary     — owner-chosen monthly cost averages (see getBillsSummary)
-  public shared (msg) func generateReport(
-    propertyId : Text,
-    property : PropertyInput,
-    jobs : [JobInput],
-    recurringServices : [RecurringServiceInput],
-    expiryDays : ?Nat,
-    visibility : VisibilityLevel,
-    rooms : ?[RoomInput], // opt — null for pre-1.4.7 callers
-    hideAmounts : ?Bool, // opt — null treated as false
-    hideContractors : ?Bool,
-    hidePermits : ?Bool,
-    hideDescriptions : ?Bool,
-    billsSummary : ?BillsSummary // opt — null / omitted = no cost summary
-  ) : async Result.Result<ShareLink, Error> {
-    switch requireActive(msg.caller) { case #err(e) { return #err(e) } case _ {} };
-    if Text.size(propertyId) == 0 { return #err(#InvalidInput("propertyId cannot be empty")) };
-    if Text.size(propertyId) > 100 { return #err(#InvalidInput("propertyId too long")) };
-    switch billsSummary {
-      case ?b { switch validateBillsSummary(b) { case ?m { return #err(#InvalidInput(m)) } case null {} } }
-      case null {}
-    };
-    switch validateSelfReported(rooms, recurringServices) { case ?m { return #err(#InvalidInput(m)) } case null {} };
-    // J-2/H-3: `property` and `jobs` are accepted for Candid compatibility but
-    // IGNORED — property facts, the verification level and the job list
-    // (amounts, permits, verified flags) are read from the property and job
-    // canisters below. Only redaction choices, rooms and recurring services
-    // come from the caller (schemaVersion 3 marks this).
-    ignore property;
-    ignore jobs;
-
-    // M-5: cheap early cap check (re-checked after the awaits).
-    do {
-      let (total0, recent0) = linkCounts(propertyId);
-      if total0 >= MAX_LINKS_PER_PROPERTY or recent0 >= MAX_LINKS_PER_PROPERTY_DAY {
-        return #err(#InvalidInput("Report limit reached for this property; try again later"))
-      }
-    };
-
-    // ── Authoritative property record + owner-only gate ─────────────────────
-    let prop = switch (await fetchProperty(propertyId)) {
-      case #missing { return #err(if isAdmin(msg.caller) { #NotFound } else { #NotAuthorized }) }
-      case #unavailable { return #err(#Unavailable(Canisters.unavailable("property"))) }
-      case #ok(p) { p }
-    };
-    if prop.owner != msg.caller and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    let level = levelText(prop.verificationLevel);
-    // Allow-list the verified levels (reviewing-motoko T1): a level added
-    // later stays unsigned until it is listed here.
-    switch prop.verificationLevel { case #Basic or #Premium {} case _ { return #err(#UnverifiedProperty) } };
-
-    // ── Authoritative job list ──────────────────────────────────────────────
-    let jobRecs : [JobRec] = switch (await fetchJobs(propertyId)) {
-      case null { return #err(#Unavailable("Could not load job history; try again later")) }
-      case ?js { js }
-    };
-    let onChainJobs : [JobInput] = jobsToInputs(jobRecs);
-    let closeout : ?CloseoutSummary = switch (await fetchCloseouts(propertyId)) {
-      case ?cs { ?closeoutSummary(jobRecs, cs) }
-      case null { null }
-    };
-
-    let (snapshotId, token) = await nextIds();
-    let now = Time.now();
-
-    // Re-check state after the awaits (TOCTOU).
-    do {
-      let (total1, recent1) = linkCounts(propertyId);
-      if total1 >= MAX_LINKS_PER_PROPERTY or recent1 >= MAX_LINKS_PER_PROPERTY_DAY {
-        return #err(#InvalidInput("Report limit reached for this property; try again later"))
-      }
-    };
-    if links.get(token) != null or snapshots.get(snapshotId) != null {
-      return #err(#InvalidInput("ID collision, retry"))
-    };
-
-    let snapshot : ReportSnapshot = {
-      snapshotId;
-      propertyId;
-      generatedBy = msg.caller;
-      address = prop.address;
-      city = prop.city;
-      state = prop.state;
-      zipCode = prop.zipCode;
-      propertyType = propertyTypeText(prop.propertyType);
-      yearBuilt = prop.yearBuilt;
-      squareFeet = prop.squareFeet;
-      verificationLevel = level;
-      jobs = onChainJobs;
-      recurringServices;
-      rooms; // owner-supplied (self-reported) — null for old callers
-      totalAmountCents = totalAmount(onChainJobs);
-      verifiedJobCount = countVerified(onChainJobs);
-      diyJobCount = countDiy(onChainJobs);
-      permitCount = countPermits(onChainJobs);
-      generatedAt = now;
-      schemaVersion = ?SNAPSHOT_SCHEMA_VERSION
-    };
-    snapshots.add(snapshotId, snapshot);
-    Index.add(snapshotsByCreator, snapshot.generatedBy.toText(), snapshotId);
-    switch billsSummary {
-      case ?b { if b.lines.size() > 0 { billsSummaries.add(snapshotId, b) } }
-      case null {}
-    };
-    switch closeout { case ?c { closeoutSummaries.add(snapshotId, c) } case null {} };
-
-    let expiresAt : ?Time.Time = switch expiryDays {
-      case null { null }
-      case ?days { ?(now + (days * 24 * 3600 * 1_000_000_000)) }
-    };
-
-    let link : ShareLink = {
-      token;
-      snapshotId;
-      propertyId;
-      createdBy = msg.caller;
-      expiresAt;
-      visibility;
-      viewCount = 0;
-      isActive = true;
-      createdAt = now;
-      hideAmounts; // already ?Bool — passed through as-is
-      hideContractors;
-      hidePermits;
-      hideDescriptions
-    };
-    Index.put(links, linksIndexes, token, link);
-
-    // The on-chain score at this moment, then a signature over what this
-    // link shows. Both are best-effort: the report is already saved.
-    let score : ?Nat = if Text.size(marketCanisterId) == 0 { null } else {
-      let marketActor = actor (marketCanisterId) : actor { computePropertyScore : (Text) -> async ?Nat };
-      try { await marketActor.computePropertyScore(propertyId) } catch _ { null }
-    };
-    switch score { case ?n { reportScores.add(snapshotId, n) } case null {} };
-    await* attest("report:" # snapshotId, reportMessage(applyDisclosure(snapshot, link), link, score));
-    #ok(link)
-  };
-
-  // ─── Core: View Report ────────────────────────────────────────────────────────
-
   /// The visibility a link has right now: #Public links of an owner who
   /// turned public reports off need a signed-in viewer.
   private func effectiveVisibility(link : ShareLink) : VisibilityLevel {
@@ -1172,445 +829,20 @@ actor Report {
     else { link.visibility }
   };
 
-  /// Fetch the report snapshot for a share token.
-  /// Increments view count; returns error if expired or revoked.
-  /// L-1: #BuyerOnly links require a signed-in (non-anonymous) caller. There
-  /// is no buyer allow-list yet, so this is "authenticated viewers only".
-  public shared (msg) func getReport(token : Text) : async Result.Result<(ShareLink, ReportSnapshot), Error> {
-    switch links.get(token) {
-      case null { #err(#NotFound) }
-      case ?link {
-        if not link.isActive { return #err(#Revoked) };
-        if isExpired(link) { return #err(#Expired) };
-        let visibility = effectiveVisibility(link);
-        if visibility == #BuyerOnly and msg.caller.isAnonymous() { return #err(#NotAuthorized) };
-
-        switch snapshots.get(link.snapshotId) {
-          case null { #err(#NotFound) }
-          case ?snap {
-            // Increment view count
-            let updated : ShareLink = {
-              token = link.token;
-              snapshotId = link.snapshotId;
-              propertyId = link.propertyId;
-              createdBy = link.createdBy;
-              expiresAt = link.expiresAt;
-              visibility = link.visibility;
-              viewCount = link.viewCount + 1;
-              isActive = link.isActive;
-              createdAt = link.createdAt;
-              hideAmounts = link.hideAmounts; // preserve ?Bool as-is
-              hideContractors = link.hideContractors;
-              hidePermits = link.hidePermits;
-              hideDescriptions = link.hideDescriptions
-            };
-            Index.put(links, linksIndexes, token, updated);
-            // 14.2.3 — enforce disclosure flags on-chain before returning
-            #ok(({ updated with visibility }, applyDisclosure(snap, updated)))
-          }
-        }
-      }
-    }
-  };
-
-  /// The cost summary attached to a report, if the owner included one. Same
-  /// link checks as getReport; withheld when the link hides amounts.
-  public query (msg) func getBillsSummary(token : Text) : async ?BillsSummary {
-    switch links.get(token) {
-      case null { null }
-      case ?link {
-        if not link.isActive or isExpired(link) { return null };
-        if effectiveVisibility(link) == #BuyerOnly and msg.caller.isAnonymous() { return null };
-        if link.hideAmounts == ?true { return null };
-        billsSummaries.get(link.snapshotId)
-      }
-    }
-  };
-
-  /// #716: the close-out summary of a report (permit counts by status, and
-  /// larger contractor jobs with a final lien waiver on file), under the same
-  /// rules as getReport. Permit counts are left out on a link that hides
-  /// permits. Null for reports made before #716.
-  public query (msg) func getReportCloseout(token : Text) : async ?CloseoutView {
-    switch links.get(token) {
-      case null { null }
-      case ?link {
-        if not link.isActive or isExpired(link) { return null };
-        if effectiveVisibility(link) == #BuyerOnly and msg.caller.isAnonymous() { return null };
-        switch closeoutSummaries.get(link.snapshotId) {
-          case null { null }
-          case ?c { ?{
-            permits = if link.hidePermits == ?true { null } else { ?c.permits };
-            largeJobs = c.largeJobs;
-            largeJobsWithWaiver = c.largeJobsWithWaiver;
-            thresholdCents = c.thresholdCents
-          } }
-        }
-      }
-    }
-  };
-
-  // ─── Share Link Management ────────────────────────────────────────────────────
-
-  /// Returns true if the property has at least one active, non-expired share link
-  /// with Public visibility. Called cross-canister by the listing canister to
-  /// populate hasPublicReport in FSBO listings without exposing the full link list.
-  public query func hasActivePublicShareLink(propertyId : Text) : async Bool {
-    let now = Time.now();
-    var found = false;
-    for l in Index.records(linksByProperty, propertyId, links) {
-      if l.isActive and effectiveVisibility(l) == #Public {
-        switch l.expiresAt {
-          case null { found := true }
-          case ?exp { if now < exp { found := true } }
-        }
-      }
-    };
-    found
-  };
-
-  /// Buyer lookup (/check): the newest active, unexpired #Public report whose
-  /// street address matches. Anonymous query, so it only returns what the
-  /// public report itself shows. `address` is what the buyer typed: the street
-  /// line, optionally followed by city, state and ZIP; when it contains a
-  /// 5-digit ZIP that differs from the report's, it doesn't match.
-  /// Scans every link; fine at today's volumes, an address index would be the
-  /// next step if this grows.
-  public type PublicReportMatch = {
-    token : Text;
-    address : Text;
-    city : Text;
-    state : Text;
-    zipCode : Text;
-    propertyType : Text;
-    yearBuilt : Nat;
-    verificationLevel : Text
-  };
-
-  public query func findPublicReport(address : Text) : async ?PublicReportMatch {
-    if address.size() == 0 or address.size() > 300 { return null };
-    let wanted = addressWords(address);
-    if wanted.size() == 0 { return null };
-    var best : ?(Int, PublicReportMatch) = null;
-    for link in links.values() {
-      if link.isActive and not isExpired(link) and effectiveVisibility(link) == #Public {
-        switch snapshots.get(link.snapshotId) {
-          case null {}
-          case ?snap {
-            if streetMatches(wanted, snap.address, snap.zipCode) {
-              let newer = switch best { case null { true } case ?(t, _) { link.createdAt > t } };
-              if newer { best := ?(link.createdAt, {
-                token = link.token;
-                address = snap.address;
-                city = snap.city;
-                state = snap.state;
-                zipCode = snap.zipCode;
-                propertyType = snap.propertyType;
-                yearBuilt = snap.yearBuilt;
-                verificationLevel = snap.verificationLevel
-              }) }
-            }
-          }
-        }
-      }
-    };
-    switch best { case null { null } case ?(_, m) { ?m } }
-  };
-
-  /// Lowercased words with punctuation dropped: "12 Main St., Apt 4" → ["12","main","st","apt","4"].
-  private func addressWords(t : Text) : [Text] {
-    var cleaned = "";
-    for c in t.toLower().chars() {
-      cleaned #= (if c.isAlphabetic() or c.isDigit() { c.toText() } else { " " })
-    };
-    cleaned.split(#char ' ').filter(func(w : Text) : Bool { w != "" }).toArray()
-  };
-
-  private func streetMatches(wanted : [Text], street : Text, zip : Text) : Bool {
-    let streetWords = addressWords(street);
-    if streetWords.size() == 0 or wanted.size() < streetWords.size() { return false };
-    var i = 0;
-    while i < streetWords.size() {
-      if wanted[i] != streetWords[i] { return false };
-      i += 1
-    };
-    // Any 5-digit word after the street line is taken as a ZIP.
-    let zipWords = addressWords(zip);
-    while i < wanted.size() {
-      let w = wanted[i];
-      if w.size() == 5 and w.chars().all(func(c : Char) : Bool { c.isDigit() }) {
-        if zipWords.size() > 0 and w != zipWords[0] { return false }
-      };
-      i += 1
-    };
-    true
-  };
-
-  /// Settings → Privacy: whether anyone with a #Public link can view the
-  /// caller's reports without signing in.
-  public shared (msg) func setAllowPublicReports(allow : Bool) : async Result.Result<(), Error> {
-    switch requireActive(msg.caller) { case #err(e) { return #err(e) } case _ {} };
-    if msg.caller.isAnonymous() { return #err(#NotAuthorized) };
-    if allow { publicReportsOff.remove(msg.caller) } else { publicReportsOff.add(msg.caller, ()) };
-    #ok(())
-  };
-
-  public query (msg) func getAllowPublicReports() : async Bool {
-    not publicReportsOff.containsKey(msg.caller)
-  };
-
-  /// The caller's newest report snapshot for each of `propertyIds` (at most
-  /// 100), for homes they generated a report on. A query, so it works in
-  /// read-only ("Questions only") assistant sessions and doesn't count as a
-  /// view the way getReport does.
-  public query (msg) func getMyReports(propertyIds : [Text]) : async [ReportSnapshot] {
-    if msg.caller.isAnonymous() { return [] };
-    let wanted = Map.empty<Text, ()>();
-    for id in propertyIds.sliceToArray(0, Nat.min(propertyIds.size(), 100)).values() { wanted.add(id, ()) };
-    let newest = Map.empty<Text, ReportSnapshot>();
-    for snap in Index.records(snapshotsByCreator, msg.caller.toText(), snapshots) {
-      if wanted.containsKey(snap.propertyId) {
-        switch newest.get(snap.propertyId) {
-          case ?cur { if snap.generatedAt > cur.generatedAt { newest.add(snap.propertyId, snap) } }
-          case null { newest.add(snap.propertyId, snap) }
-        }
-      }
-    };
-    newest.values().toArray()
-  };
-
-  /// List all share links the caller created for a property.
-  public shared (msg) func listShareLinks(propertyId : Text) : async [ShareLink] {
-    Iter.toArray(Index.records(linksByProperty, propertyId, links).filter(func(l : ShareLink) : Bool {
-      l.createdBy == msg.caller
-    }))
-  };
-
-  /// Revoke a share link. Only the creator or an admin can do this.
-  public shared (msg) func revokeShareLink(token : Text) : async Result.Result<(), Error> {
-    switch links.get(token) {
-      case null { #err(#NotFound) }
-      case ?link {
-        if link.createdBy != msg.caller and not isAdmin(msg.caller) {
-          return #err(#NotAuthorized)
-        };
-        let revoked : ShareLink = {
-          token = link.token;
-          snapshotId = link.snapshotId;
-          propertyId = link.propertyId;
-          createdBy = link.createdBy;
-          expiresAt = link.expiresAt;
-          visibility = link.visibility;
-          viewCount = link.viewCount;
-          isActive = false;
-          createdAt = link.createdAt;
-          hideAmounts = link.hideAmounts; // preserve ?Bool as-is
-          hideContractors = link.hideContractors;
-          hidePermits = link.hidePermits;
-          hideDescriptions = link.hideDescriptions
-        };
-        Index.put(links, linksIndexes, token, revoked);
-        try { await auditLog("ShareLinkRevoked", ?link.createdBy, "token=" # token # " caller=" # msg.caller.toText()) } catch _ { Debug.print("[report] fire-and-forget call failed") };
-        #ok(())
-      }
-    }
-  };
-
-  /// SA-9 (security audit 2026-12-23): the property canister reports that the
-  /// home changed hands at `at`. The share links and risk profiles made before
-  /// then stop working: the new owner can't see or revoke them, and they show
-  /// the home's record as the previous owner chose to. Returns how many ended.
-  /// The property canister and admins only.
-  public shared (msg) func propertyTransferred(propertyId : Text, at : Int) : async Result.Result<Nat, Error> {
-    if msg.caller.toText() != propCanisterId and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    let theirs = Index.records(linksByProperty, propertyId, links)
-      .filter(func(l : ShareLink) : Bool { l.isActive and l.createdAt <= at }).toArray();
-    for l in theirs.values() { Index.put(links, linksIndexes, l.token, { l with isActive = false }) };
-    let profiles = riskProfiles.values()
-      .filter(func(p : RiskProfile) : Bool { p.propertyId == propertyId and p.generatedAt <= at })
-      .map(func(p : RiskProfile) : Text { p.token })
-      .toArray();
-    for token in profiles.values() { riskProfiles.remove(token) };
-    #ok(theirs.size() + profiles.size())
-  };
-
-  // ─── Account Deletion ─────────────────────────────────────────────────────────
-
-  /// Account deletion: removes everything this canister holds for the caller.
-  /// Returns how many records were removed.
-  ///
-  /// Deletes every snapshot the caller generated and every share link the
-  /// caller created, plus any link pointing at a deleted snapshot (so shared
-  /// URLs stop resolving) and the bills summaries keyed by those snapshots.
-  /// Certificates and risk profiles are keyed by property and record no
-  /// issuer, so they are not attributable to a caller and are kept.
-  public shared (msg) func deleteMyData() : async Result.Result<Nat, Error> {
-    switch requireActive(msg.caller) { case #err(e) { return #err(e) } case _ {} };
-    if msg.caller.isAnonymous() { return #err(#NotAuthorized) };
-    let caller = msg.caller;
-
-    // CD-6: by index, not a scan of every snapshot and link.
-    let snapIds = Index.ids(snapshotsByCreator, caller.toText()).toArray();
-    let tokenSet = Map.empty<Text, ()>();
-    for t in Index.ids(linksByCreator, caller.toText()) { tokenSet.add(t, ()) };
-    for id in snapIds.values() {
-      for t in Index.ids(linksBySnapshot, id) { tokenSet.add(t, ()) }
-    };
-    let linkTokens = tokenSet.keys().toArray();
-
-    var removed = 0;
-    for t in linkTokens.values() {
-      Index.delete(links, linksIndexes, t);
-      removed += 1
-    };
-    for id in snapIds.values() {
-      snapshots.remove(id);
-      Index.remove(snapshotsByCreator, caller.toText(), id);
-      billsSummaries.remove(id);
-      closeoutSummaries.remove(id);
-      reportScores.remove(id);
-      attestations.remove("report:" # id);
-      removed += 1
-    };
-    if publicReportsOff.containsKey(caller) { publicReportsOff.remove(caller); removed += 1 };
-    #ok(removed)
-  };
-
-  // ─── Admin Functions ──────────────────────────────────────────────────────────
-
-  /// Wire the report canister to the property canister.
-  /// Must be called once after both canisters are deployed.
-  /// Once set, generateReport() enforces the verification gate.
-  public shared (msg) func setPropertyCanisterId(id : Text) : async Result.Result<(), Error> {
-    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    propCanisterId := id;
-    #ok(())
-  };
-
-  /// Set the update-call rate limit (admin only). Pass 0 to disable enforcement.
-  public shared (msg) func setUpdateRateLimit(n : Nat) : async Result.Result<(), Error> {
-    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    maxUpdatesPerMin := n;
-    #ok(())
-  };
-
-  /// H-20: Set the one-time bootstrap nonce before calling addAdmin() the first time.
-  /// Ignored once adminInitialized = true, and can only be set once.
-  public shared (msg) func setBootstrapNonce(nonce : Text) : async () {
-    if Admin.canSetNonce(msg.caller, adminInitialized, bootstrapNonce) { bootstrapNonce := ?nonce }
-  };
-
-  public shared (msg) func addAdmin(newAdmin : Principal, nonce : Text) : async Result.Result<(), Error> {
-    switch Admin.authorizeAdd(adminInitialized, isAdmin(msg.caller), bootstrapNonce, nonce) {
-      case #denied { return #err(#NotAuthorized) }
-      case #bootstrap { bootstrapNonce := null } // the nonce is single use
-      case #admin {}
-    };
-    adminListEntries := Admin.add(adminListEntries, newAdmin);
-    adminInitialized := true;
-    try { await auditLog("AdminAdded", ?newAdmin, "caller=" # msg.caller.toText()) } catch _ { Debug.print("[report] fire-and-forget call failed") };
-    #ok(())
-  };
-
-  /// Remove an existing admin principal (existing admin only).
-  public shared (msg) func removeAdmin(target : Principal) : async Result.Result<(), Error> {
-    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    adminListEntries := Admin.remove(adminListEntries, target);
-    #ok(())
-  };
-
-  public shared (msg) func setAuditCanisterId(id : Principal) : async Result.Result<(), Error> {
-    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    try { await auditLog("AuditCanisterSet", ?id, "caller=" # msg.caller.toText()) } catch _ { Debug.print("[report] fire-and-forget call failed") };
-    auditCanisterId := ?id;
-    #ok(())
-  };
-
+  public type PublicReportMatch = Types.PublicReportMatch;
   private func auditLog(action : Text, subject : ?Principal, detail : Text) : async () {
     await* Canisters.auditLog(auditCanisterId, "report", action, subject, detail)
   };
 
-  /// Register a canister principal as trusted for inter-canister calls.
-  /// Trusted canisters bypass per-principal rate limiting. Admin only.
-  public shared (msg) func addTrustedCanister(p : Principal) : async Result.Result<(), Error> {
-    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    trustedCanisterEntries := Admin.add(trustedCanisterEntries, p);
-    try { await auditLog("TrustedCanisterAdded", ?p, "caller=" # msg.caller.toText()) } catch _ { Debug.print("[report] fire-and-forget call failed") };
-    #ok(())
-  };
-
-  public shared (msg) func removeTrustedCanister(p : Principal) : async Result.Result<(), Error> {
-    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    trustedCanisterEntries := Admin.remove(trustedCanisterEntries, p);
-    #ok(())
-  };
-
-  public query func getTrustedCanisters() : async [Principal] {
-    trustedCanisterEntries
-  };
-
-  /// Pause the canister. Pass durationSeconds = null for an indefinite pause.
-  /// 14.4.4 — timed pauses auto-expire without requiring admin action.
-  public shared (msg) func pause(durationSeconds : ?Nat) : async Result.Result<(), Error> {
-    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    isPaused := true;
-    pauseExpiryNs := Admin.pauseExpiry(durationSeconds, Time.now());
-    try { await auditLog("CanisterPaused", null, "caller=" # msg.caller.toText()) } catch _ { Debug.print("[report] fire-and-forget call failed") };
-    #ok(())
-  };
-
-  public shared (msg) func unpause() : async Result.Result<(), Error> {
-    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    isPaused := false;
-    pauseExpiryNs := null;
-    try { await auditLog("CanisterUnpaused", null, "caller=" # msg.caller.toText()) } catch _ { Debug.print("[report] fire-and-forget call failed") };
-    #ok(())
-  };
-
   // ─── Risk Profile API (#278) ──────────────────────────────────────────────────
 
-  /// Per-device summary included in RiskProfile.
-  public type SensorSummary = {
-    deviceId : Text;
-    name : Text;
-    source : Text; // "Nest" | "Ecobee" | …
-    isActive : Bool;
-    lastEventAt : ?Int; // ns timestamp, null = no events recorded
-    eventCount : Nat
-  };
+  public type SensorSummary = Types.SensorSummary;
 
-  /// Per-alert summary (Critical/Warning) included in RiskProfile.
-  public type AlertSummary = {
-    alertId : Text;
-    eventType : Text;
-    severity : Text; // "Critical" | "Warning"
-    timestamp : Int; // ns
-    resolvedByJobId : ?Text // null = still open
-  };
+  public type AlertSummary = Types.AlertSummary;
 
-  /// Machine-readable property health report for insurance carrier underwriting.
-  /// Intended for periodic export — always fetched live from job/sensor canisters.
-  public type RiskProfile = {
-    schemaVersion : Text; // "homegentic-risk/1.0"
-    token : Text;
-    propertyId : Text;
-    generatedAt : Int;
-    expiresAt : ?Int; // null = never
-    maintenanceScore : Nat; // 0-100
-    verificationLevel : Text;
-    sensorCoverage : [SensorSummary];
-    recentAlerts : [AlertSummary];
-    openJobs : Nat;
-    verifiedJobCount : Nat;
-    permitCount : Nat
-  };
+  public type RiskProfile = Types.RiskProfile;
 
-  public type RiskProfileError = {
-    #NotFound;
-    #Expired;
-    #NotAuthorized;
-    #InvalidInput : Text
-  };
+  public type RiskProfileError = Types.RiskProfileError;
 
   // ─── Risk Profile Stable State ───────────────────────────────────────────────
 
@@ -1623,546 +855,8 @@ actor Report {
 
   private let riskProfiles : Map.Map<Text, RiskProfile>;
 
-  // ─── Risk Profile Helpers ────────────────────────────────────────────────────
-
-  private func computeMaintenanceScore(
-    alerts : [AlertSummary],
-    openOldJobCount : Nat,
-    verifiedWithPermit : Nat,
-    hasSensors : Bool,
-    isVerified : Bool
-  ) : Nat {
-    var score : Int = 100;
-
-    // −5 per unresolved Critical alert, cap −30
-    var critPenalty : Int = 0;
-    for a in alerts.values() {
-      if a.severity == "Critical" and a.resolvedByJobId == null {
-        critPenalty += 5
-      }
-    };
-    if critPenalty > 30 { critPenalty := 30 };
-    score -= critPenalty;
-
-    // −3 per open job older than 90 days, cap −20
-    var oldJobPenalty : Int = openOldJobCount * 3;
-    if oldJobPenalty > 20 { oldJobPenalty := 20 };
-    score -= oldJobPenalty;
-
-    // +5 per verified job with permit, cap +20
-    var permitBonus : Int = verifiedWithPermit * 5;
-    if permitBonus > 20 { permitBonus := 20 };
-    score += permitBonus;
-
-    // −10 if no sensor coverage
-    if not hasSensors { score -= 10 };
-
-    // −15 if unverified
-    if not isVerified { score -= 15 };
-
-    // clamp 0–100
-    if score < 0 { 0 } else if score > 100 { 100 } else { Int.abs(score) }
-  };
-
-  /// Generate a time-limited risk profile token. Fetches live data from
-  /// job and sensor canisters via cross-canister queries.
-  ///
-  /// M-4: `verificationLevel` is accepted for Candid compatibility but
-  /// IGNORED — the level is read from the property canister. Only the owner,
-  /// a co-owner or a manager (write access) may generate a profile.
-  public shared (msg) func generateRiskProfile(
-    propertyId : Text,
-    expiryDays : ?Nat,
-    verificationLevel : Text
-  ) : async Result.Result<RiskProfile, RiskProfileError> {
-    ignore verificationLevel;
-    switch requireActive(msg.caller) {
-      case #err(#InvalidInput(m)) { return #err(#InvalidInput(m)) }
-      case #err(_) { return #err(#NotAuthorized) }
-      case _ {}
-    };
-    if Text.size(propertyId) == 0 { return #err(#InvalidInput("propertyId required")) };
-    if Text.size(propertyId) > 100 { return #err(#InvalidInput("propertyId too long")) };
-    if Text.size(propCanisterId) == 0 { return #err(#NotAuthorized) };
-
-    let propActor = Canisters.property(propCanisterId);
-    // H-14 / M-4: write access (owner / co-owner / manager) required.
-    if not isAdmin(msg.caller) {
-      let authorized = await propActor.isAuthorized(propertyId, msg.caller, true);
-      if not authorized { return #err(#NotAuthorized) }
-    };
-    let onChainLevel : Text = switch (await propActor.getVerificationLevel(propertyId)) {
-      case null { return #err(#NotFound) }
-      case ?l { l }
-    };
-
-    let now = Time.now();
-    let NINETY_DAYS_NS : Int = 90 * 24 * 3600 * 1_000_000_000;
-
-    // ── Fetch sensor data ───────────────────────────────────────────────────
-    var sensorCoverage : [SensorSummary] = [];
-    var recentAlerts : [AlertSummary] = [];
-
-    if Text.size(sensorCanisterId) > 0 {
-      // sensor answers these only for trusted readers (deploy.sh registers
-      // report); the caller's access was checked above.
-      let sensorActor = actor (sensorCanisterId) : actor {
-        getDevicesForReader : (Text) -> async [{
-          id : Text;
-          name : Text;
-          source : {
-            #Nest;
-            #Ecobee;
-            #MoenFlo;
-            #Manual;
-            #RingAlarm;
-            #HoneywellHome;
-            #RheemEcoNet;
-            #Sense;
-            #EmporiaVue;
-            #Rachio;
-            #SmartThings;
-            #HomeAssistant;
-            #EnphaseEnvoy;
-            #TeslaPowerwall;
-            #LGThinQ;
-            #GESmartHQ;
-            #SolarEdge
-          };
-          isActive : Bool;
-          registeredAt : Int;
-          propertyId : Text;
-          homeowner : Principal;
-          externalDeviceId : Text
-        }];
-        getEventsForProperty : (Text, Nat) -> async [{
-          id : Text;
-          eventType : {
-            #WaterLeak;
-            #LeakDetected;
-            #FloodRisk;
-            #LowTemperature;
-            #HvacAlert;
-            #HvacFilterDue;
-            #HighHumidity;
-            #HighTemperature;
-            #SolarFault;
-            #LowProduction;
-            #BatteryLow;
-            #GridOutage;
-            #ApplianceFault;
-            #ApplianceMaintenance
-          };
-          timestamp : Int;
-          severity : { #Info; #Warning; #Critical };
-          jobId : ?Text
-        }]
-      };
-
-      let rawDevices = await sensorActor.getDevicesForReader(propertyId);
-      sensorCoverage := rawDevices.map(func(d : {
-        id : Text;
-        name : Text;
-        source : {
-          #Nest;
-          #Ecobee;
-          #MoenFlo;
-          #Manual;
-          #RingAlarm;
-          #HoneywellHome;
-          #RheemEcoNet;
-          #Sense;
-          #EmporiaVue;
-          #Rachio;
-          #SmartThings;
-          #HomeAssistant;
-          #EnphaseEnvoy;
-          #TeslaPowerwall;
-          #LGThinQ;
-          #GESmartHQ;
-          #SolarEdge
-        };
-        isActive : Bool;
-        registeredAt : Int;
-        propertyId : Text;
-        homeowner : Principal;
-        externalDeviceId : Text
-      }) : SensorSummary {
-        let sourceName = switch d.source {
-          case #Nest { "Nest" }
-          case #Ecobee { "Ecobee" }
-          case #MoenFlo { "MoenFlo" }
-          case #Manual { "Manual" }
-          case #RingAlarm { "RingAlarm" }
-          case #HoneywellHome { "HoneywellHome" }
-          case #RheemEcoNet { "RheemEcoNet" }
-          case #Sense { "Sense" }
-          case #EmporiaVue { "EmporiaVue" }
-          case #Rachio { "Rachio" }
-          case #SmartThings { "SmartThings" }
-          case #HomeAssistant { "HomeAssistant" }
-          case #EnphaseEnvoy { "EnphaseEnvoy" }
-          case #TeslaPowerwall { "TeslaPowerwall" }
-          case #LGThinQ { "LGThinQ" }
-          case #GESmartHQ { "GESmartHQ" }
-          case #SolarEdge { "SolarEdge" }
-        };
-        {
-          deviceId = d.id;
-          name = d.name;
-          source = sourceName;
-          isActive = d.isActive;
-          lastEventAt = null;
-          eventCount = 0
-        }
-      });
-
-      let rawEvents = await sensorActor.getEventsForProperty(propertyId, 50);
-      var alertAcc : [AlertSummary] = [];
-      for e in rawEvents.values() {
-        let sev = switch e.severity {
-          case #Critical { "Critical" }
-          case #Warning { "Warning" }
-          case #Info { "" }
-        };
-        if sev != "" {
-          let evtName = switch e.eventType {
-            case #WaterLeak { "WaterLeak" }
-            case #LeakDetected { "LeakDetected" }
-            case #FloodRisk { "FloodRisk" }
-            case #LowTemperature { "LowTemperature" }
-            case #HvacAlert { "HvacAlert" }
-            case #HvacFilterDue { "HvacFilterDue" }
-            case #HighHumidity { "HighHumidity" }
-            case #HighTemperature { "HighTemperature" }
-            case #SolarFault { "SolarFault" }
-            case #LowProduction { "LowProduction" }
-            case #BatteryLow { "BatteryLow" }
-            case #GridOutage { "GridOutage" }
-            case #ApplianceFault { "ApplianceFault" }
-            case #ApplianceMaintenance { "ApplianceMaintenance" }
-          };
-          alertAcc := alertAcc.concat([{
-            alertId = e.id;
-            eventType = evtName;
-            severity = sev;
-            timestamp = e.timestamp;
-            resolvedByJobId = e.jobId
-          }])
-        }
-      };
-      recentAlerts := alertAcc
-    };
-
-    // ── Fetch job data ──────────────────────────────────────────────────────
-    var openJobs : Nat = 0;
-    var openOldJobCount : Nat = 0;
-    var verifiedJobCount : Nat = 0;
-    var permitCount : Nat = 0;
-    var verifiedWithPermit : Nat = 0;
-
-    do {
-      switch (await fetchJobs(propertyId)) {
-        case null {}
-        case ?allJobs {
-          for j in allJobs.values() {
-            let isOpen = switch j.status {
-              case #Pending { true }
-              case #InProgress { true }
-              case _ { false }
-            };
-            if isOpen {
-              openJobs += 1;
-              if now - j.createdAt > NINETY_DAYS_NS {
-                openOldJobCount += 1
-              }
-            };
-            if j.verified {
-              verifiedJobCount += 1;
-              switch j.permitNumber {
-                case ?_ {
-                  permitCount += 1;
-                  verifiedWithPermit += 1
-                }
-                case null {}
-              }
-            }
-          }
-        }
-      }
-    };
-
-    // ── Compute score ───────────────────────────────────────────────────────
-    let hasSensors = sensorCoverage.size() > 0;
-    let isVerifiedProp = onChainLevel != "Unverified" and onChainLevel != "PendingReview";
-    let score = computeMaintenanceScore(
-      recentAlerts,
-      openOldJobCount,
-      verifiedWithPermit,
-      hasSensors,
-      isVerifiedProp
-    );
-
-    // ── Issue token ─────────────────────────────────────────────────────────
-    let randBytes = await Random.blob();
-    let token = "RISK_" # blobToHex(randBytes);
-    // M-5: per-property daily cap, checked after the awaits (TOCTOU).
-    if not isAdmin(msg.caller) and not consumePropertySlot(riskWindowByProperty, propertyId, MAX_RISK_PER_PROPERTY_DAY) {
-      return #err(#InvalidInput("Risk profile limit reached for this property; try again tomorrow"))
-    };
-
-    let expiresAt : ?Int = switch expiryDays {
-      case null { null }
-      case ?days { ?(now + (days * 24 * 3600 * 1_000_000_000)) }
-    };
-
-    let profile : RiskProfile = {
-      schemaVersion = "homegentic-risk/1.0";
-      token;
-      propertyId;
-      generatedAt = now;
-      expiresAt;
-      maintenanceScore = score;
-      verificationLevel = onChainLevel;
-      sensorCoverage;
-      recentAlerts;
-      openJobs;
-      verifiedJobCount;
-      permitCount
-    };
-    riskProfiles.add(token, profile);
-    #ok(profile)
-  };
-
-  /// Retrieve a previously generated risk profile by token.
-  public query func getRiskProfile(token : Text) : async Result.Result<RiskProfile, RiskProfileError> {
-    switch riskProfiles.get(token) {
-      case null { #err(#NotFound) }
-      case ?p {
-        switch p.expiresAt {
-          case ?exp {
-            if Time.now() > exp { return #err(#Expired) }
-          }
-          case null {}
-        };
-        #ok(p)
-      }
-    }
-  };
-
-  /// Wire the report canister to the sensor canister. Admin only.
-  public shared (msg) func setSensorCanisterId(id : Text) : async Result.Result<(), Error> {
-    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    sensorCanisterId := id;
-    #ok(())
-  };
-
-  /// R2: wire the market canister (on-chain certificate score). Admin only.
-  public shared (msg) func setMarketCanisterId(id : Text) : async Result.Result<(), Error> {
-    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    marketCanisterId := id;
-    #ok(())
-  };
-
-  /// Wire the report canister to the job canister for risk profile queries. Admin only.
-  public shared (msg) func setRiskJobCanisterId(id : Text) : async Result.Result<(), Error> {
-    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    riskJobCanisterId := id;
-    #ok(())
-  };
-
-  // ─── Score Certificate API (4.2.1) ───────────────────────────────────────────
-
-  /// Issue an on-chain score certificate.
-  ///
-  /// H-4/J-2/R2: owner (or admin) only. Everything stored is read on-chain:
-  /// property facts and the verification level from the property canister,
-  /// verified-job facts from job.getCertificationData, and the score from
-  /// market.computePropertyScore (which reads the job canister itself). The
-  /// caller's `payload` is ignored apart from the size check — it stays in the
-  /// signature for Candid compatibility. Jobs whose contractor signature came
-  /// from an unverified contractor profile are excluded by the job canister.
-  ///
-  /// Stored JSON (v3):
-  ///   {"v":3,"propertyId","address","city","state","zipCode",
-  ///    "verificationLevel","verifiedJobCount","verifiedKeySystems",
-  ///    "meetsStructural","score":<nat>|null,"certified"(score>=88 and
-  ///    meetsStructural),"issuedAt"(ms)}
-  /// v2 certificates (score only under "selfReported") stay readable as-is.
-  public shared (msg) func issueCert(propertyId : Text, payload : Text) : async Result.Result<Text, Error> {
-    switch requireActive(msg.caller) { case #err(e) { return #err(e) } case _ {} };
-    if Text.size(propertyId) == 0 or Text.size(propertyId) > 100 { return #err(#InvalidInput("invalid propertyId")) };
-    if Text.size(payload) > MAX_CERT_PAYLOAD_CHARS { return #err(#InvalidInput("payload too large")) };
-    // CD-13: refuse a property already at today's limit before the three
-    // inter-canister calls and raw_rand below. Checked again after them.
-    if not isAdmin(msg.caller) and propertySlotFull(certWindowByProperty, propertyId, MAX_CERTS_PER_PROPERTY_DAY) {
-      return #err(#InvalidInput("Certificate limit reached for this property; try again tomorrow"))
-    };
-
-    let prop = switch (await fetchProperty(propertyId)) {
-      case #missing { return #err(if isAdmin(msg.caller) { #NotFound } else { #NotAuthorized }) }
-      case #unavailable { return #err(#Unavailable(Canisters.unavailable("property"))) }
-      case #ok(p) { p }
-    };
-    if prop.owner != msg.caller and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    // M-3: like generateReport, only verified homes get a signed certificate.
-    // Allow-list the verified levels (reviewing-motoko T1): a level added
-    // later stays unsigned until it is listed here.
-    switch prop.verificationLevel { case #Basic or #Premium {} case _ { return #err(#UnverifiedProperty) } };
-
-    if Text.size(riskJobCanisterId) == 0 { return #err(#Unavailable("Certificates are unavailable right now. Please try again later.")) };
-    if Text.size(marketCanisterId) == 0 { return #err(#Unavailable("Certificates are unavailable right now. Please try again later.")) };
-    let jobActor = actor (riskJobCanisterId) : actor {
-      getCertificationData : query (Text) -> async {
-        verifiedJobCount : Nat;
-        verifiedKeySystems : [Text];
-        meetsStructural : Bool
-      }
-    };
-    let cert = try { await jobActor.getCertificationData(propertyId) } catch _ {
-      return #err(#Unavailable("Could not load job history; try again later"))
-    };
-    let marketActor = actor (marketCanisterId) : actor {
-      computePropertyScore : (Text) -> async ?Nat
-    };
-    let score : ?Nat = try { await marketActor.computePropertyScore(propertyId) } catch _ {
-      return #err(#Unavailable("Could not compute the score; try again later"))
-    };
-
-    let certId = Uuid.fromBlob(await Random.blob());
-    let now = Time.now();
-    // State checks after the awaits (TOCTOU).
-    if certs.get(certId) != null { return #err(#InvalidInput("ID collision, retry")) };
-    if not isAdmin(msg.caller) and not consumePropertySlot(certWindowByProperty, propertyId, MAX_CERTS_PER_PROPERTY_DAY) {
-      return #err(#InvalidInput("Certificate limit reached for this property; try again tomorrow"))
-    };
-
-    var systems = "";
-    for k in cert.verifiedKeySystems.values() {
-      systems #= (if systems == "" { "" } else { "," }) # jsonStr(k)
-    };
-    let certified = switch score { case ?n { n >= 88 and cert.meetsStructural } case null { false } };
-    let json = "{\"v\":3"
-      # ",\"propertyId\":" # jsonStr(propertyId)
-      # ",\"address\":" # jsonStr(prop.address)
-      # ",\"city\":" # jsonStr(prop.city)
-      # ",\"state\":" # jsonStr(prop.state)
-      # ",\"zipCode\":" # jsonStr(prop.zipCode)
-      # ",\"verificationLevel\":" # jsonStr(levelText(prop.verificationLevel))
-      # ",\"verifiedJobCount\":" # cert.verifiedJobCount.toText()
-      # ",\"verifiedKeySystems\":[" # systems # "]"
-      # ",\"meetsStructural\":" # (if cert.meetsStructural { "true" } else { "false" })
-      # ",\"score\":" # (switch score { case ?n { n.toText() } case null { "null" } })
-      # ",\"certified\":" # (if certified { "true" } else { "false" })
-      # ",\"issuedAt\":" # Int.toText(now / 1_000_000)
-      # "}";
-
-    let record : CertRecord = {
-      id = certId;
-      propertyId;
-      payload = json;
-      issuedAt = now
-    };
-    certs.add(certId, record);
-    await* attest(
-      "cert:" # certId,
-      "{\"type\":\"homegentic.scoreCertificate\",\"v\":1"
-      # ",\"issuer\":" # jsonStr(Principal.fromActor(Report).toText())
-      # ",\"certId\":" # jsonStr(certId)
-      # ",\"certificate\":" # json # "}"
-    );
-    #ok(certId)
-  };
-
-  /// Verify a cert by id. Returns the stored payload (JSON) or null. For v3
-  /// certificates every field, including the score, was computed on-chain.
-  /// Public query — no authentication required; safe for lenders to call.
-  public query func verifyCert(certId : Text) : async ?Text {
-    switch certs.get(certId) {
-      case null { null }
-      case ?r { ?r.payload }
-    }
-  };
-
-  // ─── Attestation API ─────────────────────────────────────────────────────────
-
-  /// The signed statement for a share link, under the same checks as
-  /// getReport (active, unexpired, signed-in viewer for #BuyerOnly). Null when
-  /// the link can't be viewed or the report was never signed.
-  public query (msg) func getReportAttestation(token : Text) : async ?Attestation {
-    switch links.get(token) {
-      case null { null }
-      case ?link {
-        if not link.isActive or isExpired(link) { return null };
-        if effectiveVisibility(link) == #BuyerOnly and msg.caller.isAnonymous() { return null };
-        attestations.get("report:" # link.snapshotId)
-      }
-    }
-  };
-
-  /// The on-chain score stored with a report (same checks as getReport).
-  public query (msg) func getReportScore(token : Text) : async ?Nat {
-    switch links.get(token) {
-      case null { null }
-      case ?link {
-        if not link.isActive or isExpired(link) { return null };
-        if effectiveVisibility(link) == #BuyerOnly and msg.caller.isAnonymous() { return null };
-        reportScores.get(link.snapshotId)
-      }
-    }
-  };
-
-  /// The signed statement for a score certificate. Public, like verifyCert.
-  public query func getCertAttestation(certId : Text) : async ?Attestation {
-    attestations.get("cert:" # certId)
-  };
-
-  /// The key this canister signs with now, once it has been fetched (first
-  /// signature, or refreshAttestationKey). Published on /verify-record.
-  public query func getAttestationKey() : async ?{ keyName : Text; publicKey : Blob } {
-    switch attestPublicKeys.get(attestKeyName) {
-      case ?publicKey { ?{ keyName = attestKeyName; publicKey } }
-      case null { null }
-    }
-  };
-
-  /// Fetch and cache the current key's public key. Admin only (deploy.sh).
-  public shared (msg) func refreshAttestationKey() : async Result.Result<Blob, Error> {
-    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    try { #ok(await* attestPublicKey(attestKeyName)) } catch e { #err(#Unavailable(e.message())) }
-  };
-
-  /// Select the threshold signing key ("key_1" on mainnet). Admin only.
-  /// Existing attestations keep the key they were signed with.
-  public shared (msg) func setAttestationKeyName(name : Text) : async Result.Result<(), Error> {
-    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    if name != "key_1" and name != "test_key_1" and name != "dfx_test_key" {
-      return #err(#InvalidInput("unknown signing key name"))
-    };
-    attestKeyName := name;
-    #ok(())
-  };
-
-  public query func getMetrics() : async Metrics {
-    var active = 0;
-    var views = 0;
-    for l in links.values() {
-      if l.isActive and not isExpired(l) { active += 1 };
-      views += l.viewCount
-    };
-    {
-      totalReports = snapshots.size();
-      totalShareLinks = links.size();
-      activeLinks = active;
-      totalViews = views;
-      isPaused
-    }
-  };
-
-  /// A guide for AI assistants and other integrators to how this canister
-  /// behaves: units, auth, what can't be undone, fees (service-discoverability
-  /// skill, Layer 3; read through ICP MCP). Text in ./ApiDoc.mo.
-  public query func getApiDoc() : async Text { ApiDoc.text() };
+  /// This canister's own principal, for the mixins.
+  func selfPrincipal() : Principal { Principal.fromActor(Report) };
 
   // ─── Sibling canister IDs (M-5) ─────────────────────────────────────────────
 
@@ -2175,5 +869,173 @@ actor Report {
     riskJobCanisterId := Canisters.envId<system>("job", riskJobCanisterId);
     marketCanisterId := Canisters.envId<system>("market", marketCanisterId)
   };
+  func readMarketCanisterId() : Text { marketCanisterId };
+  include GenerateMixin(
+    fetchProperty,
+    levelText,
+    nextIds,
+    requireActive,
+    validateBillsSummary,
+    validateSelfReported,
+    linkCounts,
+    isAdmin,
+    fetchJobs,
+    jobsToInputs,
+    fetchCloseouts,
+    links,
+    propertyTypeText,
+    snapshots,
+    snapshotsByCreator,
+    billsSummaries,
+    closeoutSummaries,
+    readMarketCanisterId,
+    reportScores,
+    attest,
+    MAX_LINKS_PER_PROPERTY,
+    closeoutSummary,
+    totalAmount,
+    linksIndexes,
+    reportMessage,
+    MAX_LINKS_PER_PROPERTY_DAY,
+    countVerified,
+    applyDisclosure,
+    countDiy,
+    countPermits,
+    SNAPSHOT_SCHEMA_VERSION
+  );
+  include ViewMixin(
+    links,
+    effectiveVisibility,
+    isExpired,
+    billsSummaries,
+    closeoutSummaries,
+    snapshots,
+    linksIndexes,
+    applyDisclosure
+  );
+  func readPropCanisterId() : Text { propCanisterId };
+  include ShareLinksMixin(
+    linksByProperty,
+    links,
+    requireActive,
+    publicReportsOff,
+    snapshotsByCreator,
+    effectiveVisibility,
+    isExpired,
+    snapshots,
+    isAdmin,
+    linksIndexes,
+    auditLog,
+    riskProfiles,
+    readPropCanisterId
+  );
+  include AccountDeletionMixin(
+    requireActive,
+    snapshotsByCreator,
+    linksByCreator,
+    linksBySnapshot,
+    links,
+    snapshots,
+    billsSummaries,
+    closeoutSummaries,
+    reportScores,
+    attestations,
+    publicReportsOff,
+    linksIndexes
+  );
+  func writePropCanisterId(v : Text) { propCanisterId := v };
+  func readMaxUpdatesPerMin() : Nat { maxUpdatesPerMin };
+  func writeMaxUpdatesPerMin(v : Nat) { maxUpdatesPerMin := v };
+  func readAdminInitialized() : Bool { adminInitialized };
+  func writeAdminInitialized(v : Bool) { adminInitialized := v };
+  func readAdminListEntries() : [Principal] { adminListEntries };
+  func writeAdminListEntries(v : [Principal]) { adminListEntries := v };
+  func readAuditCanisterId() : ?Principal { auditCanisterId };
+  func writeAuditCanisterId(v : ?Principal) { auditCanisterId := v };
+  func readTrustedCanisterEntries() : [Principal] { trustedCanisterEntries };
+  func writeTrustedCanisterEntries(v : [Principal]) { trustedCanisterEntries := v };
+  func readIsPaused() : Bool { isPaused };
+  func writeIsPaused(v : Bool) { isPaused := v };
+  func readPauseExpiryNs() : ?Int { pauseExpiryNs };
+  func writePauseExpiryNs(v : ?Int) { pauseExpiryNs := v };
+  func readBootstrapNonce() : ?Text { bootstrapNonce };
+  func writeBootstrapNonce(v : ?Text) { bootstrapNonce := v };
+  include AdminMixin(
+    isAdmin,
+    readPropCanisterId,
+    writePropCanisterId,
+    readMaxUpdatesPerMin,
+    writeMaxUpdatesPerMin,
+    readAdminInitialized,
+    writeAdminInitialized,
+    readAdminListEntries,
+    writeAdminListEntries,
+    auditLog,
+    readAuditCanisterId,
+    writeAuditCanisterId,
+    readTrustedCanisterEntries,
+    writeTrustedCanisterEntries,
+    readIsPaused,
+    writeIsPaused,
+    readPauseExpiryNs,
+    writePauseExpiryNs,
+    readBootstrapNonce,
+    writeBootstrapNonce
+  );
+  func readSensorCanisterId() : Text { sensorCanisterId };
+  func writeSensorCanisterId(v : Text) { sensorCanisterId := v };
+  func writeMarketCanisterId(v : Text) { marketCanisterId := v };
+  func readRiskJobCanisterId() : Text { riskJobCanisterId };
+  func writeRiskJobCanisterId(v : Text) { riskJobCanisterId := v };
+  include RiskProfileMixin(
+    blobToHex,
+    riskProfiles,
+    isAdmin,
+    readSensorCanisterId,
+    writeSensorCanisterId,
+    readMarketCanisterId,
+    writeMarketCanisterId,
+    readRiskJobCanisterId,
+    writeRiskJobCanisterId,
+    requireActive,
+    readPropCanisterId,
+    fetchJobs,
+    consumePropertySlot,
+    riskWindowByProperty,
+    MAX_RISK_PER_PROPERTY_DAY
+  );
+  include ScoreCertificateMixin(
+    fetchProperty,
+    certs,
+    jsonStr,
+    requireActive,
+    MAX_CERT_PAYLOAD_CHARS,
+    isAdmin,
+    readRiskJobCanisterId,
+    readMarketCanisterId,
+    levelText,
+    attest,
+    propertySlotFull,
+    consumePropertySlot,
+    selfPrincipal,
+    certWindowByProperty,
+    MAX_CERTS_PER_PROPERTY_DAY
+  );
+  func readAttestKeyName() : Text { attestKeyName };
+  func writeAttestKeyName(v : Text) { attestKeyName := v };
+  include AttestationMixin(
+    links,
+    attestations,
+    attestPublicKeys,
+    isAdmin,
+    attestPublicKey,
+    readAttestKeyName,
+    writeAttestKeyName,
+    snapshots,
+    isExpired,
+    effectiveVisibility,
+    reportScores,
+    readIsPaused
+  );
   syncCanisterIds<system>()
 }
