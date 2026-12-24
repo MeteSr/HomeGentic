@@ -1165,41 +1165,6 @@ persistent actor Property {
     words.join(" ")
   };
 
-  /// Re-keys addressIdx with the current addressKey. Idempotent, so it runs on
-  /// every upgrade; it converts keys written before addresses were normalised.
-  /// When several properties now share a key, a verified one wins, otherwise
-  /// the newest, which is the property registerProperty would have kept.
-  private func rekeyAddressIndex() {
-    let ids = addressIdx.values().toArray();
-    addressIdx.clear();
-    for (id in ids.values()) {
-      switch (properties.get(id)) {
-        case null {};
-        case (?p) {
-          let key = addressKey(p.address, p.city, p.state, p.zipCode);
-          let keep = switch (addressIdx.get(key)) {
-            case null { true };
-            case (?otherId) {
-              switch (properties.get(otherId)) {
-                case null { true };
-                case (?other) {
-                  if (isVerified(other.verificationLevel) != isVerified(p.verificationLevel)) {
-                    isVerified(p.verificationLevel)
-                  } else { p.createdAt > other.createdAt }
-                };
-              }
-            };
-          };
-          if (keep) { addressIdx.add(key, id) };
-        };
-      };
-    };
-  };
-
-  system func postupgrade() {
-    rekeyAddressIndex();
-  };
-
   private func isVerified(level: VerificationLevel) : Bool {
     switch level {
       case (#Basic or #Premium) { true };
@@ -4556,7 +4521,7 @@ persistent actor Property {
         case (?indexedId) {
           if (indexedId == pid) {
             // Re-point at the best remaining claim on the same address
-            // (verified wins, else newest — same rule as rekeyAddressIndex).
+            // (verified wins, else newest, as registerProperty keeps).
             var best : ?Property = null;
             for (other in properties.values()) {
               if (addressKey(other.address, other.city, other.state, other.zipCode) == key) {

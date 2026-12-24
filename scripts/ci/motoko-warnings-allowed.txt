@@ -1,11 +1,6 @@
 # Motoko warnings that check-motoko-warnings.sh lets through.
 # Format: <canister> <code> <identifier>   (identifier "*" = every instance of that code)
 #
-# M0270 (postupgrade is deprecated): the postupgrade hooks written before the
-# migration chains (2026-12-16) stay; new one-time data moves go in a
-# migration file instead (CLAUDE.md, "Migration chain").
-* M0270 *
-
 # M0217 (redundant `persistent` keyword, moc 2): actors are persistent by
 # default on moc 2, so the keyword changes nothing (the stable signature is the
 # same). Kept for now so the moc 2 bump stays a toolchain-only change; dropping

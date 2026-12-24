@@ -134,8 +134,9 @@ describe("payment: Stripe relay, gifts and agent credits", () => {
       expect(tierOf(await pay.getTierForPrincipal(u.getPrincipal()))).toBe("Pro");
     });
 
-    // ICPSwap audit F4: the upgrade's backfill (payment/StripeSource.mo) only
-    // gives a plan back to the Stripe subscription whose period it still is.
+    // ICPSwap audit F4: a plan is linked to the Stripe subscription that sold
+    // it when it is sold, and that link (and an admin grant's lack of one)
+    // survives an upgrade.
     it("X2.5 after an upgrade, Stripe's plan still ends on its event and an admin grant still doesn't", async () => {
       const t0 = await nowNs();
       const endS = (t0 + 300n * DAY_NS) / 1_000_000_000n;
