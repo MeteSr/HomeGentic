@@ -59,7 +59,8 @@ function rewrite(file, isShared) {
   const used = new Set();
   let n = 0;
   src = src.replace(/(?<![\w"])actor\s*\(\s*([A-Za-z_][\w.()]*)\s*\)/g, (whole, id) => {
-    const callee = CALLEE[id] ?? (isShared ? SHARED[id] : undefined);
+    // main.mo keeps sibling ids in its canisterIds record (`canisterIds.payCanisterId`).
+    const callee = CALLEE[id.replace(/^canisterIds\./, "")] ?? (isShared ? SHARED[id] : undefined);
     if (!callee) return whole;
     used.add(callee); n++;
     return `CHECK_${callee}`;
