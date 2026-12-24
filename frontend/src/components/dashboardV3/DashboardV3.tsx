@@ -25,6 +25,7 @@ import { useAddPropertyStore } from "@/store/addPropertyStore";
 import { useAuthStore } from "@/store/authStore";
 import { PlanReviewCard, planHomeAddress } from "./PlanReviewCard";
 import { ApprovalCard } from "./ApprovalCard";
+import { OptionsCard } from "./OptionsCard";
 import { AssistantExamples } from "@/components/assistant/AssistantExamples";
 import { matchTaskQuery, TASK_KINDS, TASK_LABELS } from "@/services/assistantPlan";
 import { usePropertySummary } from "@/hooks/usePropertySummary";
@@ -760,6 +761,9 @@ export function DashboardV3() {
                           </button>
                         )}
                       </div>
+                    )}
+                    {voice.comparison && voice.state !== "listening" && (
+                      <OptionsCard comparison={voice.comparison} onNextStep={(q) => void voice.ask(q)} />
                     )}
                     {voice.error && (
                       <div style={{ font: "400 13.5px/1.55 'Hanken Grotesk',sans-serif", color: "var(--hg-bad)", marginTop: 9 }}>{voice.error}</div>

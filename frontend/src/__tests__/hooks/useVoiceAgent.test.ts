@@ -452,6 +452,30 @@ describe("VA.9–VA.12 — typed questions, one question id, follow-ups, links",
     await act(async () => { await result.current.ask("photos"); });
     expect(result.current.actionLink).toBeNull();
   });
+
+  it("VA.12b compare_options shows its comparison on the options card until the next question", async () => {
+    const comparison = { system: "Water Heater", best: "Replace now", options: [] };
+    vi.mocked(executeTool).mockResolvedValueOnce({ success: true, data: { summary: "Replace now", comparison } });
+    mockFetchWithAgentSession
+      .mockResolvedValueOnce(toolCall("compare_options", { property_id: "1", system_name: "Water Heater", options: [] }))
+      .mockResolvedValueOnce(answer("Replacing now is likely cheaper."))
+      .mockResolvedValueOnce(answer("Hi."));
+    const { result } = renderHook(() => useVoiceAgent());
+    await act(async () => { await result.current.ask("repair or replace my water heater?"); });
+    expect(result.current.comparison).toEqual(comparison);
+    await act(async () => { await result.current.ask("hi"); });
+    expect(result.current.comparison).toBeNull();
+  });
+
+  it("VA.12c a comparison from any other tool, or a failed one, isn't shown", async () => {
+    vi.mocked(executeTool).mockResolvedValueOnce({ success: true, data: { comparison: { best: "x" } } });
+    mockFetchWithAgentSession
+      .mockResolvedValueOnce(toolCall("get_score", {}))
+      .mockResolvedValueOnce(answer("ok"));
+    const { result } = renderHook(() => useVoiceAgent());
+    await act(async () => { await result.current.ask("score"); });
+    expect(result.current.comparison).toBeNull();
+  });
 });
 
 // ── VA.13–VA.15: the approval card (ease-of-use audit 2026-12-16, E3) ────────

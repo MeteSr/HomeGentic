@@ -16,6 +16,16 @@ describe("matchSystemQuestion", () => {
   });
 
   it.each([
+    "Should I repair or replace my water heater?",
+    "the plumber quoted $350 to fix the water heater, worth it?",
+    "replace the roof now or in two years",
+    "compare fixing vs replacing my AC",
+    "is replacing the furnace worth it versus repairing",
+  ])("leaves %s to the assistant, which can compare options", (q) => {
+    expect(matchSystemQuestion(q)).toBeNull();
+  });
+
+  it.each([
     "what's my score",          // no system
     "my roof",                   // a system but no decision
     "how much have I spent",     // decision-ish, no system

@@ -95,13 +95,22 @@ function makeProperty(overrides: Partial<Property> = {}): Property {
   };
 }
 
+const COMPARISON = {
+  propertyId: "prop-1", system: "Water Heater", horizonYears: 5, best: "Replace now", bestAction: "replace",
+  why: "Replace now has the lowest likely cost over 5 years.", ageAssumed: false, assumptions: [],
+  options: [
+    { label: "Replace now", action: "replace", likelyDollars: 1055, lowDollars: 900, highDollars: 900, cashDollars: 1977, breakdownChancePct: 4, lifeLeftYears: 7.1, scorePoints: 0, best: true },
+    { label: "Wait", action: "wait", likelyDollars: 2485, lowDollars: 150, highDollars: 4868, cashDollars: 3250, breakdownChancePct: 66, lifeLeftYears: 6.1, scorePoints: 0, best: false },
+  ],
+} as const;
+
 function voiceReturn(overrides: Partial<ReturnType<typeof mockUseVoiceAgent>> = {}) {
   return {
     state: "idle", transcript: "", response: "", error: null, isSupported: false,
     history: [], pendingImage: null, pendingProposal: null,
     creditBalance: 10, quotaExhausted: false, fallbackNotice: false,
     reset: vi.fn(), startListening: vi.fn(), stopListening: vi.fn(),
-    confirmProposal: vi.fn(), dismissProposal: vi.fn(), ask: vi.fn(), actionLink: null,
+    confirmProposal: vi.fn(), dismissProposal: vi.fn(), ask: vi.fn(), actionLink: null, comparison: null,
     ...overrides,
   };
 }
@@ -307,6 +316,18 @@ describe("DashboardV3 — ask bar", () => {
     renderDashboard();
     fireEvent.click(screen.getByRole("button", { name: "Add photos to the HVAC job" }));
     expect(mockNavigate).toHaveBeenCalledWith("/properties/prop-1?tab=timeline");
+  });
+
+  it("shows compare_options' comparison as the options card; its next step asks the assistant", () => {
+    const v = voiceReturn({
+      transcript: "repair or replace my water heater?", response: "Replacing now is likely cheaper.",
+      comparison: COMPARISON,
+    });
+    mockUseVoiceAgent.mockReturnValue(v);
+    renderDashboard();
+    expect(screen.getByRole("region", { name: /Water Heater: your options/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Get quotes to replace it" }));
+    expect(v.ask).toHaveBeenCalledWith(expect.stringMatching(/^Open a quote request to replace the water heater/));
   });
 
   it("announces the answer to screen readers", () => {

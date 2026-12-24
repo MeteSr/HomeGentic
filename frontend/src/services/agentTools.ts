@@ -66,6 +66,7 @@ export type ToolName =
   | "add_property"
   | "query_home_records"
   | "get_home_checkup"
+  | "compare_options"
   | "prepare_home_task"
   | "propose_plan"
   | "create_insurance_claim"
@@ -790,6 +791,11 @@ export async function executeTool(
       case "get_home_checkup":
         return await getHomeCheckup(input);
 
+      // ── The home simulator: repair, replace or wait (compareOptions.ts); read-only
+      // Loaded on first use, so the simulator stays out of the main bundle.
+      case "compare_options":
+        return await (await import("./compareOptions")).compareOptions(input);
+
       // ── Multi-step tasks (assistantPlan.ts / assistantTasks.ts) ─────────────
       // Read-only: gathers one home's facts and suggested writes for a plan.
       case "prepare_home_task":
@@ -1090,6 +1096,7 @@ export function toolActionLabel(name: ToolName): string {
     add_property:              "registering property",
     query_home_records:        "reading your home records",
     get_home_checkup:          "checking your home's records",
+    compare_options:           "comparing your options",
     prepare_home_task:         "gathering what the task needs",
     propose_plan:              "preparing a plan for your review",
     create_insurance_claim:    "starting a claim record",

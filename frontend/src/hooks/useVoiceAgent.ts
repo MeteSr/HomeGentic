@@ -3,6 +3,7 @@ import { propertyService } from "../services/property";
 import { jobService } from "../services/job";
 import { quoteService } from "../services/quote";
 import { executeTool, toolActionLabel, type ToolName } from "../services/agentTools";
+import type { OptionsComparison } from "../services/compareOptions";
 import { useAgentHistory, type AgentAction } from "./useAgentHistory";
 import { computeScore, computeBreakdown, getScoreGrade, scoreSuggestions } from "../services/scoreService";
 import { getRecentScoreEvents } from "../services/scoreEventService";
@@ -88,6 +89,8 @@ export interface UseVoiceAgentReturn {
   ask:                (text: string) => Promise<void>;
   /** A link a tool handed back (e.g. where to add photos), shown as a button under the answer. */
   actionLink:         AgentLink | null;
+  /** The options compare_options worked out for this answer, shown on the "Your options" card. */
+  comparison:         OptionsComparison | null;
   attachImage:        (file: File) => Promise<void>;
   clearImage:         () => void;
   sendImageToAgent:   (userText: string) => void;
@@ -235,6 +238,7 @@ export function useVoiceAgent(options: { page?: AssistantPage } = {}): UseVoiceA
   const [pendingProposal, setPendingProposal] = useState<PendingProposal | null>(null);
   const [pendingPlan,     setPendingPlan]    = useState<AssistantPlan | null>(null);
   const [actionLink,      setActionLink]     = useState<AgentLink | null>(null);
+  const [comparison,      setComparison]     = useState<OptionsComparison | null>(null);
   const [pendingApproval, setPendingApproval] = useState<PendingApproval | null>(null);
   // The card's details and how to settle it; null when no card is up.
   const approvalRef = useRef<{ details: ApprovalDetails; settle: (ok: boolean) => void } | null>(null);
@@ -671,6 +675,7 @@ export function useVoiceAgent(options: { page?: AssistantPage } = {}): UseVoiceA
     setState("processing");
     setResponse("");
     setActionLink(null);
+    setComparison(null);
     const run = loopRunRef.current;
     const questionId = newQuestionId();
 
@@ -778,6 +783,8 @@ export function useVoiceAgent(options: { page?: AssistantPage } = {}): UseVoiceA
                 const result = await executeTool(tc.name, tc.input);
                 const link = result.success ? agentLinkFrom(result.data) : null;
                 if (link) setActionLink(link);
+                if (tc.name === "compare_options" && result.success && result.data?.comparison)
+                  setComparison(result.data.comparison as OptionsComparison);
 
                 // If propose_job returned a staged proposal, surface it in the UI
                 if (tc.name === "propose_job" && result.success && result.data?.__pendingProposal) {
@@ -918,6 +925,7 @@ export function useVoiceAgent(options: { page?: AssistantPage } = {}): UseVoiceA
     memoryRef.current = [];
     spokenRef.current = false;
     setActionLink(null);
+    setComparison(null);
     planDecisionRef.current?.(null);
     setPendingPlan(null);
     settleApproval(false);
@@ -977,7 +985,7 @@ export function useVoiceAgent(options: { page?: AssistantPage } = {}): UseVoiceA
     state, transcript, response, error, isSupported,
     alerts, history, clearHistory, pendingImage,
     pendingProposal, pendingPlan, pendingApproval, approveAction, declineAction, creditBalance, quotaExhausted, fallbackNotice,
-    startListening, stopListening, reset, sendChat, ask, actionLink,
+    startListening, stopListening, reset, sendChat, ask, actionLink, comparison,
     attachImage, clearImage, sendImageToAgent,
     confirmProposal, dismissProposal, approvePlan, dismissPlan, runTask, buyCredits,
   };

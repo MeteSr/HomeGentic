@@ -13,6 +13,7 @@ import { useAuthStore } from "@/store/authStore";
 import { usePropertyStore } from "@/store/propertyStore";
 import { useAssistantStore } from "@/store/assistantStore";
 import { ApprovalCard } from "@/components/dashboardV3/ApprovalCard";
+import { OptionsCard } from "@/components/dashboardV3/OptionsCard";
 import { PlanReviewCard, planHomeAddress } from "@/components/dashboardV3/PlanReviewCard";
 import { assistantHints } from "@homegentic/shared/capabilities";
 import { AssistantExamples } from "./AssistantExamples";
@@ -260,6 +261,9 @@ function AssistantPanel({ pageLabel }: { pageLabel: string }) {
               >
                 {voice.actionLink.label}
               </button>
+            )}
+            {voice.comparison && voice.state !== "listening" && (
+              <OptionsCard comparison={voice.comparison} onNextStep={(q) => void voice.ask(q)} />
             )}
             {voice.error && (
               <div role="alert" style={{ font: `400 13px/1.5 ${BODY}`, color: "var(--hg-bad)", marginTop: 8 }}>
