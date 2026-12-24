@@ -46,10 +46,13 @@ test("lockDrift finds a workspace dependency locked outside its range", () => {
 
 test("every committed package-lock.json installs versions its package.json allows", () => {
   const locks = execFileSync("git", ["ls-files", "*package-lock.json"], { cwd: ROOT, encoding: "utf8" })
-    .split("\n").filter(Boolean);
+    .split("\n")
+    .filter(Boolean);
   assert.ok(locks.length > 0);
   const bad = locks.flatMap((f) =>
-    lockDrift(JSON.parse(readFileSync(join(ROOT, f), "utf8")))
-      .map((d) => `${f} ${d.where}: ${d.dep} ${d.range} is locked at ${d.locked}`));
+    lockDrift(JSON.parse(readFileSync(join(ROOT, f), "utf8"))).map(
+      (d) => `${f} ${d.where}: ${d.dep} ${d.range} is locked at ${d.locked}`,
+    ),
+  );
   assert.deepEqual(bad, [], "re-resolve these with npm install in the workspace");
 });

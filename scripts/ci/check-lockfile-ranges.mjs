@@ -5,7 +5,11 @@
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-const parts = (v) => v.split(/[-+]/)[0].split(".").map((n) => Number(n) || 0);
+const parts = (v) =>
+  v
+    .split(/[-+]/)[0]
+    .split(".")
+    .map((n) => Number(n) || 0);
 function cmp(a, b) {
   for (let i = 0; i < 3; i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) - (b[i] ?? 0);
   return 0;
