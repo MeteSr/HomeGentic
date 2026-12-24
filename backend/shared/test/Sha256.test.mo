@@ -6,7 +6,7 @@ import Text "mo:core/Text";
 func rep(s : Text, n : Nat) : Text {
   var out = "";
   var i = 0;
-  while (i < n) { out #= s; i += 1 };
+  while i < n { out #= s; i += 1 };
   out
 };
 
@@ -31,4 +31,4 @@ assert Sha256.digest("abc".encodeUtf8()).size() == 32;
 // the cron's hash against the on-chain bytes with it).
 assert Sha256.hexOfBlob("" : Blob) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 assert Sha256.hexOfBlob("\ff\d8\ff" : Blob) == "6e568e1f67fba258184c78181539e5e8fdee447e49bb706fc0ea34fbf12336a5";
-assert Sha256.hexOfBlob("abc" : Blob) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+assert Sha256.hexOfBlob("abc" : Blob) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"

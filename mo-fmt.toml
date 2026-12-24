@@ -1,0 +1,2 @@
+# mo-fmt (mops format): rewrite to the moc 2 forms (motoko-commandments 2).
+syntax = "moc2"

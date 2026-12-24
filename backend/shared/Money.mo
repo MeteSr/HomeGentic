@@ -21,5 +21,5 @@ module {
   /// HomeGentic: at least the minimum charge, and the fee no more than it.
   public func chargeable(amountCents : Nat, feeCents : Nat) : Bool {
     amountCents >= STRIPE_MIN_CHARGE_CENTS and feeCents <= amountCents
-  };
-};
+  }
+}

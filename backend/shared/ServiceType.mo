@@ -28,61 +28,61 @@ module {
     #Drywall;
     #KitchenRemodel;
     #BathroomRemodel;
-    #Other;
+    #Other
   };
 
   /// The tag's name, used where a service type crosses a canister boundary as Text.
   public func toText(s : ServiceType) : Text {
     switch s {
-      case (#Roofing)         "Roofing";
-      case (#HVAC)            "HVAC";
-      case (#Plumbing)        "Plumbing";
-      case (#Electrical)      "Electrical";
-      case (#Painting)        "Painting";
-      case (#Flooring)        "Flooring";
-      case (#Windows)         "Windows";
-      case (#Landscaping)     "Landscaping";
-      case (#Gutters)         "Gutters";
-      case (#GeneralHandyman) "GeneralHandyman";
-      case (#Pest)            "Pest";
-      case (#Concrete)        "Concrete";
-      case (#Fencing)         "Fencing";
-      case (#Insulation)      "Insulation";
-      case (#Solar)           "Solar";
-      case (#Pool)            "Pool";
-      case (#Foundation)      "Foundation";
-      case (#Drywall)         "Drywall";
-      case (#KitchenRemodel)  "KitchenRemodel";
-      case (#BathroomRemodel) "BathroomRemodel";
-      case (#Other)           "Other";
+      case #Roofing { "Roofing" }
+      case #HVAC { "HVAC" }
+      case #Plumbing { "Plumbing" }
+      case #Electrical { "Electrical" }
+      case #Painting { "Painting" }
+      case #Flooring { "Flooring" }
+      case #Windows { "Windows" }
+      case #Landscaping { "Landscaping" }
+      case #Gutters { "Gutters" }
+      case #GeneralHandyman { "GeneralHandyman" }
+      case #Pest { "Pest" }
+      case #Concrete { "Concrete" }
+      case #Fencing { "Fencing" }
+      case #Insulation { "Insulation" }
+      case #Solar { "Solar" }
+      case #Pool { "Pool" }
+      case #Foundation { "Foundation" }
+      case #Drywall { "Drywall" }
+      case #KitchenRemodel { "KitchenRemodel" }
+      case #BathroomRemodel { "BathroomRemodel" }
+      case #Other { "Other" }
     }
   };
 
   /// Inverse of toText.
   public func fromText(t : Text) : ?ServiceType {
     switch t {
-      case "Roofing"         ?#Roofing;
-      case "HVAC"            ?#HVAC;
-      case "Plumbing"        ?#Plumbing;
-      case "Electrical"      ?#Electrical;
-      case "Painting"        ?#Painting;
-      case "Flooring"        ?#Flooring;
-      case "Windows"         ?#Windows;
-      case "Landscaping"     ?#Landscaping;
-      case "Gutters"         ?#Gutters;
-      case "GeneralHandyman" ?#GeneralHandyman;
-      case "Pest"            ?#Pest;
-      case "Concrete"        ?#Concrete;
-      case "Fencing"         ?#Fencing;
-      case "Insulation"      ?#Insulation;
-      case "Solar"           ?#Solar;
-      case "Pool"            ?#Pool;
-      case "Foundation"      ?#Foundation;
-      case "Drywall"         ?#Drywall;
-      case "KitchenRemodel"  ?#KitchenRemodel;
-      case "BathroomRemodel" ?#BathroomRemodel;
-      case "Other"           ?#Other;
-      case _                 null;
+      case "Roofing" { ?#Roofing }
+      case "HVAC" { ?#HVAC }
+      case "Plumbing" { ?#Plumbing }
+      case "Electrical" { ?#Electrical }
+      case "Painting" { ?#Painting }
+      case "Flooring" { ?#Flooring }
+      case "Windows" { ?#Windows }
+      case "Landscaping" { ?#Landscaping }
+      case "Gutters" { ?#Gutters }
+      case "GeneralHandyman" { ?#GeneralHandyman }
+      case "Pest" { ?#Pest }
+      case "Concrete" { ?#Concrete }
+      case "Fencing" { ?#Fencing }
+      case "Insulation" { ?#Insulation }
+      case "Solar" { ?#Solar }
+      case "Pool" { ?#Pool }
+      case "Foundation" { ?#Foundation }
+      case "Drywall" { ?#Drywall }
+      case "KitchenRemodel" { ?#KitchenRemodel }
+      case "BathroomRemodel" { ?#BathroomRemodel }
+      case "Other" { ?#Other }
+      case _ { null }
     }
-  };
+  }
 }

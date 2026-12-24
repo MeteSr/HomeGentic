@@ -2,7 +2,7 @@
  * TDD — PROD.5 / PROD.6 / PROD.7
  *
  * PROD.5  deploy.sh builds frontend and deploys the frontend canister
- * PROD.6  all backend canisters use `persistent actor` + mo:core/Map (no preupgrade needed)
+ * PROD.6  all backend canisters are plain moc 2 actors (every field persists) with no upgrade hooks
  * PROD.7  deploy.sh wires addAdmin for every canister that has the method
  *         (auth is excluded — its deployer is set atomically via --argument at install time)
  */
@@ -56,12 +56,12 @@ describe("PROD.5 — deploy.sh includes frontend build and deploy", () => {
   });
 });
 
-// ── PROD.6 — all canisters use persistent actor (no preupgrade needed) ────────
+// ── PROD.6 — all canisters are moc 2 actors with no upgrade hooks ─────────────
 
-describe("PROD.6 — all backend canisters use persistent actor", () => {
-  // `persistent actor` makes ALL module-level vars implicitly stable.
-  // mo:core/Map is a functional B-tree that lives in stable memory natively.
-  // Neither requires a `system func preupgrade()` — the upgrade is safe as-is.
+describe("PROD.6 — all backend canisters are moc 2 actors with no upgrade hooks", () => {
+  // On moc 2 every actor field is stable unless `transient` (the `persistent`
+  // keyword is redundant, motoko-commandments 2), and stable state comes from
+  // the migration chain, so no `preupgrade`/`postupgrade` hook is needed.
 
   const backendDirs = readdirSync(resolve(ROOT, "backend")).filter((d) => {
     try {
@@ -77,9 +77,10 @@ describe("PROD.6 — all backend canisters use persistent actor", () => {
   });
 
   for (const dir of backendDirs) {
-    it(`backend/${dir}/main.mo uses 'persistent actor'`, () => {
+    it(`backend/${dir}/main.mo is a plain actor with no upgrade hooks`, () => {
       const src = readFileSync(resolve(ROOT, "backend", dir, "main.mo"), "utf-8");
-      expect(src).toMatch(/^persistent actor/m);
+      expect(src).toMatch(/^actor/m);
+      expect(src).not.toMatch(/system\s+func\s+(pre|post)upgrade/);
     });
   }
 

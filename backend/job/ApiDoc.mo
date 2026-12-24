@@ -41,5 +41,5 @@ module {
     "- `getCalendarFeed(token)` (query): the events behind a link, for the server that writes the calendar file. Null for an unknown token.\n" #
     "- `accessChanged(propertyId, who, allowed)`: only for HomeGentic's property canister, which calls it when someone's access to a home ends or starts again. Any other caller gets `#NotAuthorized`.\n\n" #
     Shared.common()
-  };
-};
+  }
+}

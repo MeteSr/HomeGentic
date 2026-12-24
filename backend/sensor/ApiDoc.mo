@@ -22,5 +22,5 @@ module {
     "- `recordEvent(...)`, `recordEventFor(...)` and `registerVerifiedDevice(...)` are for HomeGentic's device gateway and return `#NotAuthorized` for users: readings can't be added or edited by hand. When the gateway records a Critical reading (a water leak or flood risk, an HVAC fault, a solar fault or a critically low battery), the canister opens a pending job for the home in the job canister and the owner is notified.\n" #
     "- `getDevicesForReader(propertyId)` is for other HomeGentic canisters and returns an empty list to users. `getVerifiedOnlySources()` (query) lists the vendors that must be linked by signing in.\n\n" #
     Shared.common()
-  };
-};
+  }
+}

@@ -16,5 +16,5 @@ module {
   type OldActor = { var entries : [AuditEntry] };
   type NewActor = {};
 
-  public func migration(_ : OldActor) : NewActor { {} };
-};
+  public func migration(_ : OldActor) : NewActor { {} }
+}

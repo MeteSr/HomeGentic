@@ -29,7 +29,11 @@ const CERTIFIED = {
   auth: ["resolveAgentSession", "resolveServiceSession"], // packages/shared/src/sessionLookup.ts
 };
 
-const names = (s) => new Set([...s.matchAll(/#([A-Za-z_][A-Za-z0-9_]*)\s+_/g)].map((m) => m[1]));
+// A case pattern lists methods as `#name(_)` (mo-fmt's moc 2 form) or, in a
+// parenthesised pattern that spans lines, `#name _`.
+const names = (s) => new Set([...s.matchAll(/#([A-Za-z_][A-Za-z0-9_]*)(?:\(_\)|\s+_)/g)].map((m) => m[1]));
+// One `case <pattern> { <body> }` pattern: parenthesised (may span lines) or bare.
+const PAT = String.raw`(\([^)]*\)|[^{\n]*)`;
 const sorted = (xs) => [...xs].sort();
 
 for (const c of canisters()) {
@@ -44,7 +48,7 @@ for (const c of canisters()) {
   });
 
   test(`${c}: inspect refuses every plain query sent as an update`, () => {
-    const refusal = block.match(/CD-19[\s\S]*?case\s*\(([^)]*)\)\s*return false;/);
+    const refusal = block.match(new RegExp(String.raw`CD-19[\s\S]*?case ${PAT} \{ return false \}`));
     assert.ok(refusal, "no CD-19 refusal case in inspect");
     const want = a.plainQueries.filter((q) => !certified.includes(q));
     assert.deepEqual(sorted(names(refusal[1])), sorted(want));
@@ -57,15 +61,15 @@ for (const c of canisters()) {
     { skip: !limited && "no update limiter" },
     () => {
       const consume = a.src.match(
-        /private func tryConsumeUpdateSlot\(caller: Principal\) : Bool \{\s*if \(([^\n]*)\) return true;/,
+        /private func tryConsumeUpdateSlot\(caller : Principal\) : Bool \{\s*if ([^\n]*) \{ return true \};/,
       );
       assert.ok(consume, "tryConsumeUpdateSlot has an unexpected shape");
       const over = a.src.match(
-        /private func overUpdateLimit\(caller: Principal\) : Bool \{\s*if \(([^\n]*)\) return false;\s*RateLimit\.isOver\(updateCallLimits, caller\.toText\(\), Time\.now\(\), maxUpdatesPerMin\)/,
+        /private func overUpdateLimit\(caller : Principal\) : Bool \{\s*if ([^\n]*) \{ return false \};\s*RateLimit\.isOver\(updateCallLimits, caller\.toText\(\), Time\.now\(\), maxUpdatesPerMin\)/,
       );
       assert.ok(over, "no overUpdateLimit reading updateCallLimits with RateLimit.isOver");
       assert.equal(over[1], consume[1], "overUpdateLimit must exempt the same callers as tryConsumeUpdateSlot");
-      assert.match(block, /if \(overUpdateLimit\(caller\)\) return false;/);
+      assert.match(block, /if overUpdateLimit\(caller\) \{ return false \};/);
     },
   );
 
@@ -73,13 +77,13 @@ for (const c of canisters()) {
     const sizes = block.match(/let max = switch msg \{([\s\S]*?)\n    \};/);
     assert.ok(sizes, "no `let max = switch msg` in inspect");
     const body = sizes[1];
-    assert.match(body, /case _ Inspect\.MAX_SMALL_ARG_BYTES;/, "the default must be the 8 KiB cap");
+    assert.match(body, /case _ \{ Inspect\.MAX_SMALL_ARG_BYTES \}/, "the default must be the 8 KiB cap");
     const at = (cap) =>
       new Set(
-        [...body.matchAll(new RegExp(`case \\(([^)]*)\\) Inspect\\.${cap};`, "g"))].flatMap((m) => [...names(m[1])]),
+        [...body.matchAll(new RegExp(String.raw`case ${PAT} \{ Inspect\.${cap} \}`, "g"))].flatMap((m) => [...names(m[1])]),
       );
     const upload = at("MAX_UPLOAD_ARG_BYTES");
-    const special = new Set([...body.matchAll(/case \(([^)]*)\) return /g)].flatMap((m) => [...names(m[1])]));
+    const special = new Set([...body.matchAll(new RegExp(String.raw`case ${PAT} \{ return `, "g"))].flatMap((m) => [...names(m[1])]));
     const wide = at("MAX_ARG_BYTES");
     const want = a.large.filter((m) => !upload.has(m) && !special.has(m));
     assert.deepEqual(

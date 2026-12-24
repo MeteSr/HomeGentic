@@ -23,5 +23,5 @@ module {
   type OldActor = { var stripeConfig : ?StripeConfig };
   type NewActor = {};
 
-  public func migration(_ : OldActor) : NewActor { {} };
-};
+  public func migration(_ : OldActor) : NewActor { {} }
+}

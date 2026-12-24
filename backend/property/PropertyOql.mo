@@ -21,7 +21,7 @@ module {
       { name = "verificationLevel"; typeName = #text; nullable = false; description = "Ownership check: Unverified, PendingReview, Basic or Premium" },
       { name = "myRole"; typeName = #text; nullable = false; description = "The caller's role on the home: Owner, CoOwner, Manager or Viewer" },
       { name = "active"; typeName = #bool; nullable = false; description = "False once the home has been removed from the account" },
-    ];
+    ]
   };
 
   public let ROOMS : Oql.Entity = {
@@ -39,7 +39,7 @@ module {
       { name = "paintCode"; typeName = #text; nullable = false; description = "Paint code" },
       { name = "notes"; typeName = #text; nullable = false; description = "Notes" },
       { name = "fixtureCount"; typeName = #int; nullable = false; description = "How many fixtures and appliances are recorded in the room" },
-    ];
+    ]
   };
 
   public let FIXTURES : Oql.Entity = {
@@ -57,7 +57,7 @@ module {
       { name = "installedDate"; typeName = #text; nullable = true; description = "Installed, YYYY-MM-DD" },
       { name = "warrantyExpiry"; typeName = #text; nullable = true; description = "Warranty ends, YYYY-MM-DD" },
       { name = "notes"; typeName = #text; nullable = false; description = "Notes" },
-    ];
+    ]
   };
 
   public let INSURANCE_POLICIES : Oql.Entity = {
@@ -73,7 +73,7 @@ module {
       { name = "hurricaneDeductiblePercent"; typeName = #int; nullable = true; description = "Hurricane deductible as a percent of Coverage A, when written that way" },
       { name = "hurricaneDeductibleCents"; typeName = #int; nullable = true; description = "Hurricane deductible in US cents, when written as an amount" },
       { name = "updatedDate"; typeName = #text; nullable = false; description = "Last changed, YYYY-MM-DD (UTC)" },
-    ];
+    ]
   };
 
   public let INSURANCE_CLAIMS : Oql.Entity = {
@@ -93,7 +93,7 @@ module {
       { name = "status"; typeName = #text; nullable = false; description = "Open or Closed" },
       { name = "logEntries"; typeName = #int; nullable = false; description = "How many dated notes the claim log has" },
       { name = "lastLogDate"; typeName = #text; nullable = true; description = "Date of the latest log note, YYYY-MM-DD" },
-    ];
+    ]
   };
 
   public let INVENTORY : Oql.Entity = {
@@ -111,7 +111,7 @@ module {
       { name = "purchaseDate"; typeName = #text; nullable = true; description = "Bought, YYYY-MM-DD" },
       { name = "serialNumber"; typeName = #text; nullable = false; description = "Serial number" },
       { name = "notes"; typeName = #text; nullable = false; description = "Notes" },
-    ];
+    ]
   };
 
   public let WARRANTY_PLANS : Oql.Entity = {
@@ -129,7 +129,7 @@ module {
       { name = "renewalDate"; typeName = #text; nullable = false; description = "Renewal date, YYYY-MM-DD" },
       { name = "coverageNotes"; typeName = #text; nullable = false; description = "What it covers, as entered" },
       { name = "exclusionNotes"; typeName = #text; nullable = false; description = "What it excludes, as entered" },
-    ];
+    ]
   };
 
   public let WARRANTY_CLAIMS : Oql.Entity = {
@@ -146,7 +146,7 @@ module {
       { name = "serviceFeePaidCents"; typeName = #int; nullable = true; description = "Service fee paid, in US cents" },
       { name = "outcome"; typeName = #text; nullable = false; description = "Open, Approved, PartlyApproved, Denied or Withdrawn" },
       { name = "outcomeNotes"; typeName = #text; nullable = false; description = "Notes on the outcome" },
-    ];
+    ]
   };
 
   public let MORTGAGES : Oql.Entity = {
@@ -166,7 +166,7 @@ module {
       { name = "monthlyEscrowCents"; typeName = #int; nullable = true; description = "Monthly escrow, US cents" },
       { name = "statementBalanceCents"; typeName = #int; nullable = true; description = "Balance on the latest statement, US cents" },
       { name = "statementDate"; typeName = #text; nullable = true; description = "Date of that statement, YYYY-MM-DD" },
-    ];
+    ]
   };
 
   public let TAX_YEARS : Oql.Entity = {
@@ -182,7 +182,7 @@ module {
       { name = "exemption"; typeName = #text; nullable = false; description = "Homestead exemption: Unknown, NotApplying, Applied, Granted or Denied" },
       { name = "petitionDeadline"; typeName = #text; nullable = true; description = "Last day to petition the value, YYYY-MM-DD" },
       { name = "notes"; typeName = #text; nullable = false; description = "Notes" },
-    ];
+    ]
   };
 
   public let HOA_ASSESSMENTS : Oql.Entity = {
@@ -198,7 +198,7 @@ module {
       { name = "paidDate"; typeName = #text; nullable = true; description = "Paid, YYYY-MM-DD; null while unpaid" },
       { name = "paid"; typeName = #bool; nullable = false; description = "True once paid" },
       { name = "notes"; typeName = #text; nullable = false; description = "Notes" },
-    ];
+    ]
   };
 
   public let HOA_REVIEWS : Oql.Entity = {
@@ -215,7 +215,7 @@ module {
       { name = "decisionDate"; typeName = #text; nullable = true; description = "Decided, YYYY-MM-DD" },
       { name = "conditions"; typeName = #text; nullable = false; description = "Conditions attached to an approval" },
       { name = "jobId"; typeName = #text; nullable = true; description = "The job record for the work, if linked" },
-    ];
+    ]
   };
 
   public let FLOOD_ZONES : Oql.Entity = {
@@ -232,7 +232,7 @@ module {
       { name = "firmPanel"; typeName = #text; nullable = false; description = "FIRM panel number" },
       { name = "firmEffectiveDate"; typeName = #text; nullable = false; description = "FIRM panel effective date" },
       { name = "checkedDate"; typeName = #text; nullable = false; description = "Looked up, YYYY-MM-DD (UTC)" },
-    ];
+    ]
   };
 
   public let MOVE_IN : Oql.Entity = {
@@ -247,11 +247,11 @@ module {
       { name = "area"; typeName = #text; nullable = false; description = "Part of the home, e.g. Roof" },
       { name = "urgency"; typeName = #text; nullable = false; description = "Safety, Repair or Monitor" },
       { name = "done"; typeName = #bool; nullable = false; description = "True once ticked off" },
-    ];
+    ]
   };
 
   public let ENTITIES : [Oql.Entity] = [HOMES, ROOMS, FIXTURES, INSURANCE_POLICIES, INSURANCE_CLAIMS, INVENTORY, WARRANTY_PLANS, WARRANTY_CLAIMS, MORTGAGES, TAX_YEARS, HOA_ASSESSMENTS, HOA_REVIEWS, FLOOD_ZONES, MOVE_IN];
 
   /// Most homes one query reads. Pro allows 20 homes.
-  public let MAX_HOMES : Nat = 20;
-};
+  public let MAX_HOMES : Nat = 20
+}

@@ -19,25 +19,25 @@ module {
   /// A live agent registration, as anyone (the quote canister, a homeowner,
   /// another platform) can look it up.
   public type AgentRegistration = {
-    agent:         Principal;
-    contractor:    Principal;
-    businessName:  Text;
-    name:          Text;
-    scopes:        [AgentScope];
-    maxQuoteCents: ?Nat;
-    expiresAt:     Int;
-    verifiedBy:    AgentVerification;
+    agent : Principal;
+    contractor : Principal;
+    businessName : Text;
+    name : Text;
+    scopes : [AgentScope];
+    maxQuoteCents : ?Nat;
+    expiresAt : Int;
+    verifiedBy : AgentVerification
   };
 
   /// The contractor canister method the quote canister calls.
   public type Registry = actor {
-    getAgentRegistration : shared query Principal -> async ?AgentRegistration;
+    getAgentRegistration : shared query Principal -> async ?AgentRegistration
   };
 
   public func registry(id : Text) : Registry = actor (id);
 
   public func hasScope(scopes : [AgentScope], s : AgentScope) : Bool {
-    for (x in scopes.values()) { if (x == s) return true };
+    for x in scopes.values() { if x == s { return true } };
     false
-  };
-};
+  }
+}

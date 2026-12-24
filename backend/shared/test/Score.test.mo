@@ -45,4 +45,4 @@ assert Score.maintenance([j("HVAC", 2020, 100, false, false), j("HVAC", 2021, 10
 assert Score.yearOf(0) == 1970;
 assert Score.yearOf(1_704_067_199_000_000_000) == 2023; // 2023-12-31T23:59:59Z
 assert Score.yearOf(1_704_067_200_000_000_000) == 2024; // 2024-01-01T00:00:00Z
-assert Score.yearOf(1_735_689_599_000_000_000) == 2024; // 2024-12-31T23:59:59Z
+assert Score.yearOf(1_735_689_599_000_000_000) == 2024 // 2024-12-31T23:59:59Z

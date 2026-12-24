@@ -23,7 +23,7 @@ module {
       { name = "anomalyFlag"; typeName = #bool; nullable = false; description = "True when the bill was over 20% above the average of the previous three months for the same utility" },
       { name = "anomalyReason"; typeName = #text; nullable = true; description = "Why it was flagged, in words" },
       { name = "uploadedDate"; typeName = #text; nullable = false; description = "When the bill was entered, YYYY-MM-DD (UTC)" },
-    ];
+    ]
   };
 
   public let RECURRING : Oql.Entity = {
@@ -40,11 +40,11 @@ module {
       { name = "annualCents"; typeName = #int; nullable = false; description = "What it comes to over a year, in US cents (amountCents x payments a year)" },
       { name = "startDate"; typeName = #text; nullable = false; description = "First payment, YYYY-MM-DD" },
       { name = "endDate"; typeName = #text; nullable = true; description = "Last payment, YYYY-MM-DD; null while ongoing" },
-    ];
+    ]
   };
 
   public let ENTITIES : [Oql.Entity] = [BILLS, RECURRING];
 
   /// Most homes one query reads. Pro allows 20 homes.
-  public let MAX_HOMES : Nat = 20;
-};
+  public let MAX_HOMES : Nat = 20
+}

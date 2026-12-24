@@ -17,5 +17,5 @@ module {
     "- `setAllowPublicReports(false)` makes all of the caller's public links require sign-in until it is turned back on.\n" #
     "- `propertyTransferred(propertyId, at)`: only for HomeGentic's property canister, when a home changes hands. Ends the previous owner's share links and risk profile for it. Any other caller gets `#NotAuthorized`.\n\n" #
     Shared.common()
-  };
-};
+  }
+}

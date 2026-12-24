@@ -18,20 +18,20 @@ module {
   public let WINDOW_NS : Int = 63_072_000_000_000_000; // 730 days
 
   public type Stats = {
-    low    : Nat;   // 25th percentile, cents, two significant figures
-    median : Nat;   // cents, two significant figures
-    high   : Nat;   // 75th percentile, cents, two significant figures
-    homes  : Nat;   // sharing homes counted, rounded down to a multiple of 5
-    area   : Text;  // the ZIP, or its first three digits ("328xx")
+    low : Nat; // 25th percentile, cents, two significant figures
+    median : Nat; // cents, two significant figures
+    high : Nat; // 75th percentile, cents, two significant figures
+    homes : Nat; // sharing homes counted, rounded down to a multiple of 5
+    area : Text // the ZIP, or its first three digits ("328xx")
   };
 
   /// The five-digit ZIP at the start of `raw` (a ZIP or ZIP+4), or null.
   public func zip5(raw : Text) : ?Text {
     let t = raw.trim(#char ' ');
     let chars = t.chars().toArray();
-    if (chars.size() < 5) return null;
-    for (i in Nat.range(0, 5)) { if (not chars[i].isDigit()) return null };
-    if (chars.size() > 5 and chars[5] != '-') return null;
+    if chars.size() < 5 { return null };
+    for i in Nat.range(0, 5) { if not chars[i].isDigit() { return null } };
+    if chars.size() > 5 and chars[5] != '-' { return null };
     ?Text.fromIter(t.chars().take(5))
   };
 
@@ -39,7 +39,7 @@ module {
   /// writes it ("12 Elm St, Orlando, FL 32801" or "... FL 32801-1234").
   public func zipOfAddress(address : Text) : ?Text {
     var last = "";
-    for (word in address.tokens(#char ' ')) { last := word };
+    for word in address.tokens(#char ' ') { last := word };
     zip5(last)
   };
 
@@ -53,7 +53,7 @@ module {
   public func roundCents(cents : Nat) : Nat {
     let dollars = (cents + 50) / 100;
     var unit = 1;
-    while (dollars >= unit * 100) { unit *= 10 };
+    while dollars >= unit * 100 { unit *= 10 };
     ((dollars + unit / 2) / unit) * unit * 100
   };
 
@@ -62,14 +62,14 @@ module {
   /// either is below its minimum.
   public func stats(amounts : [Nat], contractors : Nat, area : Text) : ?Stats {
     let n = amounts.size();
-    if (n < MIN_HOMES or contractors < MIN_CONTRACTORS) return null;
+    if n < MIN_HOMES or contractors < MIN_CONTRACTORS { return null };
     let sorted = amounts.sort();
     ?{
-      low    = roundCents(sorted[n / 4]);
+      low = roundCents(sorted[n / 4]);
       median = roundCents(sorted[n / 2]);
-      high   = roundCents(sorted[(n * 3) / 4]);
-      homes  = n - n % 5;
-      area;
+      high = roundCents(sorted[(n * 3) / 4]);
+      homes = n - n % 5;
+      area
     }
-  };
-};
+  }
+}

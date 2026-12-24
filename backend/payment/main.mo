@@ -1,36 +1,36 @@
-import Array     "mo:core/Array";
-import Blob      "mo:core/Blob";
-import Debug     "mo:core/Debug";
-import Error     "mo:core/Error";
-import Int       "mo:core/Int";
-import Iter      "mo:core/Iter";
-import Map       "mo:core/Map";
-import Nat       "mo:core/Nat";
-import Nat32     "mo:core/Nat32";
-import Nat64     "mo:core/Nat64";
-import Option    "mo:core/Option";
+import Array "mo:core/Array";
+import Blob "mo:core/Blob";
+import Debug "mo:core/Debug";
+import Error "mo:core/Error";
+import Int "mo:core/Int";
+import Iter "mo:core/Iter";
+import Map "mo:core/Map";
+import Nat "mo:core/Nat";
+import Nat32 "mo:core/Nat32";
+import Nat64 "mo:core/Nat64";
+import Option "mo:core/Option";
 import Principal "mo:core/Principal";
-import Result    "mo:core/Result";
-import Text      "mo:core/Text";
-import Time      "mo:core/Time";
+import Result "mo:core/Result";
+import Text "mo:core/Text";
+import Time "mo:core/Time";
 import RateLimit "../shared/RateLimit";
 import Admin "../shared/Admin";
 import Canisters "../shared/Canisters";
 import ThresholdCost "../shared/ThresholdCost";
-import Cycles    "mo:core/Cycles";
+import Cycles "mo:core/Cycles";
 import Inspect "../shared/Inspect";
 import Errors "../shared/Errors";
 
-persistent actor Payment {
+actor Payment {
 
   public type Tier = { #Free; #Pro; #ContractorFree; #ContractorPro };
 
   public type Subscription = {
-    owner:       Principal;
-    tier:        Tier;
-    expiresAt:   Int;
-    createdAt:   Int;
-    cancelledAt: ?Int;   // set when user requests cancellation; access remains until expiresAt
+    owner : Principal;
+    tier : Tier;
+    expiresAt : Int;
+    createdAt : Int;
+    cancelledAt : ?Int // set when user requests cancellation; access remains until expiresAt
   };
 
   public type Error = Errors.Common or { #PaymentFailed : Text };
@@ -39,69 +39,69 @@ persistent actor Payment {
 
   public type GiftMeta = {
     recipientEmail : Text;
-    recipientName  : Text;
-    senderName     : Text;
-    giftMessage    : Text;
-    deliveryDate   : Text;
+    recipientName : Text;
+    senderName : Text;
+    giftMessage : Text;
+    deliveryDate : Text
   };
 
   public type StripePriceIds = {
-    proMonthly           : Text;
-    proYearly            : Text;
+    proMonthly : Text;
+    proYearly : Text;
     contractorProMonthly : Text;
-    contractorProYearly  : Text;
+    contractorProYearly : Text
   };
 
   public type StripeConfig = {
-    secretKey  : Text;
-    priceIds   : StripePriceIds;
+    secretKey : Text;
+    priceIds : StripePriceIds;
     successUrl : Text;
-    cancelUrl  : Text;
+    cancelUrl : Text
   };
 
-  public type CheckoutSession = { id: Text; url: Text };
+  public type CheckoutSession = { id : Text; url : Text };
 
   public type PendingGift = {
-    giftToken      : Text;
-    tier           : Tier;
-    billing        : BillingPeriod;
+    giftToken : Text;
+    tier : Tier;
+    billing : BillingPeriod;
     recipientEmail : Text;
-    recipientName  : Text;
-    senderName     : Text;
-    giftMessage    : Text;
-    deliveryDate   : Text;
-    createdAt      : Int;
-    redeemedBy     : ?Principal;
+    recipientName : Text;
+    senderName : Text;
+    giftMessage : Text;
+    deliveryDate : Text;
+    createdAt : Int;
+    redeemedBy : ?Principal
   };
 
   public type AgentCreditBalance = {
-    balance:   Nat;
-    expiresAt: Int;  // nanoseconds; 0 = never expires
+    balance : Nat;
+    expiresAt : Int // nanoseconds; 0 = never expires
   };
 
   public type Metrics = {
     totalSubscriptions : Nat;
-    activePaid         : Nat;
-    errorsByMethod     : [(Text, Nat)];
+    activePaid : Nat;
+    errorsByMethod : [(Text, Nat)]
   };
 
   public type SubscriptionStats = {
-    total: Nat;
-    free: Nat;
-    pro: Nat;
-    contractorFree: Nat;
-    contractorPro: Nat;
-    activePaid: Nat;
-    estimatedMrrUsd: Nat;
+    total : Nat;
+    free : Nat;
+    pro : Nat;
+    contractorFree : Nat;
+    contractorPro : Nat;
+    activePaid : Nat;
+    estimatedMrrUsd : Nat
   };
 
   public type PricingInfo = {
-    tier:                  Tier;
-    priceUSD:              Nat;
-    periodDays:            Nat;
-    propertyLimit:         Nat;
-    photosPerJob:          Nat;
-    quoteRequestsPerMonth: Nat;
+    tier : Tier;
+    priceUSD : Nat;
+    periodDays : Nat;
+    propertyLimit : Nat;
+    photosPerJob : Nat;
+    quoteRequestsPerMonth : Nat
   };
 
   // ─── XRC (Exchange Rate Canister) ────────────────────────────────────────────
@@ -109,37 +109,37 @@ persistent actor Payment {
 
   type AssetClass = { #Cryptocurrency; #FiatCurrency };
 
-  type XrcAsset = { symbol: Text; class_: AssetClass };
+  type XrcAsset = { symbol : Text; class_ : AssetClass };
 
   type XrcRequest = {
-    base_asset:  XrcAsset;
-    quote_asset: XrcAsset;
-    timestamp:   ?Nat64;
+    base_asset : XrcAsset;
+    quote_asset : XrcAsset;
+    timestamp : ?Nat64
   };
 
   type XrcMetadata = {
-    decimals:                        Nat32;
-    base_asset_num_queried_sources:  Nat32;
-    base_asset_num_received_rates:   Nat32;
-    quote_asset_num_queried_sources: Nat32;
-    quote_asset_num_received_rates:  Nat32;
-    standard_deviation:              Nat64;
-    forex_timestamp:                 ?Nat64;
+    decimals : Nat32;
+    base_asset_num_queried_sources : Nat32;
+    base_asset_num_received_rates : Nat32;
+    quote_asset_num_queried_sources : Nat32;
+    quote_asset_num_received_rates : Nat32;
+    standard_deviation : Nat64;
+    forex_timestamp : ?Nat64
   };
 
   type XrcRate = {
-    base_asset:  XrcAsset;
-    quote_asset: XrcAsset;
-    timestamp:   Nat64;
-    rate:        Nat64;  // rate * 10^metadata.decimals USD per 1 ICP
-    metadata:    XrcMetadata;
+    base_asset : XrcAsset;
+    quote_asset : XrcAsset;
+    timestamp : Nat64;
+    rate : Nat64; // rate * 10^metadata.decimals USD per 1 ICP
+    metadata : XrcMetadata
   };
 
   type XrcError = {
     #AnonymousPrincipalNotAllowed;
     #Pending;
-    #CryptoBaseAsset:          Text;
-    #CryptoQuoteAsset:         Text;
+    #CryptoBaseAsset : Text;
+    #CryptoQuoteAsset : Text;
     #StablecoinRateTooFewRates;
     #StablecoinRateZeroRate;
     #ForexBaseAsset;
@@ -149,11 +149,11 @@ persistent actor Payment {
     #RateLimited;
     #NotEnoughCycles;
     #Inconsistent;
-    #Other: { code: Nat32; description: Text };
+    #Other : { code : Nat32; description : Text }
   };
 
   transient let xrc : actor {
-    get_exchange_rate : shared (XrcRequest) -> async { #Ok: XrcRate; #Err: XrcError };
+    get_exchange_rate : shared (XrcRequest) -> async { #Ok : XrcRate; #Err : XrcError }
   } = actor "uf6dk-hyaaa-aaaaq-qaaaq-cai";
 
   // ─── ICP/USD rate (cycle-drain audit CD-14, 2026-10-31) ─────────────────────
@@ -173,62 +173,64 @@ persistent actor Payment {
 
   private func icpUsdRate() : async* Result.Result<(Nat64, Nat32), Text> {
     let now = Time.now();
-    switch (cachedRate) {
-      case (?(at, rate, decimals)) { if (now - at < RATE_TTL_NS) return #ok((rate, decimals)) };
-      case null {};
+    switch cachedRate {
+      case ?(at, rate, decimals) { if now - at < RATE_TTL_NS { return #ok((rate, decimals)) } }
+      case null {}
     };
-    if (not ThresholdCost.affordable(Cycles.balance(), XRC_CYCLES))
-      return #err("Payments are briefly unavailable. Please try again later.");
-    if (not ThresholdCost.take(xrcBudget, now, MAX_XRC_CALLS_PER_DAY))
-      return #err("Payments are briefly unavailable. Please try again later.");
+    if not ThresholdCost.affordable(Cycles.balance(), XRC_CYCLES) {
+      return #err("Payments are briefly unavailable. Please try again later.")
+    };
+    if not ThresholdCost.take(xrcBudget, now, MAX_XRC_CALLS_PER_DAY) {
+      return #err("Payments are briefly unavailable. Please try again later.")
+    };
     let rateResult = try {
       await (with cycles = XRC_CYCLES) xrc.get_exchange_rate({
-        base_asset  = { symbol = "ICP"; class_ = #Cryptocurrency };
-        quote_asset = { symbol = "USD"; class_ = #FiatCurrency  };
-        timestamp   = null;
+        base_asset = { symbol = "ICP"; class_ = #Cryptocurrency };
+        quote_asset = { symbol = "USD"; class_ = #FiatCurrency };
+        timestamp = null
       })
-    } catch (_) { return #err("Could not fetch ICP/USD exchange rate") };
-    switch (rateResult) {
-      case (#Err(_)) { #err("Could not fetch ICP/USD exchange rate") };
-      case (#Ok(r)) {
-        if (r.rate == 0) return #err("Invalid exchange rate: zero");
+    } catch _ { return #err("Could not fetch ICP/USD exchange rate") };
+    switch rateResult {
+      case #Err(_) { #err("Could not fetch ICP/USD exchange rate") }
+      case #Ok(r) {
+        if r.rate == 0 { return #err("Invalid exchange rate: zero") };
         cachedRate := ?(Time.now(), r.rate, r.metadata.decimals);
         #ok((r.rate, r.metadata.decimals))
-      };
+      }
     }
   };
 
   // ─── ICP Ledger (ICRC-2) ─────────────────────────────────────────────────────
 
-  type Account = { owner: Principal; subaccount: ?Blob };
+  type Account = { owner : Principal; subaccount : ?Blob };
 
   type TransferFromArgs = {
-    spender_subaccount: ?Blob;
-    from:               Account;
-    to:                 Account;
-    amount:             Nat;
-    fee:                ?Nat;
-    memo:               ?Blob;
-    created_at_time:    ?Nat64;
+    spender_subaccount : ?Blob;
+    from : Account;
+    to : Account;
+    amount : Nat;
+    fee : ?Nat;
+    memo : ?Blob;
+    created_at_time : ?Nat64
   };
 
   type TransferFromError = {
-    #BadFee:             { expected_fee: Nat };
-    #BadBurn:            { min_burn_amount: Nat };
-    #InsufficientFunds:  { balance: Nat };
-    #InsufficientAllowance: { allowance: Nat };
+    #BadFee : { expected_fee : Nat };
+    #BadBurn : { min_burn_amount : Nat };
+    #InsufficientFunds : { balance : Nat };
+    #InsufficientAllowance : { allowance : Nat };
     #TooOld;
-    #CreatedInFuture:    { ledger_time: Nat64 };
-    #Duplicate:          { duplicate_of: Nat };
+    #CreatedInFuture : { ledger_time : Nat64 };
+    #Duplicate : { duplicate_of : Nat };
     #TemporarilyUnavailable;
-    #GenericError:       { error_code: Nat; message: Text };
+    #GenericError : { error_code : Nat; message : Text }
   };
 
   /// Transfer fee for the ICP ledger: 0.0001 ICP = 10_000 e8s.
   private transient let ICP_FEE : Nat = 10_000;
 
   transient let icpLedger : actor {
-    icrc2_transfer_from : shared (TransferFromArgs) -> async { #Ok: Nat; #Err: TransferFromError };
+    icrc2_transfer_from : shared (TransferFromArgs) -> async { #Ok : Nat; #Err : TransferFromError }
   } = actor "ryjl3-tyaaa-aaaaa-aaaba-cai";
 
   // ─── Price helpers ───────────────────────────────────────────────────────────
@@ -236,20 +238,20 @@ persistent actor Payment {
   /// USD price for each tier (whole dollars).
   /// #Pro is the single homeowner plan at $59/year (annual-only; see priceIdFor
   /// and the #Pro-specific duration handling in subscribe/grantSubscription below).
-  private func priceUsd(tier: Tier) : Nat {
+  private func priceUsd(tier : Tier) : Nat {
     switch tier {
-      case (#Free)          { 0  };
-      case (#Pro)           { 59 };
-      case (#ContractorFree){ 0  };
-      case (#ContractorPro) { 40 };
+      case #Free { 0 }
+      case #Pro { 59 }
+      case #ContractorFree { 0 }
+      case #ContractorPro { 40 }
     }
   };
 
   /// Compute e8s price from USD using fresh XRC rate.
   /// priceE8s = usdPrice * 10^(8 + decimals) / rate
-  private func computeE8s(usdPrice: Nat, rate: Nat64, decimals: Nat32) : Nat {
-    let rateNat    = rate.toNat();
-    let decNat     = decimals.toNat();
+  private func computeE8s(usdPrice : Nat, rate : Nat64, decimals : Nat32) : Nat {
+    let rateNat = rate.toNat();
+    let decNat = decimals.toNat();
     let multiplier = Nat.pow(10, 8 + decNat);
     usdPrice * multiplier / rateNat
   };
@@ -262,7 +264,7 @@ persistent actor Payment {
 
   private func countError(method : Text) {
     let prev = errsByMethod.get(method).get(0);
-    errsByMethod.add(method, prev + 1);
+    errsByMethod.add(method, prev + 1)
   };
 
   // Admin
@@ -326,8 +328,8 @@ persistent actor Payment {
       #stripeVoidGift : Any;
       #subscribe : Any;
       #unpause : Any;
-      #verifyStripeSession : Any;
-    };
+      #verifyStripeSession : Any
+    }
   }) : Bool {
     // CD-19 (cycle-drain audit 2026-12-16; every plain query since 2026-12-17):
     // clients call these as queries, which cost us nothing. Sent as an update,
@@ -336,25 +338,24 @@ persistent actor Payment {
       case (#getTrustedCanisters _ or #isAdminPrincipal _ or #listStripeRelays _
         or #isStripeConfigured _ or #getMyHandoffGrant _ or #listPendingGifts _
         or #getMySubscription _ or #getPricing _ or #getAllPricing _ or #getSubscriptionStats _
-        or #getMetrics _ or #getTierForPrincipal _ or #getMyAgentCredits _) return false;
-      case _ {};
+        or #getMetrics _ or #getTierForPrincipal _ or #getMyAgentCredits _) { return false }
+      case _ {}
     };
     // A caller that has used its per-minute update allowance is refused before
     // the ingress fee is charged. The methods would refuse it anyway.
-    if (overUpdateLimit(caller)) return false;
+    if overUpdateLimit(caller) { return false };
     // CD-26: 64 KiB for methods that take free text, records or lists, 8 KiB
     // for the rest (scripts/ci/inspect-gate.mjs sorts them by parameter type).
     let max = switch msg {
       case (#initAdmins _ or #configureStripe _ or #createStripeCheckoutSession _
         or #stripeRecordGift _ or #stripeActivateSubscription _ or #stripeGrantAgentCredits _
-        or #stripeRevokeAgentCredits _) Inspect.MAX_ARG_BYTES;
-      case _ Inspect.MAX_SMALL_ARG_BYTES;
+        or #stripeRevokeAgentCredits _) { Inspect.MAX_ARG_BYTES }
+      case _ { Inspect.MAX_SMALL_ARG_BYTES }
     };
     Inspect.accept(caller, arg, max)
   };
 
-
-  private func isAdmin(caller: Principal) : Bool {
+  private func isAdmin(caller : Principal) : Bool {
     Admin.contains(adminEntries, caller)
   };
 
@@ -364,11 +365,11 @@ persistent actor Payment {
   /// grantSubscription, pause, etc.
   private var stripeRelayEntries : [Principal];
 
-  private func isStripeRelay(caller: Principal) : Bool {
+  private func isStripeRelay(caller : Principal) : Bool {
     Admin.contains(stripeRelayEntries, caller)
   };
 
-  private func isAdminOrRelay(caller: Principal) : Bool {
+  private func isAdminOrRelay(caller : Principal) : Bool {
     isAdmin(caller) or isStripeRelay(caller)
   };
 
@@ -384,7 +385,7 @@ persistent actor Payment {
   /// cancellation or failed card. New stable var, inline initializer.
   private let stripeSource : Map.Map<Principal, Text>;
 
-  private let pendingGifts : Map.Map<Text, PendingGift>;  // key = giftToken
+  private let pendingGifts : Map.Map<Text, PendingGift>; // key = giftToken
   /// Free Pro year for a buyer who accepts a home's record at closing
   /// (grantHandoffYear): when each buyer got theirs, and when each property
   /// last gave one.
@@ -395,32 +396,31 @@ persistent actor Payment {
 
   private let updateCallLimits : Map.Map<Text, (Nat, Int)>;
   // CallerGuard: prevents concurrent subscribe() calls from the same principal
-  private transient let activeSubscribers       : Map.Map<Text, Bool>       = Map.empty();
+  private transient let activeSubscribers : Map.Map<Text, Bool> = Map.empty();
   private var maxUpdatesPerMin : Nat;
   private var trustedCanisterEntries : [Principal];
 
   // Tiers are not pushed anywhere: property, quote, photo and bills read them
   // live via getTierForPrincipal().
 
-
-  private func isTrustedCanister(p: Principal) : Bool {
+  private func isTrustedCanister(p : Principal) : Bool {
     Admin.contains(trustedCanisterEntries, p)
   };
 
-  private func tryConsumeUpdateSlot(caller: Principal) : Bool {
-    if (isTrustedCanister(caller)) return true;
+  private func tryConsumeUpdateSlot(caller : Principal) : Bool {
+    if isTrustedCanister(caller) { return true };
     RateLimit.tryConsume(updateCallLimits, caller.toText(), Time.now(), maxUpdatesPerMin)
   };
 
   /// Read-only twin of tryConsumeUpdateSlot for `system func inspect`: true
   /// when the caller has already used this minute's update allowance.
-  private func overUpdateLimit(caller: Principal) : Bool {
-    if (isTrustedCanister(caller)) return false;
+  private func overUpdateLimit(caller : Principal) : Bool {
+    if isTrustedCanister(caller) { return false };
     RateLimit.isOver(updateCallLimits, caller.toText(), Time.now(), maxUpdatesPerMin)
   };
 
-  public shared(msg) func setUpdateRateLimit(n: Nat) : async Result.Result<(), Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
+  public shared (msg) func setUpdateRateLimit(n : Nat) : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     maxUpdatesPerMin := n;
     #ok(())
   };
@@ -428,36 +428,36 @@ persistent actor Payment {
   /// Combined guard for endpoints that trigger a real HTTP outcall (Stripe, XRC):
   /// rejects anonymous callers, honors the pause kill-switch, and applies the
   /// per-principal update rate limit.
-  private func _requireActive(caller: Principal) : Result.Result<(), Error> {
-    if (caller.isAnonymous()) return #err(#NotAuthorized);
-    if (Admin.pausedNow(isPaused, pauseExpiryNs, Time.now())) return #err(#Paused);
-    if (not tryConsumeUpdateSlot(caller)) return #err(#RateLimited);
+  private func _requireActive(caller : Principal) : Result.Result<(), Error> {
+    if caller.isAnonymous() { return #err(#NotAuthorized) };
+    if Admin.pausedNow(isPaused, pauseExpiryNs, Time.now()) { return #err(#Paused) };
+    if not tryConsumeUpdateSlot(caller) { return #err(#RateLimited) };
     #ok(())
   };
 
-  public shared(msg) func pause(durationSeconds: ?Nat) : async Result.Result<(), Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
+  public shared (msg) func pause(durationSeconds : ?Nat) : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     isPaused := true;
     pauseExpiryNs := Admin.pauseExpiry(durationSeconds, Time.now());
     #ok(())
   };
 
-  public shared(msg) func unpause() : async Result.Result<(), Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
+  public shared (msg) func unpause() : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     isPaused := false;
     pauseExpiryNs := null;
     #ok(())
   };
 
-  public shared(msg) func addTrustedCanister(p: Principal) : async Result.Result<(), Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
+  public shared (msg) func addTrustedCanister(p : Principal) : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     trustedCanisterEntries := Admin.add(trustedCanisterEntries, p);
     try { await auditLog("TrustedCanisterAdded", ?p, "caller=" # msg.caller.toText()) } catch _ { Debug.print("[payment] fire-and-forget call failed") };
     #ok(())
   };
 
-  public shared(msg) func removeTrustedCanister(p: Principal) : async Result.Result<(), Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
+  public shared (msg) func removeTrustedCanister(p : Principal) : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     trustedCanisterEntries := Admin.remove(trustedCanisterEntries, p);
     #ok(())
   };
@@ -470,68 +470,68 @@ persistent actor Payment {
 
   /// H-20: Set the one-time bootstrap nonce before calling initAdmins() the first time.
   /// Ignored once adminInitialized = true, and can only be set once.
-  public shared(msg) func setBootstrapNonce(nonce: Text) : async () {
-    if (Admin.canSetNonce(msg.caller, adminInitialized, bootstrapNonce)) bootstrapNonce := ?nonce;
+  public shared (msg) func setBootstrapNonce(nonce : Text) : async () {
+    if Admin.canSetNonce(msg.caller, adminInitialized, bootstrapNonce) { bootstrapNonce := ?nonce }
   };
 
   /// One-time admin bootstrap. Requires the pre-shared bootstrap nonce (H-20) —
   /// without it, anyone racing the deploy could call this first and lock out
   /// the real deployer. Fails if already initialized or called by anonymous principal.
-  public shared(msg) func initAdmins(newAdmins: [Principal], nonce: Text) : async Result.Result<(), Error> {
-    if (adminInitialized)              return #err(#NotAuthorized);
-    if (msg.caller.isAnonymous()) return #err(#NotAuthorized);
-    if (newAdmins.size() == 0)         return #err(#InvalidInput("admin list cannot be empty"));
-    if (not Admin.nonceMatches(bootstrapNonce, nonce)) return #err(#NotAuthorized);
-    bootstrapNonce   := null;
-    adminEntries     := newAdmins;
+  public shared (msg) func initAdmins(newAdmins : [Principal], nonce : Text) : async Result.Result<(), Error> {
+    if adminInitialized { return #err(#NotAuthorized) };
+    if msg.caller.isAnonymous() { return #err(#NotAuthorized) };
+    if newAdmins.size() == 0 { return #err(#InvalidInput("admin list cannot be empty")) };
+    if not Admin.nonceMatches(bootstrapNonce, nonce) { return #err(#NotAuthorized) };
+    bootstrapNonce := null;
+    adminEntries := newAdmins;
     adminInitialized := true;
     #ok(())
   };
 
   /// Add a new admin principal (existing admin only).
-  public shared(msg) func addAdmin(newAdmin: Principal) : async Result.Result<(), Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
+  public shared (msg) func addAdmin(newAdmin : Principal) : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     adminEntries := Admin.add(adminEntries, newAdmin);
     try { await auditLog("AdminAdded", ?newAdmin, "caller=" # msg.caller.toText()) } catch _ { Debug.print("[payment] fire-and-forget call failed") };
     #ok(())
   };
 
   /// Remove an existing admin principal (existing admin only).
-  public shared(msg) func removeAdmin(target: Principal) : async Result.Result<(), Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
+  public shared (msg) func removeAdmin(target : Principal) : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     adminEntries := Admin.remove(adminEntries, target);
     try { await auditLog("AdminRemoved", ?target, "caller=" # msg.caller.toText()) } catch _ { Debug.print("[payment] fire-and-forget call failed") };
     #ok(())
   };
 
-  public query func isAdminPrincipal(p: Principal) : async Bool {
+  public query func isAdminPrincipal(p : Principal) : async Bool {
     isAdmin(p)
   };
 
   /// F-9: register a principal (the voice Worker) that may only call the
   /// Stripe activation / agent-credit functions. Use this instead of addAdmin.
-  public shared(msg) func addStripeRelay(p: Principal) : async Result.Result<(), Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
-    if (p.isAnonymous()) return #err(#InvalidInput("anonymous principal"));
+  public shared (msg) func addStripeRelay(p : Principal) : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    if p.isAnonymous() { return #err(#InvalidInput("anonymous principal")) };
     stripeRelayEntries := Admin.add(stripeRelayEntries, p);
     try { await auditLog("StripeRelayAdded", ?p, "caller=" # msg.caller.toText()) } catch _ { Debug.print("[payment] fire-and-forget call failed") };
     #ok(())
   };
 
-  public shared(msg) func removeStripeRelay(p: Principal) : async Result.Result<(), Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
+  public shared (msg) func removeStripeRelay(p : Principal) : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     stripeRelayEntries := Admin.remove(stripeRelayEntries, p);
     try { await auditLog("StripeRelayRemoved", ?p, "caller=" # msg.caller.toText()) } catch _ { Debug.print("[payment] fire-and-forget call failed") };
     #ok(())
   };
 
-  public query(msg) func listStripeRelays() : async [Principal] {
-    if (not isAdmin(msg.caller)) return [];
+  public query (msg) func listStripeRelays() : async [Principal] {
+    if not isAdmin(msg.caller) { return [] };
     stripeRelayEntries
   };
 
-  public shared(msg) func setAuditCanisterId(id : Principal) : async Result.Result<(), Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
+  public shared (msg) func setAuditCanisterId(id : Principal) : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     try { await auditLog("AuditCanisterSet", ?id, "caller=" # msg.caller.toText()) } catch _ { Debug.print("[payment] fire-and-forget call failed") };
     auditCanisterId := ?id;
     #ok(())
@@ -555,32 +555,32 @@ persistent actor Payment {
 
   /// M-7: a Stripe Checkout Session id is `cs_test_` / `cs_live_` followed by
   /// letters and digits.
-  private func isValidCheckoutSessionId(s: Text) : Bool {
-    if (s.size() < 9 or s.size() > 255) return false;
-    if (not (s.startsWith(#text "cs_test_") or s.startsWith(#text "cs_live_"))) return false;
+  private func isValidCheckoutSessionId(s : Text) : Bool {
+    if s.size() < 9 or s.size() > 255 { return false };
+    if not (s.startsWith(#text "cs_test_") or s.startsWith(#text "cs_live_")) { return false };
     var i = 0;
-    for (c in s.chars()) {
-      if (i >= 8) {
+    for c in s.chars() {
+      if i >= 8 {
         let ok = (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9');
-        if (not ok) return false;
+        if not ok { return false }
       };
-      i += 1;
+      i += 1
     };
     true
   };
 
-  private func durationNsFor(billing: BillingPeriod) : Int {
+  private func durationNsFor(billing : BillingPeriod) : Int {
     switch billing {
-      case (#Monthly) {  30 * 24 * 60 * 60 * 1_000_000_000 };
-      case (#Yearly)  { 365 * 24 * 60 * 60 * 1_000_000_000 };
+      case #Monthly { 30 * 24 * 60 * 60 * 1_000_000_000 }
+      case #Yearly { 365 * 24 * 60 * 60 * 1_000_000_000 }
     }
   };
 
   // ─── Stripe config (retired) ─────────────────────────────────────────────────
 
   /// Refuses to store a key: Stripe keys live only in the voice Worker.
-  public shared(msg) func configureStripe(_config: StripeConfig) : async Result.Result<(), Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
+  public shared (msg) func configureStripe(_config : StripeConfig) : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     #err(#InvalidInput("Stripe keys are no longer stored on-chain; set them as voice Worker secrets"))
   };
 
@@ -592,16 +592,16 @@ persistent actor Payment {
 
   // ─── Stripe checkout (retired) ───────────────────────────────────────────────
 
-  public shared(msg) func createStripeCheckoutSession(
-    _tier    : Tier,
+  public shared (msg) func createStripeCheckoutSession(
+    _tier : Tier,
     _billing : BillingPeriod,
-    _gift    : ?GiftMeta,
+    _gift : ?GiftMeta,
   ) : async Result.Result<CheckoutSession, Error> {
     ignore msg;
     #err(#PaymentFailed(STRIPE_MOVED_MSG))
   };
 
-  public shared(msg) func verifyStripeSession(_sessionId: Text) : async Result.Result<Subscription, Error> {
+  public shared (msg) func verifyStripeSession(_sessionId : Text) : async Result.Result<Subscription, Error> {
     ignore msg;
     #err(#PaymentFailed(STRIPE_MOVED_MSG))
   };
@@ -611,37 +611,37 @@ persistent actor Payment {
   /// the Worker has verified with Stripe that `giftToken` (the checkout
   /// session id) is paid and complete. Idempotent: an existing gift is never
   /// overwritten, so a replay can't reset `redeemedBy` (H-1).
-  public shared(msg) func stripeRecordGift(
+  public shared (msg) func stripeRecordGift(
     giftToken : Text,
-    tier      : Tier,
-    billing   : BillingPeriod,
-    meta      : GiftMeta,
+    tier : Tier,
+    billing : BillingPeriod,
+    meta : GiftMeta,
   ) : async Result.Result<(), Error> {
-    if (not isAdminOrRelay(msg.caller)) return #err(#NotAuthorized);
-    if (not isValidCheckoutSessionId(giftToken)) return #err(#InvalidInput("invalid gift token"));
-    switch (tier) {
-      case (#Pro or #ContractorPro) {};
-      case _ { return #err(#InvalidInput("paid tier required")) };
+    if not isAdminOrRelay(msg.caller) { return #err(#NotAuthorized) };
+    if not isValidCheckoutSessionId(giftToken) { return #err(#InvalidInput("invalid gift token")) };
+    switch tier {
+      case #Pro or #ContractorPro {}
+      case _ { return #err(#InvalidInput("paid tier required")) }
     };
-    let tooLong = func(t: Text) : Bool { t.size() > 500 };
+    let tooLong = func(t : Text) : Bool { t.size() > 500 };
     if (tooLong(meta.recipientEmail) or tooLong(meta.recipientName) or tooLong(meta.senderName)
-        or tooLong(meta.giftMessage) or tooLong(meta.deliveryDate)) {
-      return #err(#InvalidInput("gift field too long"));
+      or tooLong(meta.giftMessage) or tooLong(meta.deliveryDate)) {
+      return #err(#InvalidInput("gift field too long"))
     };
-    if (Option.isSome(pendingGifts.get(giftToken))) return #ok(());
+    if Option.isSome(pendingGifts.get(giftToken)) { return #ok(()) };
     // SA-11: refunded or charged back; the paid checkout can't bring it back.
-    if (consumedStripeRefs.containsKey(voidGiftRef(giftToken))) return #err(#InvalidInput("This gift was refunded"));
+    if consumedStripeRefs.containsKey(voidGiftRef(giftToken)) { return #err(#InvalidInput("This gift was refunded")) };
     pendingGifts.add(giftToken, {
       giftToken;
       tier;
       billing;
       recipientEmail = meta.recipientEmail;
-      recipientName  = meta.recipientName;
-      senderName     = meta.senderName;
-      giftMessage    = meta.giftMessage;
-      deliveryDate   = meta.deliveryDate;
-      createdAt      = Time.now();
-      redeemedBy     = null;
+      recipientName = meta.recipientName;
+      senderName = meta.senderName;
+      giftMessage = meta.giftMessage;
+      deliveryDate = meta.deliveryDate;
+      createdAt = Time.now();
+      redeemedBy = null
     });
     #ok(())
   };
@@ -652,12 +652,12 @@ persistent actor Payment {
   /// has redeemed stops working for good (#ok(true), also when repeated). A
   /// redeemed one is the recipient's plan by now, so it is left alone and
   /// #ok(false) tells the Worker to have a person decide. Admin or relay only.
-  public shared(msg) func stripeVoidGift(giftToken : Text) : async Result.Result<Bool, Error> {
-    if (not isAdminOrRelay(msg.caller)) return #err(#NotAuthorized);
-    if (not isValidCheckoutSessionId(giftToken)) return #err(#InvalidInput("invalid gift token"));
-    switch (pendingGifts.get(giftToken)) {
-      case (?g) { if (Option.isSome(g.redeemedBy)) return #ok(false) };
-      case null {};
+  public shared (msg) func stripeVoidGift(giftToken : Text) : async Result.Result<Bool, Error> {
+    if not isAdminOrRelay(msg.caller) { return #err(#NotAuthorized) };
+    if not isValidCheckoutSessionId(giftToken) { return #err(#InvalidInput("invalid gift token")) };
+    switch pendingGifts.get(giftToken) {
+      case ?g { if Option.isSome(g.redeemedBy) { return #ok(false) } }
+      case null {}
     };
     pendingGifts.remove(giftToken);
     consumedStripeRefs.add(voidGiftRef(giftToken), msg.caller);
@@ -668,51 +668,51 @@ persistent actor Payment {
   /// when it was consumed by `caller` (an idempotent retry, e.g. a reload of
   /// the success page), `?#err(#NotAuthorized)` when another principal used
   /// it, `null` when it hasn't been consumed.
-  private func alreadyConsumed(key: Text, caller: Principal) : ?Result.Result<Subscription, Error> {
-    switch (consumedStripeRefs.get(key)) {
-      case null { null };
-      case (?owner) {
-        if (owner != caller) return ?#err(#NotAuthorized);
-        switch (subscriptions.get(caller)) {
-          case (?sub) { ?#ok(sub) };
-          case null   { ?#err(#InvalidInput("Session already redeemed")) };
+  private func alreadyConsumed(key : Text, caller : Principal) : ?Result.Result<Subscription, Error> {
+    switch consumedStripeRefs.get(key) {
+      case null { null }
+      case ?owner {
+        if owner != caller { return ?#err(#NotAuthorized) };
+        switch subscriptions.get(caller) {
+          case ?sub { ?#ok(sub) }
+          case null { ?#err(#InvalidInput("Session already redeemed")) }
         }
-      };
+      }
     }
   };
 
   /// Redeem a pending gift. Any authenticated principal can call this once with
   /// the gift token (= Stripe session ID) they received via email.
   /// Grants the subscription to msg.caller and marks the gift as redeemed.
-  public shared(msg) func redeemGift(giftToken: Text) : async Result.Result<Subscription, Error> {
-    if (msg.caller.isAnonymous()) return #err(#NotAuthorized);
-    switch (pendingGifts.get(giftToken)) {
-      case null { #err(#NotFound) };
-      case (?gift) {
-        if (Option.isSome(gift.redeemedBy)) return #err(#InvalidInput("Gift already redeemed"));
+  public shared (msg) func redeemGift(giftToken : Text) : async Result.Result<Subscription, Error> {
+    if msg.caller.isAnonymous() { return #err(#NotAuthorized) };
+    switch pendingGifts.get(giftToken) {
+      case null { #err(#NotFound) }
+      case ?gift {
+        if Option.isSome(gift.redeemedBy) { return #err(#InvalidInput("Gift already redeemed")) };
         let now = Time.now();
         // A gift of the plan the recipient already has running adds to it
         // instead of restarting it from today, so no paid time is lost.
-        let (createdAt, from) = switch (subscriptions.get(msg.caller)) {
-          case (?e) { if (e.tier == gift.tier and e.expiresAt > now) (e.createdAt, e.expiresAt) else (now, now) };
-          case null { (now, now) };
+        let (createdAt, from) = switch subscriptions.get(msg.caller) {
+          case ?e { if e.tier == gift.tier and e.expiresAt > now { (e.createdAt, e.expiresAt) } else { (now, now) } }
+          case null { (now, now) }
         };
         let sub : Subscription = {
-          owner       = msg.caller;
-          tier        = gift.tier;
-          expiresAt   = from + durationNsFor(gift.billing);
+          owner = msg.caller;
+          tier = gift.tier;
+          expiresAt = from + durationNsFor(gift.billing);
           createdAt;
-          cancelledAt = null;
+          cancelledAt = null
         };
         subscriptions.add(msg.caller, sub);
-        stripeSource.remove(msg.caller);   // X-2: no longer Stripe's plan
+        stripeSource.remove(msg.caller); // X-2: no longer Stripe's plan
         // Mark redeemed BEFORE the first await so concurrent calls see the guard
         // and return #err(#InvalidInput) instead of granting a second subscription.
         pendingGifts.add(giftToken, {
           gift with redeemedBy = ?msg.caller
         });
         #ok(sub)
-      };
+      }
     }
   };
 
@@ -725,27 +725,31 @@ persistent actor Payment {
   /// the claim, and only for homes whose ownership was verified. Granted once
   /// per buyer, at most once a year per property, and only when the buyer has
   /// no paid plan running (a paid plan is never shortened or replaced).
-  public shared(msg) func grantHandoffYear(buyer: Principal, propertyId: Text) : async Result.Result<Subscription, Error> {
-    if (not isTrustedCanister(msg.caller) and not isAdmin(msg.caller)) return #err(#NotAuthorized);
-    if (buyer.isAnonymous()) return #err(#InvalidInput("anonymous buyer"));
+  public shared (msg) func grantHandoffYear(buyer : Principal, propertyId : Text) : async Result.Result<Subscription, Error> {
+    if not isTrustedCanister(msg.caller) and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    if buyer.isAnonymous() { return #err(#InvalidInput("anonymous buyer")) };
     let now = Time.now();
-    if (handoffGrantsByBuyer.containsKey(buyer)) return #err(#InvalidInput("already granted to this buyer"));
-    switch (handoffGrantsByProperty.get(propertyId)) {
-      case (?at) { if (now - at < HANDOFF_YEAR_NS) return #err(#InvalidInput("already granted for this home this year")) };
-      case null {};
+    if handoffGrantsByBuyer.containsKey(buyer) { return #err(#InvalidInput("already granted to this buyer")) };
+    switch handoffGrantsByProperty.get(propertyId) {
+      case ?at { if now - at < HANDOFF_YEAR_NS { return #err(#InvalidInput("already granted for this home this year")) } }
+      case null {}
     };
-    switch (subscriptions.get(buyer)) {
-      case (?s) {
+    switch subscriptions.get(buyer) {
+      case ?s {
         let running = s.expiresAt == 0 or s.expiresAt > now;
-        if (running and s.tier != #Free and s.tier != #ContractorFree) return #err(#InvalidInput("buyer already has a paid plan"));
-      };
-      case null {};
+        if running and s.tier != #Free and s.tier != #ContractorFree { return #err(#InvalidInput("buyer already has a paid plan")) }
+      }
+      case null {}
     };
     let sub : Subscription = {
-      owner = buyer; tier = #Pro; expiresAt = now + HANDOFF_YEAR_NS; createdAt = now; cancelledAt = null;
+      owner = buyer;
+      tier = #Pro;
+      expiresAt = now + HANDOFF_YEAR_NS;
+      createdAt = now;
+      cancelledAt = null
     };
     subscriptions.add(buyer, sub);
-    stripeSource.remove(buyer);   // X-2
+    stripeSource.remove(buyer); // X-2
     handoffGrantsByBuyer.add(buyer, now);
     handoffGrantsByProperty.add(propertyId, now);
     try { await auditLog("HandoffYearGranted", ?buyer, "property=" # propertyId) } catch _ { Debug.print("[payment] fire-and-forget call failed") };
@@ -753,13 +757,13 @@ persistent actor Payment {
   };
 
   /// When the caller got a free Pro year for accepting a home's record, if ever.
-  public query(msg) func getMyHandoffGrant() : async ?Int {
+  public query (msg) func getMyHandoffGrant() : async ?Int {
     handoffGrantsByBuyer.get(msg.caller)
   };
 
   /// Admin: list all pending (unredeemed) gifts.
-  public query(msg) func listPendingGifts() : async Result.Result<[PendingGift], Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
+  public query (msg) func listPendingGifts() : async Result.Result<[PendingGift], Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     let arr = pendingGifts.values().toArray();
     #ok(arr.filter(func(g) { Option.isNull(g.redeemedBy) }))
   };
@@ -769,18 +773,18 @@ persistent actor Payment {
   /// Returns the subscription price in e8s with a 5% buffer.
   /// Frontend calls this before icrc2_approve so it knows the allowance to set.
   /// Returns 0 for the Free tier (no payment needed).
-  public shared(msg) func getPriceQuote(tier: Tier) : async Result.Result<Nat, Error> {
-    switch (_requireActive(msg.caller)) { case (#err(e)) return #err(e); case (#ok(())) {} };
+  public shared (msg) func getPriceQuote(tier : Tier) : async Result.Result<Nat, Error> {
+    switch _requireActive(msg.caller) { case #err(e) { return #err(e) } case #ok(()) {} };
     let usdPrice = priceUsd(tier);
-    if (usdPrice == 0) return #ok(0);
+    if usdPrice == 0 { return #ok(0) };
     switch (await* icpUsdRate()) {
-      case (#err(m)) { #err(#PaymentFailed(m)) };
-      case (#ok((rate, decimals))) {
-        let exact      = computeE8s(usdPrice, rate, decimals);
+      case #err(m) { #err(#PaymentFailed(m)) }
+      case #ok((rate, decimals)) {
+        let exact = computeE8s(usdPrice, rate, decimals);
         // 5% buffer covers rate fluctuation between approve and subscribe
         let withBuffer = exact * 105 / 100;
         #ok(withBuffer)
-      };
+      }
     }
   };
 
@@ -790,16 +794,16 @@ persistent actor Payment {
   /// For paid tiers: reads the ICP/USD rate (cached up to 5 minutes) and pulls payment via icrc2_transfer_from.
   /// The frontend must call icrc2_approve on the ICP ledger first (use getPriceQuote for amount).
   /// For Free: records the subscription immediately with no payment.
-  public shared(msg) func subscribe(tier: Tier) : async Result.Result<Subscription, Error> {
-    if (msg.caller.isAnonymous()) return #err(#NotAuthorized);
-    if (not tryConsumeUpdateSlot(msg.caller)) return #err(#RateLimited);
+  public shared (msg) func subscribe(tier : Tier) : async Result.Result<Subscription, Error> {
+    if msg.caller.isAnonymous() { return #err(#NotAuthorized) };
+    if not tryConsumeUpdateSlot(msg.caller) { return #err(#RateLimited) };
 
     // CallerGuard: block concurrent subscribe calls from the same principal.
     // Without this, two concurrent calls could both pass the rate-limit check,
     // then both await xrc and both await icrc2_transfer_from — double-charging.
     let callerKey = msg.caller.toText();
-    if (Option.isSome(activeSubscribers.get(callerKey))) {
-      return #err(#RateLimited);
+    if Option.isSome(activeSubscribers.get(callerKey)) {
+      return #err(#RateLimited)
     };
     activeSubscribers.add(callerKey, true);
     // The lock is released in `finally`, which runs even when the ledger or
@@ -808,79 +812,79 @@ persistent actor Payment {
     // icrc2_transfer_from, leaving the caller locked out until an upgrade.
     try {
       await* subscribeLocked(msg.caller, tier)
-    } catch (_) {
+    } catch _ {
       #err(#PaymentFailed("The payment couldn't be completed. Please try again."))
     } finally {
-      activeSubscribers.remove(callerKey);
+      activeSubscribers.remove(callerKey)
     }
   };
 
   /// subscribe's body, run while the caller's lock is held.
   private func subscribeLocked(caller : Principal, tier : Tier) : async* Result.Result<Subscription, Error> {
     let usdPrice = priceUsd(tier);
-    if (usdPrice > 0) {
+    if usdPrice > 0 {
       // Rate at subscription time (cached up to 5 minutes; the quote carries a 5% buffer)
       let priceE8s = switch (await* icpUsdRate()) {
-        case (#err(m)) {
-          return #err(#PaymentFailed(m));
-        };
-        case (#ok((rate, decimals))) { computeE8s(usdPrice, rate, decimals) };
+        case #err(m) {
+          return #err(#PaymentFailed(m))
+        }
+        case #ok((rate, decimals)) { computeE8s(usdPrice, rate, decimals) }
       };
 
       let transferResult = await icpLedger.icrc2_transfer_from({
         spender_subaccount = null;
-        from               = { owner = caller; subaccount = null };
-        to                 = { owner = Principal.fromActor(Payment); subaccount = null };
-        amount             = priceE8s;
-        fee                = ?ICP_FEE;
-        memo               = ?Array.toBlob([]);
+        from = { owner = caller; subaccount = null };
+        to = { owner = Principal.fromActor(Payment); subaccount = null };
+        amount = priceE8s;
+        fee = ?ICP_FEE;
+        memo = ?Array.toBlob([]);
         // created_at_time gives the ledger a 24-hour deduplication window, preventing
         // replay of an approved allowance if the client retries after a timeout.
-        created_at_time    = ?Int.abs(Time.now()).toNat64();
+        created_at_time = ?Int.abs(Time.now()).toNat64()
       });
-      switch (transferResult) {
-        case (#Err(e)) {
+      switch transferResult {
+        case #Err(e) {
           let errMsg = switch e {
-            case (#InsufficientFunds { balance }) {
+            case #InsufficientFunds({ balance }) {
               "Insufficient ICP. Need " # Nat.toText(priceE8s + ICP_FEE) #
               " e8s, have " # balance.toText()
-            };
-            case (#InsufficientAllowance { allowance }) {
+            }
+            case #InsufficientAllowance({ allowance }) {
               "ICP allowance too low. Have " # allowance.toText() #
               " e8s, need " # Nat.toText(priceE8s + ICP_FEE) # ". Please re-approve."
-            };
-            case (#BadFee { expected_fee }) {
+            }
+            case #BadFee({ expected_fee }) {
               "Wrong fee. Expected " # expected_fee.toText() # " e8s"
-            };
-            case _ { "Payment transfer failed" };
+            }
+            case _ { "Payment transfer failed" }
           };
-          return #err(#PaymentFailed(errMsg));
-        };
-        case (#Ok(_)) {};
-      };
+          return #err(#PaymentFailed(errMsg))
+        }
+        case #Ok(_) {}
+      }
     };
 
-    let durationNs : Int = switch (tier) {
-      case (#Free or #ContractorFree) { 0 };
-      case (#Pro)                     { 365 * 24 * 60 * 60 * 1_000_000_000 };  // Pro is annual-only, $59/year
-      case (_)                        { 30 * 24 * 60 * 60 * 1_000_000_000 };
+    let durationNs : Int = switch tier {
+      case #Free or #ContractorFree { 0 }
+      case #Pro { 365 * 24 * 60 * 60 * 1_000_000_000 } // Pro is annual-only, $59/year
+      case _ { 30 * 24 * 60 * 60 * 1_000_000_000 }
     };
     let now = Time.now();
     // X-2: paying for the plan already running adds to it, so no paid time
     // is lost (as redeemGift does).
-    let (createdAt, from) = switch (subscriptions.get(caller)) {
-      case (?e) { if (durationNs > 0 and e.tier == tier and e.expiresAt > now) (e.createdAt, e.expiresAt) else (now, now) };
-      case null { (now, now) };
+    let (createdAt, from) = switch subscriptions.get(caller) {
+      case ?e { if durationNs > 0 and e.tier == tier and e.expiresAt > now { (e.createdAt, e.expiresAt) } else { (now, now) } }
+      case null { (now, now) }
     };
-    let sub: Subscription = {
-      owner       = caller;
+    let sub : Subscription = {
+      owner = caller;
       tier;
-      expiresAt   = if (durationNs == 0) 0 else from + durationNs;
+      expiresAt = if durationNs == 0 { 0 } else { from + durationNs };
       createdAt;
-      cancelledAt = null;
+      cancelledAt = null
     };
     subscriptions.add(caller, sub);
-    stripeSource.remove(caller);   // X-2: paid in ICP, not Stripe's plan
+    stripeSource.remove(caller); // X-2: paid in ICP, not Stripe's plan
     #ok(sub)
   };
 
@@ -889,39 +893,39 @@ persistent actor Payment {
   /// tier (cancellation / failed payment); paid activations go through
   /// stripeActivateSubscription, which is idempotent per Stripe reference and
   /// takes its expiry from Stripe instead of "now + months".
-  public shared(msg) func adminActivateStripeSubscription(
+  public shared (msg) func adminActivateStripeSubscription(
     userPrincipal : Principal,
-    tier           : Tier,
-    months         : Nat,
+    tier : Tier,
+    months : Nat,
   ) : async Result.Result<Subscription, Error> {
     let relayOnly = not isAdmin(msg.caller);
-    if (relayOnly) {
-      if (not isStripeRelay(msg.caller)) return #err(#NotAuthorized);
-      switch (tier) {
-        case (#Free or #ContractorFree) {};
-        case _ { return #err(#NotAuthorized) };
+    if relayOnly {
+      if not isStripeRelay(msg.caller) { return #err(#NotAuthorized) };
+      switch tier {
+        case #Free or #ContractorFree {}
+        case _ { return #err(#NotAuthorized) }
       };
       // X-2: a relay downgrade only ends a plan Stripe sold. Others (gift,
       // ICP, handoff, admin grant) stay; the current plan comes back unchanged.
-      if (not stripeSource.containsKey(userPrincipal)) {
+      if not stripeSource.containsKey(userPrincipal) {
         let now0 = Time.now();
-        return #ok(switch (subscriptions.get(userPrincipal)) {
-          case (?s) s;
-          case null ({ owner = userPrincipal; tier = #Free; expiresAt = 0; createdAt = now0; cancelledAt = null });
-        });
-      };
+        return #ok(switch subscriptions.get(userPrincipal) {
+          case ?s { s }
+          case null { ({ owner = userPrincipal; tier = #Free; expiresAt = 0; createdAt = now0; cancelledAt = null }) }
+        })
+      }
     };
     let now = Time.now();
     let durationNs : Int = months.toInt() * 30 * 24 * 60 * 60 * 1_000_000_000;
     let sub : Subscription = {
-      owner       = userPrincipal;
+      owner = userPrincipal;
       tier;
-      expiresAt   = now + durationNs;
-      createdAt   = now;
-      cancelledAt = null;
+      expiresAt = now + durationNs;
+      createdAt = now;
+      cancelledAt = null
     };
     subscriptions.add(userPrincipal, sub);
-    stripeSource.remove(userPrincipal);   // X-2: a downgrade or an admin's plan
+    stripeSource.remove(userPrincipal); // X-2: a downgrade or an admin's plan
     try { await auditLog("TierActivated", ?userPrincipal, "months=" # months.toText() # " caller=" # msg.caller.toText()) } catch _ { Debug.print("[payment] fire-and-forget call failed") };
     #ok(sub)
   };
@@ -932,54 +936,54 @@ persistent actor Payment {
   /// period end in nanoseconds. Replaying the same reference changes nothing,
   /// so re-verifying a subscription can never extend it past what Stripe says.
   /// Admin or Stripe relay only.
-  public shared(msg) func stripeActivateSubscription(
+  public shared (msg) func stripeActivateSubscription(
     userPrincipal : Principal,
-    tier          : Tier,
-    expiresAt     : Int,
-    stripeRef     : Text,
+    tier : Tier,
+    expiresAt : Int,
+    stripeRef : Text,
   ) : async Result.Result<Subscription, Error> {
-    if (not isAdminOrRelay(msg.caller)) return #err(#NotAuthorized);
-    switch (tier) {
-      case (#Pro or #ContractorPro) {};
-      case _ { return #err(#InvalidInput("paid tier required")) };
+    if not isAdminOrRelay(msg.caller) { return #err(#NotAuthorized) };
+    switch tier {
+      case #Pro or #ContractorPro {}
+      case _ { return #err(#InvalidInput("paid tier required")) }
     };
-    if (stripeRef.size() == 0 or stripeRef.size() > 200) return #err(#InvalidInput("invalid stripeRef"));
+    if stripeRef.size() == 0 or stripeRef.size() > 200 { return #err(#InvalidInput("invalid stripeRef")) };
     let now = Time.now();
     let maxAhead : Int = 400 * 24 * 60 * 60 * 1_000_000_000;
-    if (expiresAt <= now or expiresAt > now + maxAhead) return #err(#InvalidInput("expiresAt out of range"));
+    if expiresAt <= now or expiresAt > now + maxAhead { return #err(#InvalidInput("expiresAt out of range")) };
 
-    switch (alreadyConsumed(stripeRef, userPrincipal)) {
-      case (?r) { return r };
-      case null {};
+    switch alreadyConsumed(stripeRef, userPrincipal) {
+      case ?r { return r }
+      case null {}
     };
 
     let existing = subscriptions.get(userPrincipal);
-    let (createdAt, finalExpiry) = switch (existing) {
+    let (createdAt, finalExpiry) = switch existing {
       // Same paid tier still running (e.g. a gift): don't shorten it.
-      case (?e) {
-        if (e.tier == tier and e.expiresAt > expiresAt) (e.createdAt, e.expiresAt)
-        else if (e.tier == tier) (e.createdAt, expiresAt)
-        else (now, expiresAt)
-      };
-      case null { (now, expiresAt) };
+      case ?e {
+        if e.tier == tier and e.expiresAt > expiresAt { (e.createdAt, e.expiresAt) }
+        else if e.tier == tier { (e.createdAt, expiresAt) }
+        else { (now, expiresAt) }
+      }
+      case null { (now, expiresAt) }
     };
     let sub : Subscription = {
-      owner       = userPrincipal;
+      owner = userPrincipal;
       tier;
-      expiresAt   = finalExpiry;
+      expiresAt = finalExpiry;
       createdAt;
-      cancelledAt = null;
+      cancelledAt = null
     };
     // Consume and write before any await.
     consumedStripeRefs.add(stripeRef, userPrincipal);
     subscriptions.add(userPrincipal, sub);
     // X-2: Stripe owns the plan when its period is the one in effect; a longer
     // running plan (a gift) it only topped up stays the other source's.
-    if (finalExpiry == expiresAt) {
-      switch (subscriptionIdOf(stripeRef)) {
-        case (?id) stripeSource.add(userPrincipal, id);
-        case null stripeSource.remove(userPrincipal);
-      };
+    if finalExpiry == expiresAt {
+      switch subscriptionIdOf(stripeRef) {
+        case ?id { stripeSource.add(userPrincipal, id) }
+        case null { stripeSource.remove(userPrincipal) }
+      }
     };
     try { await auditLog("TierActivated", ?userPrincipal, "ref=" # stripeRef # " caller=" # msg.caller.toText()) } catch _ { Debug.print("[payment] fire-and-forget call failed") };
     #ok(sub)
@@ -988,7 +992,7 @@ persistent actor Payment {
   /// The subscription id in a Stripe reference "sub:<id>:<period end>".
   private func subscriptionIdOf(stripeRef : Text) : ?Text {
     let parts = stripeRef.split(#char ':').toArray();
-    if (parts.size() >= 2 and parts[0] == "sub" and parts[1].size() > 0) ?parts[1] else null
+    if parts.size() >= 2 and parts[0] == "sub" and parts[1].size() > 0 { ?parts[1] } else { null }
   };
 
   /// X-2: end the plan Stripe subscription `subscriptionId` sold to
@@ -996,14 +1000,14 @@ persistent actor Payment {
   /// nothing, and returns false, when the current plan came from somewhere
   /// else: another subscription, a gift, an ICP payment, a handoff year or an
   /// admin grant. Admin or Stripe relay only.
-  public shared(msg) func stripeDowngrade(userPrincipal : Principal, subscriptionId : Text) : async Result.Result<Bool, Error> {
-    if (not isAdminOrRelay(msg.caller)) return #err(#NotAuthorized);
-    if (subscriptionId.size() == 0 or subscriptionId.size() > 200) return #err(#InvalidInput("invalid subscriptionId"));
-    if (stripeSource.get(userPrincipal) != ?subscriptionId) return #ok(false);
+  public shared (msg) func stripeDowngrade(userPrincipal : Principal, subscriptionId : Text) : async Result.Result<Bool, Error> {
+    if not isAdminOrRelay(msg.caller) { return #err(#NotAuthorized) };
+    if subscriptionId.size() == 0 or subscriptionId.size() > 200 { return #err(#InvalidInput("invalid subscriptionId")) };
+    if stripeSource.get(userPrincipal) != ?subscriptionId { return #ok(false) };
     let now = Time.now();
-    let free : Tier = switch (subscriptions.get(userPrincipal)) {
-      case (?s) { if (s.tier == #ContractorPro or s.tier == #ContractorFree) #ContractorFree else #Free };
-      case null #Free;
+    let free : Tier = switch subscriptions.get(userPrincipal) {
+      case ?s { if s.tier == #ContractorPro or s.tier == #ContractorFree { #ContractorFree } else { #Free } }
+      case null { #Free }
     };
     subscriptions.add(userPrincipal, { owner = userPrincipal; tier = free; expiresAt = now; createdAt = now; cancelledAt = null });
     stripeSource.remove(userPrincipal);
@@ -1013,77 +1017,77 @@ persistent actor Payment {
 
   /// Admin helper: grant a subscription without payment.
   /// Use for local development, support tickets, and trials.
-  public shared(msg) func grantSubscription(principal: Principal, tier: Tier) : async Result.Result<Subscription, Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
-    let durationNs : Int = switch (tier) {
-      case (#Free or #ContractorFree) { 0 };
-      case (#Pro)                     { 365 * 24 * 60 * 60 * 1_000_000_000 };  // Pro is annual-only, $59/year
-      case (_)                        { 30 * 24 * 60 * 60 * 1_000_000_000 };
+  public shared (msg) func grantSubscription(principal : Principal, tier : Tier) : async Result.Result<Subscription, Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    let durationNs : Int = switch tier {
+      case #Free or #ContractorFree { 0 }
+      case #Pro { 365 * 24 * 60 * 60 * 1_000_000_000 } // Pro is annual-only, $59/year
+      case _ { 30 * 24 * 60 * 60 * 1_000_000_000 }
     };
     let now = Time.now();
-    let sub: Subscription = {
-      owner       = principal;
+    let sub : Subscription = {
+      owner = principal;
       tier;
-      expiresAt   = if (durationNs == 0) 0 else now + durationNs;
-      createdAt   = now;
-      cancelledAt = null;
+      expiresAt = if durationNs == 0 { 0 } else { now + durationNs };
+      createdAt = now;
+      cancelledAt = null
     };
     subscriptions.add(principal, sub);
-    stripeSource.remove(principal);   // X-2
+    stripeSource.remove(principal); // X-2
     try { await auditLog("TierGranted", ?principal, "caller=" # msg.caller.toText()) } catch _ { Debug.print("[payment] fire-and-forget call failed") };
     #ok(sub)
   };
 
-  public query(msg) func getMySubscription() : async Result.Result<Subscription, Error> {
-    switch (subscriptions.get(msg.caller)) {
-      case null { #ok({ owner = msg.caller; tier = #Free; expiresAt = 0; createdAt = Time.now(); cancelledAt = null }) };
-      case (?s) { #ok(s) };
+  public query (msg) func getMySubscription() : async Result.Result<Subscription, Error> {
+    switch subscriptions.get(msg.caller) {
+      case null { #ok({ owner = msg.caller; tier = #Free; expiresAt = 0; createdAt = Time.now(); cancelledAt = null }) }
+      case ?s { #ok(s) }
     }
   };
 
   /// Mark the caller's subscription as cancelled-at-end-of-period.
   /// Access is retained until expiresAt; the tier is not changed immediately.
-  public shared(msg) func cancelSubscription() : async Result.Result<Subscription, Error> {
-    if (msg.caller.isAnonymous()) return #err(#NotAuthorized);
-    switch (subscriptions.get(msg.caller)) {
-      case null { #err(#NotFound) };
-      case (?sub) {
+  public shared (msg) func cancelSubscription() : async Result.Result<Subscription, Error> {
+    if msg.caller.isAnonymous() { return #err(#NotAuthorized) };
+    switch subscriptions.get(msg.caller) {
+      case null { #err(#NotFound) }
+      case ?sub {
         let now = Time.now();
-        if (sub.expiresAt > 0 and sub.expiresAt <= now) {
-          return #err(#InvalidInput("Subscription has already expired"));
+        if sub.expiresAt > 0 and sub.expiresAt <= now {
+          return #err(#InvalidInput("Subscription has already expired"))
         };
-        if (Option.isSome(sub.cancelledAt)) {
-          return #err(#InvalidInput("Subscription is already cancelled"));
+        if Option.isSome(sub.cancelledAt) {
+          return #err(#InvalidInput("Subscription is already cancelled"))
         };
         let updated : Subscription = {
-          owner       = sub.owner;
-          tier        = sub.tier;
-          expiresAt   = sub.expiresAt;
-          createdAt   = sub.createdAt;
-          cancelledAt = ?now;
+          owner = sub.owner;
+          tier = sub.tier;
+          expiresAt = sub.expiresAt;
+          createdAt = sub.createdAt;
+          cancelledAt = ?now
         };
         subscriptions.add(msg.caller, updated);
         #ok(updated)
-      };
+      }
     }
   };
 
   // ─── Pricing queries ─────────────────────────────────────────────────────────
 
-  public query func getPricing(tier: Tier) : async PricingInfo {
-    switch (tier) {
-      case (#Free)           { { tier = #Free;           priceUSD = 0;  periodDays = 0;  propertyLimit = 1;  photosPerJob = 5;  quoteRequestsPerMonth = 3  } };
-      case (#Pro)            { { tier = #Pro;            priceUSD = 59; periodDays = 365; propertyLimit = 20; photosPerJob = 30; quoteRequestsPerMonth = 0  } };
-      case (#ContractorFree) { { tier = #ContractorFree; priceUSD = 0;  periodDays = 0;   propertyLimit = 0;  photosPerJob = 5;  quoteRequestsPerMonth = 0  } };
-      case (#ContractorPro)  { { tier = #ContractorPro;  priceUSD = 40; periodDays = 30;  propertyLimit = 0;  photosPerJob = 50; quoteRequestsPerMonth = 0  } };
+  public query func getPricing(tier : Tier) : async PricingInfo {
+    switch tier {
+      case #Free { { tier = #Free; priceUSD = 0; periodDays = 0; propertyLimit = 1; photosPerJob = 5; quoteRequestsPerMonth = 3 } }
+      case #Pro { { tier = #Pro; priceUSD = 59; periodDays = 365; propertyLimit = 20; photosPerJob = 30; quoteRequestsPerMonth = 0 } }
+      case #ContractorFree { { tier = #ContractorFree; priceUSD = 0; periodDays = 0; propertyLimit = 0; photosPerJob = 5; quoteRequestsPerMonth = 0 } }
+      case #ContractorPro { { tier = #ContractorPro; priceUSD = 40; periodDays = 30; propertyLimit = 0; photosPerJob = 50; quoteRequestsPerMonth = 0 } }
     }
   };
 
   public query func getAllPricing() : async [PricingInfo] {
     [
-      { tier = #Pro;            priceUSD = 59; periodDays = 365; propertyLimit = 20; photosPerJob = 30; quoteRequestsPerMonth = 0  },
-      { tier = #ContractorFree; priceUSD = 0;  periodDays = 0;   propertyLimit = 0;  photosPerJob = 5;  quoteRequestsPerMonth = 0  },
-      { tier = #ContractorPro;  priceUSD = 40; periodDays = 30;  propertyLimit = 0;  photosPerJob = 50; quoteRequestsPerMonth = 0  },
+      { tier = #Pro; priceUSD = 59; periodDays = 365; propertyLimit = 20; photosPerJob = 30; quoteRequestsPerMonth = 0 },
+      { tier = #ContractorFree; priceUSD = 0; periodDays = 0; propertyLimit = 0; photosPerJob = 5; quoteRequestsPerMonth = 0 },
+      { tier = #ContractorPro; priceUSD = 40; periodDays = 30; propertyLimit = 0; photosPerJob = 50; quoteRequestsPerMonth = 0 },
     ]
   };
 
@@ -1091,60 +1095,60 @@ persistent actor Payment {
 
   public query func getSubscriptionStats() : async SubscriptionStats {
     let now = Time.now();
-    var free            = 0;
-    var pro             = 0;
-    var contractorFree  = 0;
-    var contractorPro   = 0;
-    var activePaid      = 0;
+    var free = 0;
+    var pro = 0;
+    var contractorFree = 0;
+    var contractorPro = 0;
+    var activePaid = 0;
 
-    for (sub in subscriptions.values()) {
+    for sub in subscriptions.values() {
       let isActive = sub.expiresAt == 0 or sub.expiresAt > now;
-      switch (sub.tier) {
-        case (#Free)           { free           += 1 };
-        case (#Pro)            { pro            += 1; if (isActive) { activePaid += 1 } };
-        case (#ContractorFree) { contractorFree += 1 };
-        case (#ContractorPro)  { contractorPro  += 1; if (isActive) { activePaid += 1 } };
-      };
+      switch sub.tier {
+        case #Free { free += 1 }
+        case #Pro { pro += 1; if isActive { activePaid += 1 } }
+        case #ContractorFree { contractorFree += 1 }
+        case #ContractorPro { contractorPro += 1; if isActive { activePaid += 1 } }
+      }
     };
 
     {
-      total           = subscriptions.size();
+      total = subscriptions.size();
       free;
       pro;
       contractorFree;
       contractorPro;
       activePaid;
       // Pro is billed yearly, ContractorPro monthly.
-      estimatedMrrUsd = pro * priceUsd(#Pro) / 12 + contractorPro * priceUsd(#ContractorPro);
+      estimatedMrrUsd = pro * priceUsd(#Pro) / 12 + contractorPro * priceUsd(#ContractorPro)
     }
   };
 
   public query func getMetrics() : async Metrics {
     let now = Time.now();
     var activePaid = 0;
-    for (sub in subscriptions.values()) {
+    for sub in subscriptions.values() {
       let isActive = sub.expiresAt == 0 or sub.expiresAt > now;
-      switch (sub.tier) {
-        case (#Free or #ContractorFree) {};
-        case _ { if (isActive) { activePaid += 1 } };
-      };
+      switch sub.tier {
+        case #Free or #ContractorFree {}
+        case _ { if isActive { activePaid += 1 } }
+      }
     };
     {
       totalSubscriptions = subscriptions.size();
       activePaid;
-      errorsByMethod = errsByMethod.entries().toArray();
+      errorsByMethod = errsByMethod.entries().toArray()
     }
   };
 
   /// Inter-canister helper: returns the effective tier for a principal.
   /// Returns #Free if no subscription exists or if the subscription has expired.
-  public query func getTierForPrincipal(p: Principal) : async Tier {
-    switch (subscriptions.get(p)) {
-      case null  { #Free };
-      case (?s)  {
-        if (s.expiresAt > 0 and s.expiresAt <= Time.now()) { #Free }
+  public query func getTierForPrincipal(p : Principal) : async Tier {
+    switch subscriptions.get(p) {
+      case null { #Free }
+      case ?s {
+        if s.expiresAt > 0 and s.expiresAt <= Time.now() { #Free }
         else { s.tier }
-      };
+      }
     }
   };
 
@@ -1152,39 +1156,39 @@ persistent actor Payment {
 
   /// Returns the caller's remaining agent credit balance.
   /// Returns 0 if no credits exist or all credits have expired.
-  public query(msg) func getMyAgentCredits() : async Nat {
+  public query (msg) func getMyAgentCredits() : async Nat {
     let now = Time.now();
-    switch (agentCreditBalances.get(msg.caller)) {
-      case null  { 0 };
-      case (?b)  {
-        if (b.expiresAt > 0 and b.expiresAt <= now) { 0 }
+    switch agentCreditBalances.get(msg.caller) {
+      case null { 0 }
+      case ?b {
+        if b.expiresAt > 0 and b.expiresAt <= now { 0 }
         else { b.balance }
-      };
+      }
     }
   };
 
   /// Admin: grant agent credits to a principal after a verified Stripe payment.
   /// If the principal already has an active balance the new amount is added;
   /// expiry is extended to 12 months from now if that is later than the current expiry.
-  public shared(msg) func adminGrantAgentCredits(
-    user   : Principal,
+  public shared (msg) func adminGrantAgentCredits(
+    user : Principal,
     amount : Nat,
   ) : async Result.Result<Nat, Error> {
-    if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
-    if (amount == 0)             return #err(#InvalidInput("amount must be > 0"));
-    let now          = Time.now();
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    if amount == 0 { return #err(#InvalidInput("amount must be > 0")) };
+    let now = Time.now();
     let twelveMonths : Int = 365 * 24 * 60 * 60 * 1_000_000_000;
-    let newExpiry    = now + twelveMonths;
-    let existing     = switch (agentCreditBalances.get(user)) {
-      case null  { { balance = 0; expiresAt = 0 } };
-      case (?b)  {
-        if (b.expiresAt > 0 and b.expiresAt <= now) { { balance = 0; expiresAt = 0 } }
+    let newExpiry = now + twelveMonths;
+    let existing = switch agentCreditBalances.get(user) {
+      case null { { balance = 0; expiresAt = 0 } }
+      case ?b {
+        if b.expiresAt > 0 and b.expiresAt <= now { { balance = 0; expiresAt = 0 } }
         else { b }
-      };
+      }
     };
     let updated : AgentCreditBalance = {
-      balance   = existing.balance + amount;
-      expiresAt = if (existing.expiresAt > newExpiry) existing.expiresAt else newExpiry;
+      balance = existing.balance + amount;
+      expiresAt = if existing.expiresAt > newExpiry { existing.expiresAt } else { newExpiry }
     };
     agentCreditBalances.add(user, updated);
     #ok(updated.balance)
@@ -1194,30 +1198,30 @@ persistent actor Payment {
   /// ("credits:<checkout session id>"). A replay returns
   /// #err(#InvalidInput("already_consumed")) and grants nothing.
   /// Admin or Stripe relay only.
-  public shared(msg) func stripeGrantAgentCredits(
-    user      : Principal,
-    amount    : Nat,
+  public shared (msg) func stripeGrantAgentCredits(
+    user : Principal,
+    amount : Nat,
     stripeRef : Text,
   ) : async Result.Result<Nat, Error> {
-    if (not isAdminOrRelay(msg.caller)) return #err(#NotAuthorized);
-    if (amount == 0 or amount > 1000) return #err(#InvalidInput("amount out of range"));
-    if (stripeRef.size() == 0 or stripeRef.size() > 200) return #err(#InvalidInput("invalid stripeRef"));
-    if (Option.isSome(consumedStripeRefs.get(stripeRef))) {
-      return #err(#InvalidInput("already_consumed"));
+    if not isAdminOrRelay(msg.caller) { return #err(#NotAuthorized) };
+    if amount == 0 or amount > 1000 { return #err(#InvalidInput("amount out of range")) };
+    if stripeRef.size() == 0 or stripeRef.size() > 200 { return #err(#InvalidInput("invalid stripeRef")) };
+    if Option.isSome(consumedStripeRefs.get(stripeRef)) {
+      return #err(#InvalidInput("already_consumed"))
     };
-    let now          = Time.now();
+    let now = Time.now();
     let twelveMonths : Int = 365 * 24 * 60 * 60 * 1_000_000_000;
-    let newExpiry    = now + twelveMonths;
-    let existing     = switch (agentCreditBalances.get(user)) {
-      case null  { { balance = 0; expiresAt = 0 } };
-      case (?b)  {
-        if (b.expiresAt > 0 and b.expiresAt <= now) { { balance = 0; expiresAt = 0 } }
+    let newExpiry = now + twelveMonths;
+    let existing = switch agentCreditBalances.get(user) {
+      case null { { balance = 0; expiresAt = 0 } }
+      case ?b {
+        if b.expiresAt > 0 and b.expiresAt <= now { { balance = 0; expiresAt = 0 } }
         else { b }
-      };
+      }
     };
     let updated : AgentCreditBalance = {
-      balance   = existing.balance + amount;
-      expiresAt = if (existing.expiresAt > newExpiry) existing.expiresAt else newExpiry;
+      balance = existing.balance + amount;
+      expiresAt = if existing.expiresAt > newExpiry { existing.expiresAt } else { newExpiry }
     };
     consumedStripeRefs.add(stripeRef, user);
     agentCreditBalances.add(user, updated);
@@ -1228,31 +1232,31 @@ persistent actor Payment {
   /// the pack's `amount` off the balance once per reference, never below zero,
   /// and returns what is left. The pack can't be granted afterwards, also when
   /// the reversal arrives before the grant. Admin or Stripe relay only.
-  public shared(msg) func stripeRevokeAgentCredits(
-    user      : Principal,
-    amount    : Nat,
+  public shared (msg) func stripeRevokeAgentCredits(
+    user : Principal,
+    amount : Nat,
     stripeRef : Text,
   ) : async Result.Result<Nat, Error> {
-    if (not isAdminOrRelay(msg.caller)) return #err(#NotAuthorized);
-    if (amount == 0 or amount > 1000) return #err(#InvalidInput("amount out of range"));
-    if (stripeRef.size() == 0 or stripeRef.size() > 200) return #err(#InvalidInput("invalid stripeRef"));
+    if not isAdminOrRelay(msg.caller) { return #err(#NotAuthorized) };
+    if amount == 0 or amount > 1000 { return #err(#InvalidInput("amount out of range")) };
+    if stripeRef.size() == 0 or stripeRef.size() > 200 { return #err(#InvalidInput("invalid stripeRef")) };
     let current = agentCreditBalances.get(user);
-    let balance = switch (current) { case (?b) b.balance; case null 0 };
+    let balance = switch current { case ?b { b.balance } case null { 0 } };
     let revokedRef = "revoked:" # stripeRef;
-    if (consumedStripeRefs.containsKey(revokedRef)) return #ok(balance);
-    switch (consumedStripeRefs.get(stripeRef)) {
-      case (?buyer) { if (buyer != user) return #err(#InvalidInput("Another account bought this pack")) };
+    if consumedStripeRefs.containsKey(revokedRef) { return #ok(balance) };
+    switch consumedStripeRefs.get(stripeRef) {
+      case ?buyer { if buyer != user { return #err(#InvalidInput("Another account bought this pack")) } }
       case null {
         consumedStripeRefs.add(stripeRef, user);
         consumedStripeRefs.add(revokedRef, user);
-        return #ok(balance);
-      };
+        return #ok(balance)
+      }
     };
     consumedStripeRefs.add(revokedRef, user);
     let left = Nat.max(balance, amount) - amount : Nat;
-    switch (current) {
-      case (?b) { agentCreditBalances.add(user, { b with balance = left }) };
-      case null {};
+    switch current {
+      case ?b { agentCreditBalances.add(user, { b with balance = left }) }
+      case null {}
     };
     #ok(left)
   };
@@ -1261,22 +1265,22 @@ persistent actor Payment {
   /// Called by the voice server when the tier quota is exhausted but the user has
   /// purchased top-up credits.  Returns the remaining balance after decrement.
   /// Returns #err(#NotFound) when the user has no credits or all credits have expired.
-  public shared(msg) func consumeAgentCredit(user: Principal) : async Result.Result<Nat, Error> {
-    if (not isAdminOrRelay(msg.caller)) return #err(#NotAuthorized);
+  public shared (msg) func consumeAgentCredit(user : Principal) : async Result.Result<Nat, Error> {
+    if not isAdminOrRelay(msg.caller) { return #err(#NotAuthorized) };
     let now = Time.now();
-    switch (agentCreditBalances.get(user)) {
-      case null  {
+    switch agentCreditBalances.get(user) {
+      case null {
         Debug.print("payment.consumeAgentCredit: no credits for " # user.toText());
         countError("consumeAgentCredit");
         #err(#NotFound)
-      };
-      case (?b)  {
-        if (b.expiresAt > 0 and b.expiresAt <= now) {
+      }
+      case ?b {
+        if b.expiresAt > 0 and b.expiresAt <= now {
           Debug.print("payment.consumeAgentCredit: credits expired for " # user.toText());
           countError("consumeAgentCredit");
           return #err(#NotFound)
         };
-        if (b.balance == 0) {
+        if b.balance == 0 {
           Debug.print("payment.consumeAgentCredit: balance zero for " # user.toText());
           countError("consumeAgentCredit");
           return #err(#NotFound)
@@ -1284,7 +1288,7 @@ persistent actor Payment {
         let updated : AgentCreditBalance = { balance = b.balance - 1; expiresAt = b.expiresAt };
         agentCreditBalances.add(user, updated);
         #ok(updated.balance)
-      };
+      }
     }
   };
 
@@ -1293,7 +1297,7 @@ persistent actor Payment {
   /// Re-read sibling IDs from icp-cli's PUBLIC_CANISTER_ID:<name> variables;
   /// see Canisters.envId. Runs on install and on every upgrade.
   func syncCanisterIds<system>() {
-    auditCanisterId := Canisters.envPrincipal<system>("audit", auditCanisterId);
+    auditCanisterId := Canisters.envPrincipal<system>("audit", auditCanisterId)
   };
-  syncCanisterIds<system>();
+  syncCanisterIds<system>()
 }

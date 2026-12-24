@@ -10,12 +10,12 @@ do {
   assert ThresholdCost.take(b, 6, 2);
   assert not ThresholdCost.take(b, 7, 2);
   assert not ThresholdCost.take(b, DAY - 1, 2);
-  assert ThresholdCost.take(b, DAY, 2);       // new day
-  assert b.used == 1;
+  assert ThresholdCost.take(b, DAY, 2); // new day
+  assert b.used == 1
 };
 
 // the cycles floor keeps one more fee after the call
 do {
   assert ThresholdCost.affordable(60, 30);
-  assert not ThresholdCost.affordable(59, 30);
-};
+  assert not ThresholdCost.affordable(59, 30)
+}

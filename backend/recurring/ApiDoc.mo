@@ -17,5 +17,5 @@ module {
     "- `addVisitLog(serviceId, visitDate, note)`: records a visit.\n" #
     "- `attachContractDoc(serviceId, photoId)` links a contract document the user already uploaded in the web app.\n\n" #
     Shared.common()
-  };
-};
+  }
+}

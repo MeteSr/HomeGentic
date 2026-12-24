@@ -25,16 +25,16 @@ module {
 
   /// True when `key` is a subtype key, exactly as listed.
   public func isKey(key : Text) : Bool {
-    for ((k, _) in all.values()) { if (k == key) return true };
+    for (k, _) in all.values() { if k == key { return true } };
     false
   };
 
   /// The display label for a subtype key or label (any case), else null.
   public func labelOf(keyOrLabel : Text) : ?Text {
     let t = keyOrLabel.trim(#char ' ').toLower();
-    for ((k, l) in all.values()) {
-      if (k.toLower() == t or l.toLower() == t) return ?l;
+    for (k, l) in all.values() {
+      if k.toLower() == t or l.toLower() == t { return ?l }
     };
     null
-  };
+  }
 }

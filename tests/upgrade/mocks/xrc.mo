@@ -4,7 +4,7 @@
 /// rejects. `callCount` counts answered requests and the cycles attached.
 import Cycles "mo:core/Cycles";
 
-persistent actor {
+actor {
   type AssetClass = { #Cryptocurrency; #FiatCurrency };
   type XrcAsset = { symbol : Text; class_ : AssetClass };
   type XrcRequest = { base_asset : XrcAsset; quote_asset : XrcAsset; timestamp : ?Nat64 };
@@ -15,7 +15,7 @@ persistent actor {
     quote_asset_num_queried_sources : Nat32;
     quote_asset_num_received_rates : Nat32;
     standard_deviation : Nat64;
-    forex_timestamp : ?Nat64;
+    forex_timestamp : ?Nat64
   };
   type XrcRate = { base_asset : XrcAsset; quote_asset : XrcAsset; timestamp : Nat64; rate : Nat64; metadata : XrcMetadata };
   type XrcError = {
@@ -32,7 +32,7 @@ persistent actor {
     #RateLimited;
     #NotEnoughCycles;
     #Inconsistent;
-    #Other : { code : Nat32; description : Text };
+    #Other : { code : Nat32; description : Text }
   };
 
   var rate : Nat64 = 1_000_000_000; // $10.00 with 8 decimals
@@ -47,10 +47,10 @@ persistent actor {
   public query func lastCyclesAttached() : async Nat { lastCycles };
 
   public func get_exchange_rate(req : XrcRequest) : async { #Ok : XrcRate; #Err : XrcError } {
-    if (mode == "trap") { assert false };
+    if mode == "trap" { assert false };
     lastCycles := Cycles.accept<system>(Cycles.available());
     count += 1;
-    if (mode == "err") return #Err(#Pending);
+    if mode == "err" { return #Err(#Pending) };
     #Ok {
       base_asset = req.base_asset;
       quote_asset = req.quote_asset;
@@ -63,8 +63,8 @@ persistent actor {
         quote_asset_num_queried_sources = 1;
         quote_asset_num_received_rates = 1;
         standard_deviation = 0;
-        forex_timestamp = null;
-      };
+        forex_timestamp = null
+      }
     }
-  };
-};
+  }
+}

@@ -5,25 +5,25 @@ import Nat "mo:core/Nat";
 
 module {
   public type VisitSlot = {
-    startsAt: Int;
-    endsAt:   Int;
+    startsAt : Int;
+    endsAt : Int
   };
 
   public type VisitStatus = {
-    #TimesOffered;       // the contractor offered times; the homeowner picks one
-    #Booked;             // the homeowner picked a time
-    #NewTimesRequested;  // the homeowner asked for other times
-    #Cancelled;          // either side cancelled the visit
+    #TimesOffered; // the contractor offered times; the homeowner picks one
+    #Booked; // the homeowner picked a time
+    #NewTimesRequested; // the homeowner asked for other times
+    #Cancelled // either side cancelled the visit
   };
 
   public type VisitBooking = {
-    quoteId:   Text;
-    requestId: Text;
-    status:    VisitStatus;
-    offered:   [VisitSlot];
-    booked:    ?VisitSlot;
-    note:      Text;     // the contractor's note, e.g. "I'll call 30 minutes ahead"
-    updatedAt: Int;
+    quoteId : Text;
+    requestId : Text;
+    status : VisitStatus;
+    offered : [VisitSlot];
+    booked : ?VisitSlot;
+    note : Text; // the contractor's note, e.g. "I'll call 30 minutes ahead"
+    updatedAt : Int
   };
 
   public let MAX_SLOTS : Nat = 5;
@@ -38,17 +38,19 @@ module {
 
   /// The first problem with an offer, as text for people, or null.
   public func validate(slots : [VisitSlot], note : Text, now : Int) : ?Text {
-    if (slots.size() == 0) return ?"Offer at least one time";
-    if (slots.size() > MAX_SLOTS) return ?("Offer at most " # MAX_SLOTS.toText() # " times");
-    for (slot in slots.values()) {
-      if (slot.startsAt <= now) return ?"Each time must be in the future";
-      if (slot.endsAt <= slot.startsAt) return ?"Each time must end after it starts";
-      if (slot.endsAt - slot.startsAt > MAX_LENGTH_HOURS * HOUR_NS)
-        return ?("A visit can be at most " # MAX_LENGTH_HOURS.toText() # " hours");
-      if (slot.startsAt - now > MAX_AHEAD_DAYS * DAY_NS)
-        return ?("Offer times within the next " # MAX_AHEAD_DAYS.toText() # " days");
+    if slots.size() == 0 { return ?"Offer at least one time" };
+    if slots.size() > MAX_SLOTS { return ?("Offer at most " # MAX_SLOTS.toText() # " times") };
+    for slot in slots.values() {
+      if slot.startsAt <= now { return ?"Each time must be in the future" };
+      if slot.endsAt <= slot.startsAt { return ?"Each time must end after it starts" };
+      if slot.endsAt - slot.startsAt > MAX_LENGTH_HOURS * HOUR_NS {
+        return ?("A visit can be at most " # MAX_LENGTH_HOURS.toText() # " hours")
+      };
+      if slot.startsAt - now > MAX_AHEAD_DAYS * DAY_NS {
+        return ?("Offer times within the next " # MAX_AHEAD_DAYS.toText() # " days")
+      }
     };
-    if (note.size() > MAX_NOTE_CHARS) return ?("Keep the note under " # MAX_NOTE_CHARS.toText() # " characters");
+    if note.size() > MAX_NOTE_CHARS { return ?("Keep the note under " # MAX_NOTE_CHARS.toText() # " characters") };
     null
-  };
-};
+  }
+}

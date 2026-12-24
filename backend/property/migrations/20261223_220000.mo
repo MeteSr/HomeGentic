@@ -14,14 +14,14 @@ module {
     #BillsSold;
     #ReportsEnd;
     #ListingEnds : { to : Principal };
-    #HandoffYear : { to : Principal };
+    #HandoffYear : { to : Principal }
   };
   type Owed = {
     propertyId : Text;
     at : Int;
     call : Call;
     attempts : Nat;
-    nextTryAt : Int;
+    nextTryAt : Int
   };
 
   type OldActor = {};
@@ -29,7 +29,7 @@ module {
     var billsCanisterId : Text;
     var reportCanisterId : Text;
     owedCalls : Map.Map<Nat, Owed>;
-    var owedCounter : Nat;
+    var owedCounter : Nat
   };
 
   public func migration(_old : OldActor) : NewActor {
@@ -37,7 +37,7 @@ module {
       var billsCanisterId = "";
       var reportCanisterId = "";
       owedCalls = Map.empty();
-      var owedCounter = 0;
-    };
-  };
-};
+      var owedCounter = 0
+    }
+  }
+}

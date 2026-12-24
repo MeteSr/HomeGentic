@@ -11,25 +11,25 @@ module {
 
   func daysIn(y : Nat, m : Nat) : Nat {
     switch m {
-      case 2 { if (isLeap(y)) 29 else 28 };
-      case (4 or 6 or 9 or 11) 30;
-      case _ 31;
+      case 2 { if isLeap(y) { 29 } else { 28 } }
+      case 4 or 6 or 9 or 11 { 30 }
+      case _ { 31 }
     }
   };
 
   func pad(n : Nat, width : Nat) : Text {
     var t = n.toText();
-    while (t.size() < width) t := "0" # t;
+    while t.size() < width { t := "0" # t };
     t
   };
 
   /// (year, month, day) of a valid `YYYY-MM-DD` date, else null.
   public func parse(date : Text) : ?(Nat, Nat, Nat) {
-    if (date.size() != 10) return null;
+    if date.size() != 10 { return null };
     let parts = date.split(#char '-').toArray();
-    if (parts.size() != 3) return null;
+    if parts.size() != 3 { return null };
     let (?y, ?m, ?d) = (Nat.fromText(parts[0]), Nat.fromText(parts[1]), Nat.fromText(parts[2])) else return null;
-    if (m < 1 or m > 12 or d < 1 or d > daysIn(y, m)) return null;
+    if m < 1 or m > 12 or d < 1 or d > daysIn(y, m) { return null };
     ?(y, m, d)
   };
 
@@ -38,14 +38,14 @@ module {
   /// ahead every four years (it said 2027 from mid-December 2026).
   public func yearOf(ns : Int) : Nat {
     let dayNs : Int = 86_400_000_000_000;
-    let days = if (ns >= 0) ns / dayNs else (ns - dayNs + 1) / dayNs; // floor
+    let days = if ns >= 0 { ns / dayNs } else { (ns - dayNs + 1) / dayNs }; // floor
     let z = days + 719_468;
-    let era = (if (z >= 0) z else z - 146_096) / 146_097;
+    let era = (if z >= 0 { z } else { z - 146_096 }) / 146_097;
     let doe = z - era * 146_097;
     let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
     let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
     let mp = (5 * doy + 2) / 153;
-    let y = yoe + era * 400 + (if (mp >= 10) 1 else 0);
+    let y = yoe + era * 400 + (if mp >= 10 { 1 } else { 0 });
     Int.abs(y)
   };
 
@@ -67,11 +67,11 @@ module {
     var y = y0;
     var m = m0;
     var d = d0 + n;
-    while (d > daysIn(y, m)) {
+    while d > daysIn(y, m) {
       d -= daysIn(y, m);
       m += 1;
-      if (m > 12) { m := 1; y += 1 };
+      if m > 12 { m := 1; y += 1 }
     };
     ?format(y, m, d)
-  };
-};
+  }
+}

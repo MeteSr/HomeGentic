@@ -6,9 +6,9 @@ module {
   type OldActor = {
     var resendApiKey : Text;
     var openPermitApiKey : Text;
-    var attomApiKey : Text;
+    var attomApiKey : Text
   };
   type NewActor = {};
 
-  public func migration(_ : OldActor) : NewActor { {} };
-};
+  public func migration(_ : OldActor) : NewActor { {} }
+}

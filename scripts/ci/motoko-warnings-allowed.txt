@@ -1,12 +1,6 @@
 # Motoko warnings that check-motoko-warnings.sh lets through.
 # Format: <canister> <code> <identifier>   (identifier "*" = every instance of that code)
 #
-# M0217 (redundant `persistent` keyword, moc 2): actors are persistent by
-# default on moc 2, so the keyword changes nothing (the stable signature is the
-# same). Kept for now so the moc 2 bump stays a toolchain-only change; dropping
-# it is a mechanical follow-up (`mops check --fix`).
-* M0217 *
-
 # Stable variables only ever read or written by a retired code path. The dead
 # ones were dropped when the migration chains started (2026-12-16); removing
 # one of these now takes a migration file.

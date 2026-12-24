@@ -12,8 +12,8 @@
 /// burst of stale pushes when it comes back.
 import Char "mo:core/Char";
 import Iter "mo:core/Iter";
-import Map  "mo:core/Map";
-import Nat  "mo:core/Nat";
+import Map "mo:core/Map";
+import Nat "mo:core/Nat";
 import Text "mo:core/Text";
 import Time "mo:core/Time";
 
@@ -47,32 +47,32 @@ module {
   ///   "job_payment_receipt"    — recipient: the homeowner; refId: quote requestId
   ///   "job_payment_failed"     — recipient: the homeowner; refId: quote requestId
   public type Event = {
-    seq:       Nat;
-    kind:      Text;
-    recipient: ?Principal;
-    refId:     Text;
-    summary:   Text;   // short label shown in the push, e.g. the job title
-    createdAt: Int;
+    seq : Nat;
+    kind : Text;
+    recipient : ?Principal;
+    refId : Text;
+    summary : Text; // short label shown in the push, e.g. the job title
+    createdAt : Int
   };
 
   public type Page = {
-    events:    [Event];
-    latestSeq: Nat;    // highest seq ever issued; lower than a relay's cursor ⇒ the canister was reinstalled
+    events : [Event];
+    latestSeq : Nat // highest seq ever issued; lower than a relay's cursor ⇒ the canister was reinstalled
   };
 
   public let MAX_EVENTS : Nat = 1_000;
-  public let MAX_PAGE   : Nat = 200;
+  public let MAX_PAGE : Nat = 200;
   public let MAX_SUMMARY_CHARS : Nat = 120;
 
   /// Append an event and prune the oldest beyond MAX_EVENTS.
   /// Returns the seq to store as the canister's new latest seq.
   public func record(
-    log:       Map.Map<Nat, Event>,
-    latestSeq: Nat,
-    kind:      Text,
-    recipient: ?Principal,
-    refId:     Text,
-    summary:   Text,
+    log : Map.Map<Nat, Event>,
+    latestSeq : Nat,
+    kind : Text,
+    recipient : ?Principal,
+    refId : Text,
+    summary : Text,
   ) : Nat {
     let seq = latestSeq + 1;
     log.add(seq, {
@@ -80,20 +80,20 @@ module {
       kind;
       recipient;
       refId;
-      summary   = truncate(summary);
-      createdAt = Time.now();
+      summary = truncate(summary);
+      createdAt = Time.now()
     });
-    while (log.size() > MAX_EVENTS) {
-      switch (log.minEntry()) {
-        case (?(oldest, _)) { log.remove(oldest) };
-        case null {};
-      };
+    while log.size() > MAX_EVENTS {
+      switch log.minEntry() {
+        case ?(oldest, _) { log.remove(oldest) }
+        case null {}
+      }
     };
     seq
   };
 
   /// Events with seq > afterSeq, oldest first, at most min(limit, MAX_PAGE).
-  public func page(log: Map.Map<Nat, Event>, latestSeq: Nat, afterSeq: Nat, limit: Nat) : Page {
+  public func page(log : Map.Map<Nat, Event>, latestSeq : Nat, afterSeq : Nat, limit : Nat) : Page {
     let cap = Nat.min(limit, MAX_PAGE);
     let events = Iter.toArray(
       log.entriesFrom(afterSeq + 1).take(cap).map(
@@ -103,15 +103,15 @@ module {
     { events; latestSeq }
   };
 
-  func truncate(t: Text) : Text {
-    if (t.size() <= MAX_SUMMARY_CHARS) return t;
+  func truncate(t : Text) : Text {
+    if t.size() <= MAX_SUMMARY_CHARS { return t };
     var out = "";
     var n = 0;
-    label chars for (c in t.chars()) {
-      if (n + 1 >= MAX_SUMMARY_CHARS) break chars;
+    label chars for c in t.chars() {
+      if n + 1 >= MAX_SUMMARY_CHARS { break chars };
       out #= c.toText();
-      n += 1;
+      n += 1
     };
     out # "…"
-  };
+  }
 }

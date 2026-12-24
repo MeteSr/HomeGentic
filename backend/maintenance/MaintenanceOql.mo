@@ -19,11 +19,11 @@ module {
       { name = "estimatedCostCents"; typeName = #int; nullable = true; description = "The household's cost estimate in US cents (12500 = $125.00), if one was entered" },
       { name = "completed"; typeName = #bool; nullable = false; description = "True once the household marked it done (marking done doesn't create a job record)" },
       { name = "createdDate"; typeName = #text; nullable = false; description = "When the task was planned, YYYY-MM-DD (UTC)" },
-    ];
+    ]
   };
 
   public let ENTITIES : [Oql.Entity] = [PLANNED];
 
   /// Most homes one query reads. Pro allows 20 homes.
-  public let MAX_HOMES : Nat = 20;
-};
+  public let MAX_HOMES : Nat = 20
+}

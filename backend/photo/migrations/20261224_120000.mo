@@ -37,5 +37,5 @@ module {
   type OldActor = { photos : Map.Map<Text, LegacyPhoto> };
   type NewActor = {};
 
-  public func migration(_ : OldActor) : NewActor { {} };
-};
+  public func migration(_ : OldActor) : NewActor { {} }
+}

@@ -46,5 +46,5 @@ module {
   /// True when an ingress message should be accepted.
   public func accept(caller : Principal, arg : Blob, maxBytes : Nat) : Bool {
     not caller.isAnonymous() and arg.size() > 0 and arg.size() <= maxBytes
-  };
-};
+  }
+}
