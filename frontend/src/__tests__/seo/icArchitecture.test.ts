@@ -4,7 +4,7 @@
  * deployed build never ships a partial one.
  */
 import { describe, it, expect } from "vitest";
-import { existsSync, readFileSync } from "fs";
+import { existsSync } from "fs";
 import { resolve } from "path";
 // @ts-expect-error — plain .mjs build helper, no types
 import { EXPOSED, discoveryFiles } from "../../../scripts/icArchitecture.mjs";
