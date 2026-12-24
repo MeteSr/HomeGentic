@@ -231,10 +231,6 @@ persistent actor MarketIntelligence {
   /// Premium) home. Only they may use getMyScoreEncrypted's paid derive.
   /// From migration 20261217_000000.
   private let verifiedScorers : Map.Map<Principal, ()>;
-  /// Legacy zip → [principals] index. postupgrade moves it into zipMembers and
-  /// empties it; kept declared because dropping a stable variable is a
-  /// stable-memory break (CLAUDE.md).
-  private let zipIndex : Map.Map<Text, [Principal]>;
   /// CD-10 (cycle-drain audit 2026-10-31): zip → principals scored there, as
   /// a set. The array copied itself on every join and was scanned on every
   /// move and deletion. A principal is only ever in its current score's zip.
@@ -261,14 +257,6 @@ persistent actor MarketIntelligence {
     };
   };
 
-  /// One-time, idempotent: move the legacy array index into zipMembers. Once
-  /// zipIndex is empty this does nothing.
-  system func postupgrade() {
-    for ((zip, ps) in zipIndex.entries()) {
-      for (p in ps.values()) { joinZip(zip, p) };
-    };
-    zipIndex.clear();
-  };
 
   // ─── Embedded ROI / Lifespan Tables ──────────────────────────────────────────
   //

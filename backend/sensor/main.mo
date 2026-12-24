@@ -145,10 +145,6 @@ persistent actor Sensor {
   // ─── Stable State ────────────────────────────────────────────────────────
 
   private let devices : Map.Map<Text, SensorDevice>;
-  /// Legacy event store keyed by "EVT_<n>" text, which sorts EVT_10 before
-  /// EVT_9. Kept only for upgrade compatibility; postupgrade drains it into
-  /// `eventLog`.
-  private let events : Map.Map<Text, SensorEvent>;
   /// Events keyed by sequence number (the <n> in "EVT_<n>"), oldest first.
   private let eventLog : Map.Map<Nat, SensorEvent>;
   /// externalDeviceId → internal device id
@@ -389,10 +385,6 @@ persistent actor Sensor {
     null
   };
 
-  system func postupgrade() {
-    for ((id, e) in events.entries()) { putEvent(eventSeq(id), e) };
-    events.clear();
-  };
   private transient let CRITICAL_JOB_COOLDOWN_NS : Int = 60 * 60 * 1_000_000_000;  // 1 hour
 
   private func tryConsumeUpdateSlot(caller: Principal) : Bool {
@@ -1121,11 +1113,10 @@ persistent actor Sensor {
     // so it is scanned only for a caller who has devices. That loses nothing:
     // an event's homeowner is its device's homeowner, devices are never
     // removed except here (deactivation keeps the record), and a device's
-    // homeowner never changes. (The legacy `events` store is emptied by
-    // postupgrade.)
+    // homeowner never changes.
     if (mine.size() == 0) return #ok(0);
 
-    // Events (current log + legacy store).
+    // Events.
     let seqs = eventLog.entries().filter(func((_, e)) = isMine(e)).map(func((s, _)) = s).toArray();
     for (seq in seqs.values()) {
       switch (eventLog.get(seq)) {
@@ -1143,8 +1134,6 @@ persistent actor Sensor {
         case null {};
       };
     };
-    let legacy = events.entries().filter(func((_, e)) = isMine(e)).map(func((id, _)) = id).toArray();
-    for (id in legacy.values()) { events.remove(id); removed += 1 };
 
     // Devices and every map keyed to them.
     for (d in mine.values()) {

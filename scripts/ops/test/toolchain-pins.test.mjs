@@ -77,3 +77,12 @@ test("every `mops toolchain use moc` and VERIFY_BUILD.md use mops.toml's moc", (
     "moc",
   );
 });
+
+test("the frontend uses the static-site recipe the skills name (v1.1.0 or later)", () => {
+  // static-site skill: v0.4.x and v1.0.x upgrade to v1.1.0 in place with a
+  // plain `icp deploy` (no reinstall), which deploy.sh does.
+  const m = read("icp.yaml").match(/"@dfinity\/static-site@v(\d+)\.(\d+)\.(\d+)"/);
+  assert.ok(m, "icp.yaml names no @dfinity/static-site recipe");
+  const [maj, min] = [Number(m[1]), Number(m[2])];
+  assert.ok(maj > 1 || (maj === 1 && min >= 1), `icp.yaml pins static-site v${m[1]}.${m[2]}.${m[3]}`);
+});

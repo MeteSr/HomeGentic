@@ -20,7 +20,6 @@ import ThresholdCost "../shared/ThresholdCost";
 import Cycles    "mo:core/Cycles";
 import Inspect "../shared/Inspect";
 import Errors "../shared/Errors";
-import StripeSource "StripeSource";
 
 persistent actor Payment {
 
@@ -385,8 +384,6 @@ persistent actor Payment {
   /// cancellation or failed card. New stable var, inline initializer.
   private let stripeSource : Map.Map<Principal, Text>;
 
-  // Stripe
-  private var stripeConfig : ?StripeConfig;
   private let pendingGifts : Map.Map<Text, PendingGift>;  // key = giftToken
   /// Free Pro year for a buyer who accepts a home's record at closing
   /// (grantHandoffYear): when each buyer got theirs, and when each property
@@ -579,28 +576,11 @@ persistent actor Payment {
     }
   };
 
-  /// Drop any Stripe key a previous version stored. Idempotent; runs after
-  /// every upgrade and on every call that used to touch the config.
-  private func clearStripeConfig() { stripeConfig := null };
-
-  system func postupgrade() {
-    clearStripeConfig();
-    // ICPSwap audit F4: plans Stripe sold before X-2 have no stripeSource
-    // entry, so Stripe's cancellation couldn't end them. Idempotent.
-    ignore StripeSource.backfill(consumedStripeRefs, stripeSource, func(p : Principal) : ?Int {
-      switch (subscriptions.get(p)) {
-        case (?s) { if (s.tier == #Pro or s.tier == #ContractorPro) ?s.expiresAt else null };
-        case null null;
-      }
-    });
-  };
-
   // ─── Stripe config (retired) ─────────────────────────────────────────────────
 
-  /// Refuses to store a key (and clears any stored one).
+  /// Refuses to store a key: Stripe keys live only in the voice Worker.
   public shared(msg) func configureStripe(_config: StripeConfig) : async Result.Result<(), Error> {
     if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
-    clearStripeConfig();
     #err(#InvalidInput("Stripe keys are no longer stored on-chain; set them as voice Worker secrets"))
   };
 
@@ -618,13 +598,11 @@ persistent actor Payment {
     _gift    : ?GiftMeta,
   ) : async Result.Result<CheckoutSession, Error> {
     ignore msg;
-    clearStripeConfig();
     #err(#PaymentFailed(STRIPE_MOVED_MSG))
   };
 
   public shared(msg) func verifyStripeSession(_sessionId: Text) : async Result.Result<Subscription, Error> {
     ignore msg;
-    clearStripeConfig();
     #err(#PaymentFailed(STRIPE_MOVED_MSG))
   };
 

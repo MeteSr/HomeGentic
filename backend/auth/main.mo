@@ -113,10 +113,6 @@ persistent actor class Auth(initDeployer : Principal) {
   /// authenticates the issueAgentSession call, so only the owner can mint a
   /// token for itself. At most one live token per principal.
   public type AgentSession = { owner : Principal; expiresAt : Int };
-  /// Legacy maps keyed by the raw token. Nothing writes them any more:
-  /// postupgrade moves their entries into the hashed maps below.
-  private let agentSessions : Map.Map<Text, AgentSession>;
-  private let agentSessionByOwner : Map.Map<Principal, Text>;
   /// Sessions keyed by the hex SHA-256 of the token, so canister state (which
   /// node operators can read) never holds a usable bearer token.
   private let agentSessionsByHash : Map.Map<Text, AgentSession>;
@@ -495,23 +491,6 @@ persistent actor class Auth(initDeployer : Principal) {
       };
     };
     removed
-  };
-
-  /// Move sessions stored under the raw token into the hashed maps.
-  /// Idempotent: the legacy maps are empty after the first run.
-  private func hashLegacyAgentSessions() {
-    for ((token, s) in agentSessions.entries().toArray().values()) {
-      agentSessionsByHash.add(Sha256.hexOfText(token), s);
-    };
-    for ((owner, token) in agentSessionByOwner.entries().toArray().values()) {
-      agentSessionHashByOwner.add(owner, Sha256.hexOfText(token));
-    };
-    agentSessions.clear();
-    agentSessionByOwner.clear();
-  };
-
-  system func postupgrade() {
-    hashLegacyAgentSessions();
   };
 
   /// Issue a 24-hour voice-agent session token for the caller (registered

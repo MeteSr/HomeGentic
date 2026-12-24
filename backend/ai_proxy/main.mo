@@ -72,26 +72,14 @@ persistent actor AiProxy {
   private var isPaused : Bool;
   private var pauseExpiryNs : ?Int;
 
-  // M-6: retired. Third-party API keys now live only in the voice Worker
-  // (wrangler secrets). Kept (always "") so the stable signature is unchanged.
-  private var resendApiKey : Text;
-  private var openPermitApiKey : Text;
-  private var attomApiKey : Text;
+  // M-6: third-party API keys live only in the voice Worker (wrangler
+  // secrets); this canister holds none.
 
   private transient let MOVED_MSG : Text =
     "moved off-chain: call the voice Worker";
   private transient let KEYS_MOVED_MSG : Text =
     "API keys are no longer stored on-chain; set them as voice Worker secrets";
 
-  /// Wipe any key a previous version stored. Idempotent; runs after every
-  /// upgrade and on every call that used to read a key.
-  private func clearApiKeys() {
-    resendApiKey     := "";
-    openPermitApiKey := "";
-    attomApiKey      := "";
-  };
-
-  system func postupgrade() { clearApiKeys() };
   private var resendFromAddress : Text;
 
   // Email usage counters
@@ -503,7 +491,6 @@ persistent actor AiProxy {
     _zip     : Text,
   ) : async Result.Result<Text, Error> {
     ignore msg;
-    clearApiKeys();
     #err(#HttpError(MOVED_MSG # " (POST /api/property/details)"))
   };
 
@@ -544,7 +531,6 @@ persistent actor AiProxy {
     _zip     : Text,
   ) : async Result.Result<Text, Error> {
     ignore msg;
-    clearApiKeys();
     #err(#HttpError(MOVED_MSG # " (POST /api/permits/import)"))
   };
 
@@ -561,7 +547,6 @@ persistent actor AiProxy {
     _from    : ?Text,
   ) : async Result.Result<Text, Error> {
     ignore msg;
-    clearApiKeys();
     #err(#HttpError(MOVED_MSG # " (/api/email/*)"))
   };
 
@@ -574,7 +559,6 @@ persistent actor AiProxy {
     _verifyUrl       : Text,
   ) : async Result.Result<Text, Error> {
     ignore msg;
-    clearApiKeys();
     #err(#HttpError(MOVED_MSG # " (POST /api/email/contractor-invite)"))
   };
 
@@ -585,7 +569,6 @@ persistent actor AiProxy {
     _zipCode         : Text,
   ) : async Result.Result<Text, Error> {
     ignore msg;
-    clearApiKeys();
     #err(#HttpError(MOVED_MSG))
   };
 
@@ -620,19 +603,16 @@ persistent actor AiProxy {
   /// set the keys as voice Worker secrets instead.
   public shared(msg) func setResendApiKey(_key: Text) : async Result.Result<(), Error> {
     if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
-    clearApiKeys();
     #err(#InvalidInput(KEYS_MOVED_MSG))
   };
 
   public shared(msg) func setOpenPermitApiKey(_key: Text) : async Result.Result<(), Error> {
     if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
-    clearApiKeys();
     #err(#InvalidInput(KEYS_MOVED_MSG))
   };
 
   public shared(msg) func setAttomApiKey(_key: Text) : async Result.Result<(), Error> {
     if (not isAdmin(msg.caller)) return #err(#NotAuthorized);
-    clearApiKeys();
     #err(#InvalidInput(KEYS_MOVED_MSG))
   };
 
@@ -645,9 +625,9 @@ persistent actor AiProxy {
   public query(msg) func getKeyStatus() : async { resendKeySet: Bool; openPermitKeySet: Bool; attomKeySet: Bool } {
     ignore msg;
     {
-      resendKeySet     = Text.size(resendApiKey) > 0;
-      openPermitKeySet = Text.size(openPermitApiKey) > 0;
-      attomKeySet      = Text.size(attomApiKey) > 0;
+      resendKeySet     = false;
+      openPermitKeySet = false;
+      attomKeySet      = false;
     }
   };
 

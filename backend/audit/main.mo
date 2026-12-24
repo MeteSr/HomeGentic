@@ -33,9 +33,6 @@ persistent actor Audit {
 
   // ── State (all vars implicitly stable via persistent actor) ───────────────
 
-  /// Legacy array store: every write copied the whole array. Kept only for
-  /// upgrade compatibility; postupgrade drains it into `auditLog`.
-  private var entries : [AuditEntry];
   /// Entries keyed by id. Ids are consecutive, so the retained entries are
   /// always ids [first, nextId).
   private let auditLog : Map.Map<Nat, AuditEntry>;
@@ -63,11 +60,6 @@ persistent actor Audit {
         case null {};
       };
     };
-  };
-
-  system func postupgrade() {
-    for (e in entries.values()) { append(e) };
-    entries := [];
   };
 
   private func isAdmin(p : Principal) : Bool {

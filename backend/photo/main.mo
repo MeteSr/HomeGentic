@@ -92,23 +92,6 @@ persistent actor Photo {
     offChain: Bool;
   };
 
-  /// Pre-Blob storage shape: `[Nat8]` spends a machine word per byte. Only the
-  /// legacy `photos` map uses it; postupgrade drains it into `photoStore`.
-  type LegacyPhoto = {
-    id: Text;
-    jobId: Text;
-    propertyId: Text;
-    owner: Principal;
-    phase: ConstructionPhase;
-    description: Text;
-    hash: Text;
-    data: [Nat8];
-    size: Nat;
-    verified: Bool;
-    approvals: [Principal];
-    createdAt: Time.Time;
-  };
-
   public type Error = Errors.Common or {
     #QuotaExceeded: Text;
     #Duplicate: Text;     // payload is the existing photo ID
@@ -145,9 +128,6 @@ persistent actor Photo {
   private var jobCanisterId : Text;
   // ─── Stable State ────────────────────────────────────────────────────────────
 
-  /// Legacy store, kept only so upgrades stay compatible; always empty after
-  /// postupgrade has moved its photos into `photoStore`.
-  private let photos : Map.Map<Text, LegacyPhoto>;
   private let photoStore : Map.Map<Text, Photo>;
   /// Duplicate detection, O(1). L-6: keyed "<owner principal>:<sha256>" so
   /// dedup is per uploader and nobody can squat another user's hash. Entries
@@ -261,13 +241,6 @@ persistent actor Photo {
     for (k in [hashKey(p.owner, p.hash), p.hash].values()) {
       if (hashIndex.get(k) == ?p.id) { hashIndex.remove(k) };
     };
-  };
-
-  system func postupgrade() {
-    for (old in photos.values()) {
-      putPhoto({ old with data = old.data.toBlob() });
-    };
-    photos.clear();
   };
 
   private func meta(p: Photo) : PhotoMeta {

@@ -68,3 +68,11 @@ test("every script that runs moc on a canister passes its migration chain", () =
   }
   assert.match(read("scripts/ci/check-canister-calls.mjs"), /--enhanced-migration=/);
 });
+
+test("no canister has a preupgrade or postupgrade hook (motoko-commandments 6)", () => {
+  // State comes from the chain and persists across upgrades; a hook that walks
+  // state on every upgrade spends the upgrade's instruction budget and fails
+  // it once the data is large enough. A data change goes in a migration file.
+  const hooks = CANISTERS.filter((c) => /system\s+func\s+(pre|post)upgrade\b/.test(read(`backend/${c}/main.mo`)));
+  assert.deepEqual(hooks, []);
+});
