@@ -130,6 +130,15 @@ export const idlFactory = ({ IDL }: any) => {
   const CompsConfig = IDL.Record({ medianCents: IDL.Nat, saleCount: IDL.Nat });
   const PhotoReviewState = IDL.Record({ flagged: IDL.Bool, reviewed: IDL.Bool });
 
+  const AffiliatedBrokerage = IDL.Record({ licenseNumber: IDL.Text, name: IDL.Text });
+  const BidToListInfo = IDL.Record({
+    open:                 IDL.Bool,
+    brokerageName:        IDL.Text,
+    brokerageLicense:     IDL.Text,
+    brokerOfRecord:       IDL.Text,
+    affiliatedBrokerages: IDL.Vec(AffiliatedBrokerage),
+  });
+
   const Error = IDL.Variant({
     NotFound: IDL.Null, NotAuthorized: IDL.Null, InvalidInput: IDL.Text,
     AlreadyCancelled: IDL.Null, DeadlinePassed: IDL.Null, SlotsFull: IDL.Null,
@@ -291,6 +300,12 @@ export const idlFactory = ({ IDL }: any) => {
     removeBidStatusReader: IDL.Func([IDL.Principal], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
     // Open requests with a pending bid; deploy.sh reads it before upgrading listing.
     liveAuctionCount: IDL.Func([], [IDL.Nat], ["query"]),
+    // Bid to List's own brokerage licence and disclosures
+    getBidToListInfo: IDL.Func([], [BidToListInfo], ["query"]),
+    affiliateHasBid: IDL.Func([IDL.Text], [IDL.Bool], ["query"]),
+    setHomeGenticBrokerage: IDL.Func([IDL.Text, IDL.Text, IDL.Text], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
+    setBidToListOpen: IDL.Func([IDL.Bool], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
+    setAffiliatedBrokerages: IDL.Func([IDL.Vec(AffiliatedBrokerage)], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
 
     acceptProposal: IDL.Func([IDL.Text], [IDL.Variant({ ok: IDL.Text, err: Error })], []),
     markListingFeePaid: IDL.Func([IDL.Text, IDL.Text], [IDL.Variant({ ok: IDL.Null, err: Error })], []),

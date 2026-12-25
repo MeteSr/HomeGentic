@@ -98,7 +98,7 @@ describe("AgentVerifyPage — verification steps", () => {
 
     await waitFor(() => expect(screen.getAllByText("IN PROGRESS").length).toBe(3));
     expect(screen.queryByText("PASSED")).not.toBeInTheDocument();
-    expect(screen.getByText("Selection fee")).toBeInTheDocument();
+    expect(screen.getByText("Referral fee")).toBeInTheDocument();
     expect(screen.getByText("Accept fee terms and see listings")).toBeInTheDocument();
   });
 

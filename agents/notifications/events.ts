@@ -15,7 +15,8 @@
  * when the contractor has ContractorPro; summary carries the contractor.
  *
  * A bid_chosen (listing canister) goes to the agent whose Bid to List bid the
- * seller chose; refId is the proposal, summary the city.
+ * seller chose; refId is the proposal, summary the city. A brokerage_fee_due
+ * goes to the broker of that agent's brokerage, who pays the referral fee.
  * A showing_request (listing canister) goes to the FSBO seller; refId is the
  * property and summary the buyer's name. The buyer's contact stays on the
  * canister, readable only by the seller on My Listing.
@@ -292,8 +293,14 @@ export function payloadFor(event: OutboxEvent, zipCode?: string | null): PushPay
     case "bid_chosen":
       return {
         title: "A seller chose your bid",
-        body:  `A seller${event.summary ? ` in ${event.summary}` : ""} chose your Bid to List bid. Pay the platform fee to see their address and email.`,
+        body:  `A seller${event.summary ? ` in ${event.summary}` : ""} chose your Bid to List bid. Their address and email come once your brokerage pays the referral fee.`,
         route: `agents/bids/${event.refId}`,
+      };
+    case "brokerage_fee_due":
+      return {
+        title: "Referral fee due",
+        body:  `A seller${event.summary ? ` in ${event.summary}` : ""} chose one of your agents on Bid to List. Pay the referral fee so they get the seller's details.`,
+        route: "brokerage",
       };
     case "showing_request":
       return {

@@ -503,6 +503,18 @@ no subscription record is `#Free`. Other canisters read tiers from here via
 | `markListingFeePaid` | update | `(requestId: Text, proposalId: Text)` | Called only from the settled Stripe webhook (via an admin-held identity, never a client). |
 | `getCompsMedian` | query | `(zipCode: Text)` | Comparable-sales median for a zip code |
 
+### Bid to List licensing
+
+Bid to List is closed (`createBidRequest` and `submitProposal` refused) until an admin sets HomeGentic's brokerage licence and opens it. A bid needs a verified brokerage whose broker approved the agent (`agent.bidderBrokerage`).
+
+| Method | Type | Signature | Description |
+|---|---|---|---|
+| `getBidToListInfo` | query | `()` | Whether Bid to List is open, HomeGentic's brokerage name, licence and broker of record, and the brokerages affiliated with that broker |
+| `affiliateHasBid` | query | `(requestId: Text)` | Whether an affiliated brokerage has a live or winning bid on the request; never which bid |
+| `setHomeGenticBrokerage` | update | `(name: Text, licenseNumber: Text, brokerOfRecord: Text)` | Admin: HomeGentic's licensed brokerage |
+| `setBidToListOpen` | update | `(open: Bool)` | Admin: open or close Bid to List to new requests and bids; opening needs the licence set |
+| `setAffiliatedBrokerages` | update | `(list: [AffiliatedBrokerage])` | Admin: replace the list of brokerages the broker of record also owns |
+
 ### FSBO listings
 
 | Method | Type | Signature | Description |
@@ -540,6 +552,23 @@ Realtor profiles and performance tracking.
 | `addReview` | update | `(args: AddReviewArgs)` | Submit a review for an agent |
 | `getReviews` | query | `(agentId: Principal)` | All reviews for an agent |
 | `verifyAgent` | update | `(agentId: Principal)` | Admin: mark agent as verified |
+
+**Brokerages.** Bid to List referral fees are paid broker to broker. A broker signs the brokerage up on the current referral agreement, agents join it and the broker approves them, and an admin checks its licence.
+
+| Method | Type | Signature | Description |
+|---|---|---|---|
+| `getReferralAgreementVersion` | query | `()` | The referral agreement version `registerBrokerage` must carry |
+| `registerBrokerage` | update | `(args: BrokerageArgs)` | Sign a brokerage up as its broker (again by the same broker: update it; changed licence details or billing email drop verification). Licence numbers are trimmed and upper-cased; sign-ups pause while 500 wait for a check |
+| `getMyBrokerage` | query | `()` | The brokerage the caller is the broker of |
+| `getBrokerage` | query | `(licenseNumber: Text)` | Public: name and whether it is verified |
+| `joinBrokerage` | update | `(licenseNumber: Text)` | An agent asks to join; needs an agent profile |
+| `leaveBrokerage` | update | `()` | An agent leaves their brokerage |
+| `getMyMembership` | query | `()` | The caller's brokerage and whether the broker approved them |
+| `approveAgent` / `removeBrokerageAgent` | update | `(agentId: Principal)` | The broker approves, or removes, an agent |
+| `getBrokerageAgents` | query | `()` | The broker's agents and requests to join |
+| `getAllBrokerages` | query | `()` | Admin: every brokerage, unverified first |
+| `verifyBrokerage` / `revokeBrokerage` | update | `(licenseNumber: Text)` | Admin: after checking the licence with the state. Revoking an unverified brokerage removes it and frees its licence number |
+| `bidderBrokerage` | query | `(agentId: Principal)` | Admins, `listing` and contact readers: the brokerage that pays if the agent's bid is chosen (null unless verified and approved) |
 | `recordListingClose` | update | `(agentId: Principal, daysOnMarket: Nat)` | Admin or the listing canister: count a closed sale. Listing calls it when `property.claimTransfer` hands over a home whose Bid to List auction was awarded in the last year (once per award; days on market from the award to the transfer) |
 | `metrics` | query | `()` | Agent canister metrics |
 | `getAgentsForCity` | query | `(city: Text, limit: Nat)` | Cities are matched lowercase; caller passes an already-lowercased city. |
@@ -628,7 +657,10 @@ Bid to List platform-fee ledger. A fee is recorded Owed when a homeowner accepts
 | `markFeeInvoiced` | update | `(feeId: Text)` | Admin: mark a fee invoiced |
 | `markFeePaid` | update | `(feeId: Text)` | Called only from the settled Stripe webhook (via an admin-held identity). |
 | `relayMarkPlatformFeePaidBy` | update | `(feeId: Text, proposalId: Text, paymentRef: Text)` | Stripe relay: the agent's payment settled. Marks the fee Paid and has `listing` release both sides' details. `#InvalidInput` when the award can't happen any more (the fee is then Waived) and `#AlreadyExists` for a second payment: the Worker refunds both |
-| `waiveFee` | update | `(feeId: Text)` | 30-day "we did not sign" refund path (H6 / A3's stated refund term). |
+| `recordBrokerageFeeOwed` | update | `(requestId: Text, proposalId: Text, agentId: Principal, homeownerId: Principal, amountCents: Nat, payer: FeePayer)` | `listing` (or an admin): the fee on selection, owed by the winning agent's brokerage |
+| `getBrokerageFees` | query | `()` | The broker's fees: what their brokerage owes or paid |
+| `relayGetFeePayer` | query | `(feeId: Text)` | Stripe relay: the brokerage that owes a fee, so only its broker can pay and the receipt goes to its billing email |
+| `waiveFee` | update | `(feeId: Text)` | Admin: 30-day "we did not sign" refund path (H6 / A3's stated refund term), or a fee not charged. Completes the award like a payment |
 | `getMyFees` | query | `()` | Caller's fee records (agent) |
 | `getAllFees` | query | `()` | Admin: all fee records |
 | `getFeesDue` | query | `()` | Admin: fees still Owed or Invoiced |

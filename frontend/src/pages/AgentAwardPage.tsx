@@ -1,8 +1,9 @@
 /**
  * AgentAwardPage — Bid to List A5 · /agents/bids/:id
- * Mirror of H6. Once the seller chooses this bid, the agent pays the platform
- * fee here through Stripe Checkout; the seller's address and email are
- * released only after that payment settles (invariant 04).
+ * Mirror of H6. Once the seller chooses this bid, the agent's brokerage pays
+ * the referral fee (its broker, on /brokerage); the seller's address and email
+ * are released only after that payment settles (invariant 04). An agent with
+ * no brokerage on file (fees from before brokerages paid) pays here by card.
  */
 
 import { useCallback, useEffect, useState } from "react";
@@ -12,6 +13,7 @@ import { errorMessage } from "@/services/candid";
 import { Layout } from "@/components/Layout";
 import { listingService, type ListingProposal, type ListingBidRequest } from "@/services/listing";
 import { feeService, type FeeRecord } from "@/services/fee";
+import { brokerageService } from "@/services/brokerage";
 import { V2_COLORS, V2_FONTS, V2_RADIUS } from "@/theme";
 import { formatCents } from "@/utils/format";
 
@@ -23,13 +25,19 @@ export default function AgentAwardPage() {
   const [request, setRequest] = useState<ListingBidRequest | null>(null);
   const [fee, setFee] = useState<FeeRecord | null>(null);
   const [loading, setLoading] = useState(true);
+  const [brokeragePays, setBrokeragePays] = useState(false);
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState("");
   const [searchParams] = useSearchParams();
   const backFromStripe = searchParams.get("fee_paid") !== null;
 
   const load = useCallback(async () => {
-    const [proposals, fees] = await Promise.all([listingService.getMyProposals(), feeService.getMyFees()]);
+    const [proposals, fees, membership] = await Promise.all([
+      listingService.getMyProposals(),
+      feeService.getMyFees(),
+      brokerageService.getMyMembership().catch(() => null),
+    ]);
+    setBrokeragePays(!!membership?.approved);
     const p = proposals.find((x) => x.id === id) ?? null;
     setProposal(p);
     if (p) {
@@ -79,6 +87,24 @@ export default function AgentAwardPage() {
     return <Layout><div style={{ padding: "4rem", textAlign: "center", color: UI.muted, fontFamily: V2_FONTS.body }}>Nothing to show yet.</div></Layout>;
   }
 
+  if (chosen && fee && brokeragePays) {
+    return (
+      <Layout>
+        <div style={{ maxWidth: 720, margin: "0 auto", padding: "0 1.5rem 4rem" }}>
+          <div style={{ background: UI.blueTintSurface, border: `1px solid ${UI.blueTintBorder}`, borderRadius: V2_RADIUS.card, padding: "18px 22px", margin: "1.5rem 0" }}>
+            <div style={{ fontFamily: V2_FONTS.body, fontWeight: 600, color: UI.ink }}>
+              The seller chose your bid. Waiting for your brokerage to pay the {formatCents(fee.amountCents)} referral fee.
+            </div>
+            <p style={{ fontFamily: V2_FONTS.body, fontSize: "0.85rem", color: UI.muted, margin: "8px 0 0" }}>
+              We've asked your broker to pay it. The seller's address and email show here once it's paid, and your
+              name and contact details go to the seller at the same time.
+            </p>
+          </div>
+        </div>
+      </Layout>
+    );
+  }
+
   if (chosen && fee) {
     return (
       <Layout>
@@ -119,8 +145,10 @@ export default function AgentAwardPage() {
             The homeowner chose your bid.{" "}
             {settled
               ? fee!.status === "Waived"
-                ? "Your platform fee was waived."
-                : `Your ${formatCents(fee!.amountCents)} platform fee is paid.`
+                ? brokeragePays ? "The referral fee was waived." : "Your platform fee was waived."
+                : brokeragePays
+                  ? `Your brokerage paid the ${formatCents(fee!.amountCents)} referral fee.`
+                  : `Your ${formatCents(fee!.amountCents)} platform fee is paid.`
               : fee
                 ? `Your ${formatCents(fee.amountCents)} platform fee is due. The seller's address and email show here once it's paid.`
                 : "The seller's address and email show here once your platform fee is paid."}

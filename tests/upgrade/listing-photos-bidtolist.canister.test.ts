@@ -19,6 +19,7 @@ import { PocketIc, createIdentity } from "@dfinity/pic";
 import { IDL } from "@icp-sdk/core/candid";
 import type { Identity } from "@icp-sdk/core/agent";
 import { createPic, wasmPath, CONTROLLER } from "./__helpers__/setup";
+import { openBidToList, enrolInBrokerage } from "./__helpers__/bidToList";
 import { serviceFromWasm } from "./__helpers__/candid";
 
 type R<T> = { ok: T } | { err: Record<string, unknown> };
@@ -48,6 +49,7 @@ describe("listing photos and Bid to List on real canisters", () => {
   const agentC  = createIdentity("lb-agent-c");
   const buyer   = createIdentity("lb-buyer");
   const stripeRelay = createIdentity("lb-stripe-relay");   // the voice Worker
+  const broker  = createIdentity("lb-broker");             // runs the agents' brokerage
 
   const as = (name: Name, who: Identity) => {
     const a = pic.createActor<any>((() => svcs[name]) as any, ids[name]);
@@ -82,6 +84,7 @@ describe("listing photos and Bid to List on real canisters", () => {
     ok(await as("fee", admin).setListingCanisterId(ids.listing.toText()));
     ok(await as("agent", admin).setListingCanisterId(ids.listing.toText()));
     ok(await as("property", admin).setListingCanisterId(ids.listing));
+    await openBidToList(as("listing", admin));
 
     alicesHome = await home(alice, "5 Bay Street");
     mallorysHome = await home(mallory, "7 Bay Street");
@@ -151,6 +154,7 @@ describe("listing photos and Bid to List on real canisters", () => {
       ok(await register(agentA, "Ann Agent"));
       ok(await register(agentB, "Bea Broker"));
       ok(await register(agentC, "Cal Closer"));
+      await enrolInBrokerage((who) => as("agent", who), admin, broker, [agentA, agentB, agentC]);
     });
 
     it("takes bids only from verified agents", async () => {

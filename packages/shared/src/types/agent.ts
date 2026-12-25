@@ -30,6 +30,13 @@ export type AgentReview = {
   transactionId: string;
 };
 
+export type BidderBrokerage = {
+  broker: Principal;
+  name: string;
+  billingEmail: string;
+  licenseNumber: string;
+};
+
 export type AgentProfile = {
   id: Principal;
   bio: string;
@@ -50,6 +57,40 @@ export type AgentProfile = {
   licenseState: string;
 };
 
+export type Brokerage = {
+  verified: boolean;
+  broker: Principal;
+  agreementVersion: string;
+  name: string;
+  createdAt: bigint;
+  updatedAt: bigint;
+  brokerLicenseNumber: string;
+  billingEmail: string;
+  licenseNumber: string;
+  agreementAcceptedAt: bigint;
+  brokerName: string;
+};
+
+export type BrokeragePublic = {
+  verified: boolean;
+  name: string;
+  licenseNumber: string;
+};
+
+export type BrokerageAgent = {
+  name: string;
+  agentId: Principal;
+  approved: boolean;
+  licenseNumber: string;
+  requestedAt: bigint;
+};
+
+export type Membership = {
+  brokerage: string;
+  approved: boolean;
+  requestedAt: bigint;
+};
+
 export type RegisterArgs = {
   bio: string;
   name: string;
@@ -62,20 +103,39 @@ export type RegisterArgs = {
   licenseState: string;
 };
 
+export type BrokerageArgs = {
+  agreementVersion: string;
+  name: string;
+  brokerLicenseNumber: string;
+  billingEmail: string;
+  licenseNumber: string;
+  brokerName: string;
+};
+
 /** The methods this declaration lists, for `lazyActor<_SERVICE>(idlFactory, canisterId)`. */
 export interface _SERVICE {
   addAdmin: ActorMethod<[Principal], { ok: null } | { err: Error }>;
   addReview: ActorMethod<[AddReviewArgs], { ok: AgentReview } | { err: Error }>;
+  approveAgent: ActorMethod<[Principal], { ok: null } | { err: Error }>;
+  bidderBrokerage: ActorMethod<[Principal], [] | [BidderBrokerage]>;
   countVerifiedAgentsForCities: ActorMethod<[string[]], bigint[]>;
   deleteMyData: ActorMethod<[], { ok: bigint } | { err: Error }>;
   getAgentsForCity: ActorMethod<[string, bigint], AgentProfile[]>;
+  getAllBrokerages: ActorMethod<[], { ok: Brokerage[] } | { err: Error }>;
   getAllProfiles: ActorMethod<[], AgentProfile[]>;
+  getBrokerage: ActorMethod<[string], [] | [BrokeragePublic]>;
+  getBrokerageAgents: ActorMethod<[], BrokerageAgent[]>;
+  getMyBrokerage: ActorMethod<[], [] | [Brokerage]>;
+  getMyMembership: ActorMethod<[], [] | [Membership]>;
   getMyProfile: ActorMethod<[], [] | [AgentProfile]>;
   getProfile: ActorMethod<[Principal], [] | [AgentProfile]>;
   getProfilesByCounty: ActorMethod<[string], AgentProfile[]>;
+  getReferralAgreementVersion: ActorMethod<[], string>;
   getReviews: ActorMethod<[Principal], AgentReview[]>;
   initAdmins: ActorMethod<[Principal[], string], { ok: null } | { err: Error }>;
   isVerifiedAgent: ActorMethod<[Principal], boolean>;
+  joinBrokerage: ActorMethod<[string], { ok: Membership } | { err: Error }>;
+  leaveBrokerage: ActorMethod<[], { ok: null } | { err: Error }>;
   metrics: ActorMethod<
     [],
     {
@@ -88,8 +148,11 @@ export interface _SERVICE {
   pause: ActorMethod<[[] | [bigint]], { ok: null } | { err: Error }>;
   recordListingClose: ActorMethod<[Principal, bigint], { ok: null } | { err: Error }>;
   register: ActorMethod<[RegisterArgs], { ok: AgentProfile } | { err: Error }>;
+  registerBrokerage: ActorMethod<[BrokerageArgs], { ok: Brokerage } | { err: Error }>;
   removeAdmin: ActorMethod<[Principal], { ok: null } | { err: Error }>;
+  removeBrokerageAgent: ActorMethod<[Principal], { ok: null } | { err: Error }>;
   revokeAgent: ActorMethod<[Principal], { ok: AgentProfile } | { err: Error }>;
+  revokeBrokerage: ActorMethod<[string], { ok: null } | { err: Error }>;
   setBootstrapNonce: ActorMethod<[string], undefined>;
   setCardOnFile: ActorMethod<[boolean], { ok: null } | { err: Error }>;
   setListingCanisterId: ActorMethod<[string], { ok: null } | { err: Error }>;
@@ -97,4 +160,5 @@ export interface _SERVICE {
   unpause: ActorMethod<[], { ok: null } | { err: Error }>;
   updateProfile: ActorMethod<[RegisterArgs], { ok: AgentProfile } | { err: Error }>;
   verifyAgent: ActorMethod<[Principal], { ok: AgentProfile } | { err: Error }>;
+  verifyBrokerage: ActorMethod<[string], { ok: null } | { err: Error }>;
 }

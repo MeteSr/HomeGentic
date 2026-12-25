@@ -507,7 +507,8 @@ that too.
 ### SELL-03 — Agent side · P1 · Web (realtor) + Stripe
 | # | Step | Expected |
 |---|---|---|
-| 1 | As R-Agent, open `/agents/verify`, fill licence details and save a card | Verified; listings become visible |
+| 1 | As R-Agent, open `/agents/verify`, fill licence details and accept the fee terms | Verified; listings become visible |
+| 1b | Open `/agents/browse` before joining a brokerage | A note asks you to join your brokerage, linking to `/brokerage` (run SELL-06 first) |
 | 2 | Open `/agents/browse` | The seller's request, masked (no seller name or exact address); only the open-slot count is shown, never other bids |
 | 3 | Bid from `/agents/listings/:id/bid` | Shows how the seller will see the bid; it appears on `/agents/bids` |
 | 4 | Check what the agent can't see | No bid counts, other agents' terms or reasons for losing |
@@ -516,11 +517,30 @@ that too.
 | # | Step | Expected |
 |---|---|---|
 | 1 | After the window closes, the seller compares bids on `/listing/:id` and picks one | The pick is recorded; identities are still masked |
-| 2 | The winning agent opens My bids (`/agents/bids`) | The bid shows "CHOSEN" with "Pay fee"; the agent also gets a "A seller chose your bid" push and email |
-| 3 | On `/agents/bids/:id`, before paying | Asks for the platform fee ($399 by default) with "Pay $399 by card"; no seller address or email |
-| 4 | Pay with a Stripe test card (4242 4242 4242 4242) | Back on the page, "Payment received…", then within seconds the fee shows as paid with "RECEIPT SENT", the seller's address and email; the seller's `/listing/:id` names the agent |
-| 5 | Cancel on the Stripe page instead | Back on the page, nothing charged, still masked |
+| 2 | The winning agent opens My bids (`/agents/bids`) | The bid shows "CHOSEN" with "Fee due"; the agent gets a "A seller chose your bid" push and email, and their broker a "Referral fee due" one |
+| 3 | On `/agents/bids/:id` | "Waiting for your brokerage to pay the $399 referral fee"; no pay button, no seller address or email |
+| 4 | As the agent's broker, on `/brokerage`, pay the fee with a Stripe test card (4242 4242 4242 4242) | Stripe shows the brokerage's billing email and "referral fee (<brokerage>)"; back on `/brokerage`, "Payment received…", then the fee shows as Paid; the agent's page shows the seller's address and email and "Your brokerage paid the $399 referral fee"; the seller's `/listing/:id` names the agent |
+| 5 | Cancel on the Stripe page instead | Back on `/brokerage`, nothing charged, still masked |
+| 5b | As an admin, waive the fee instead (`fee waiveFee`) | The award completes as if paid: both sides' details are released |
 | 6 | A losing agent checks `/agents/bids` | Lost, with no detail about the winner |
+
+### SELL-06 — Brokerages · P1 · Web (two realtor sessions)
+| # | Step | Expected |
+|---|---|---|
+| 1 | As a second realtor (the broker), open `/brokerage` | "Join your brokerage" and "Sign up your brokerage"; Sign up stays disabled until the referral agreement box is ticked |
+| 2 | Sign a brokerage up | "HomeGentic is checking the licence" |
+| 3 | As R-Agent, join it by its licence number on `/brokerage` | "Waiting for your broker to approve you" |
+| 4 | As the broker, approve R-Agent | R-Agent's `/brokerage` says the broker approved them |
+| 5 | Bid as R-Agent before an admin verifies the brokerage | Refused, asking for the brokerage to be on HomeGentic |
+| 6 | As an admin, `agent verifyBrokerage`, then bid again | The bid goes in |
+
+### SELL-07 — Licensing and disclosures · P1 · Web
+| # | Step | Expected |
+|---|---|---|
+| 1 | With Bid to List closed (`listing setBidToListOpen(false)`), open `/listing/new` as a seller and `/agents/browse` as an agent | "Bid to List opens soon" on both; the agent's links to `/brokerage` |
+| 2 | Open it with the licence and an affiliated brokerage set | `/listing/new` and `/agents/browse` name HomeGentic's licence and broker, and say the broker also owns the affiliated brokerage, which may bid on the same terms |
+| 3 | Bid from an agent of the affiliated brokerage | The seller's `/listing/:id` and other agents' bid page say an affiliated brokerage has bid, without saying which bid |
+| 4 | Read `/terms#bid-to-list` | Who holds the licence, sealed bids, brokerage-paid referral fee, refunds, affiliated brokerages |
 
 ### SELL-05 — FSBO listing · P2 · Web
 Run MT-08 (listing, 360° tour, showing and offers). After an accepted offer, the listing points the seller to

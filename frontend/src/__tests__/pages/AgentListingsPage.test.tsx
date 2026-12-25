@@ -7,7 +7,7 @@
  */
 
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import AgentListingsPage from "@/pages/AgentListingsPage";
 import type { BidRequestSummary } from "@/services/listing";
@@ -97,5 +97,46 @@ describe("AgentListingsPage — full listings", () => {
     expect(button).not.toBeDisabled();
     fireEvent.click(button);
     expect(mockNavigate).toHaveBeenCalledWith("/agents/listings/l1/bid");
+  });
+});
+
+describe("AgentListingsPage — Bid to List licensing", () => {
+  afterEach(() => {
+    delete (window as any).__e2e_bidtolist_info;
+    delete (window as any).__e2e_brokerage_membership;
+  });
+
+  it("says Bid to List opens soon while it is closed", async () => {
+    (window as any).__e2e_bidtolist_info = { open: false };
+    mockGetOpenBidRequests.mockResolvedValue([]);
+    renderPage();
+    await waitFor(() => expect(screen.getByRole("heading", { name: /bid to list opens soon/i })).toBeInTheDocument());
+  });
+
+  it("asks an agent with no brokerage to join theirs, and shows the licensed brokerage", async () => {
+    (window as any).__e2e_bidtolist_info = {
+      open: true,
+      brokerageName: "HomeGentic, Inc.",
+      brokerageLicense: "CQ1234567",
+      brokerOfRecord: "Pat Broker",
+      affiliatedBrokerages: [],
+    };
+    mockGetOpenBidRequests.mockResolvedValue([]);
+    renderPage();
+    await waitFor(() => expect(screen.getByText(/to bid, join your brokerage on HomeGentic/i)).toBeInTheDocument());
+    expect(screen.getByRole("link", { name: /your brokerage/i })).toHaveAttribute("href", "/brokerage");
+    expect(screen.getByText(/HomeGentic, Inc\. is a licensed Florida real estate broker/)).toBeInTheDocument();
+  });
+
+  it("tells an agent their broker hasn't approved them yet, and nothing once approved", async () => {
+    (window as any).__e2e_brokerage_membership = { brokerage: "CQ1", approved: false, requestedAt: 1 };
+    mockGetOpenBidRequests.mockResolvedValue([]);
+    const { unmount } = renderPage();
+    await waitFor(() => expect(screen.getByText(/your broker hasn't approved you yet/i)).toBeInTheDocument());
+    unmount();
+    (window as any).__e2e_brokerage_membership = { brokerage: "CQ1", approved: true, requestedAt: 1 };
+    renderPage();
+    await waitFor(() => expect(screen.getByText("0 homes taking bids")).toBeInTheDocument());
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
   });
 });

@@ -47,6 +47,15 @@ actor Fee {
     updatedAt : Int
   };
 
+  /// The brokerage that owes a Bid to List referral fee (the winning agent's),
+  /// as the agent canister gave it when the seller chose the bid.
+  public type FeePayer = {
+    brokerageLicense : Text;
+    brokerageName : Text;
+    broker : Principal;
+    billingEmail : Text
+  };
+
   public type Error = Errors.Common or {
     #AlreadyExists
   };
@@ -140,6 +149,13 @@ actor Fee {
   ]);
   /// requestId → feeId, so a second recordFeeOwed for the same request is rejected.
   private let feeByRequest : Map.Map<Text, Text>;
+  /// feeId → the brokerage that owes it (recordBrokerageFeeOwed). A fee with
+  /// no entry is owed by the agent, as before brokerages paid.
+  private let feePayers : Map.Map<Text, FeePayer>;
+  private transient let feesByBroker = Index.empty();
+  private transient let feePayerIndexes : [Index.Keyed<FeePayer>] = Index.indexed(feePayers, [
+    (feesByBroker, func(p : FeePayer) : ?Text { ?p.broker.toText() }),
+  ]);
 
   // ─── Referral fees (Contractor Free) ─────────────────────────────────────────
 
@@ -196,6 +212,7 @@ actor Fee {
       #addReferralRelay : Any;
       #getAllFees : Any;
       #getAllReferralFees : Any;
+      #getBrokerageFees : Any;
       #getFeeForRequest : Any;
       #getFeesDue : Any;
       #getMyFees : Any;
@@ -207,11 +224,13 @@ actor Fee {
       #markFeePaid : Any;
       #metrics : Any;
       #pause : Any;
+      #recordBrokerageFeeOwed : Any;
       #recordFeeOwed : Any;
       #recordReferralAccepted : Any;
       #recordReferralBid : Any;
       #recordReferralJobVerified : Any;
       #referralBidAllowed : Any;
+      #relayGetFeePayer : Any;
       #relayGetPlatformFee : Any;
       #relayMarkPlatformFeePaid : Any;
       #relayMarkPlatformFeePaidBy : Any;
@@ -239,7 +258,8 @@ actor Fee {
     switch msg {
       case (#getFeeForRequest _ or #getMyFees _ or #getAllFees _ or #getFeesDue _
         or #relayGetPlatformFee _ or #referralBidAllowed _ or #getMyReferralCard _
-        or #getMyReferralFees _ or #getAllReferralFees _ or #metrics _) { return false }
+        or #getMyReferralFees _ or #getAllReferralFees _ or #metrics _
+        or #getBrokerageFees _ or #relayGetFeePayer _) { return false }
       case _ {}
     };
     // A caller that has used its per-minute update allowance is refused before
@@ -248,7 +268,7 @@ actor Fee {
     // CD-26: 64 KiB for methods that take free text, records or lists, 8 KiB
     // for the rest (scripts/ci/inspect-gate.mjs sorts them by parameter type).
     let max = switch msg {
-      case (#relayMarkPlatformFeePaidBy _ or #recordReferralBid _
+      case (#relayMarkPlatformFeePaidBy _ or #recordReferralBid _ or #recordBrokerageFeeOwed _
         or #recordReferralJobVerified _ or #relayMarkReferralFeePaid _
         or #relayMarkReferralFeeFailed _ or #settleReferralFeeInApp _ or #relaySetReferralCard _
         or #waiveReferralFee _ or #initAdmins _) { Inspect.MAX_ARG_BYTES }
@@ -293,8 +313,10 @@ actor Fee {
 
   // ─── Fee lifecycle ───────────────────────────────────────────────────────────
 
-  /// Create a fee-owed record on selection. Callable by an admin or by the wired
-  /// listing canister only — a fee must never be creatable by an arbitrary caller.
+  /// Create a fee-owed record on selection, owed by the agent. Callable by an
+  /// admin or by the wired listing canister only — a fee must never be
+  /// creatable by an arbitrary caller. The listing canister now uses
+  /// recordBrokerageFeeOwed; this stays for callers built before it.
   public shared (msg) func recordFeeOwed(
     requestId : Text,
     proposalId : Text,
@@ -303,6 +325,42 @@ actor Fee {
     amountCents : Nat
   ) : async Result.Result<FeeRecord, Error> {
     if not isTrusted(msg.caller) { return #err(#NotAuthorized) };
+    owe(requestId, proposalId, agentId, homeownerId, amountCents, null)
+  };
+
+  /// As recordFeeOwed, owed by the winning agent's brokerage, paid broker to
+  /// broker: its broker sees it (getBrokerageFees) and pays it.
+  public shared (msg) func recordBrokerageFeeOwed(
+    requestId : Text,
+    proposalId : Text,
+    agentId : Principal,
+    homeownerId : Principal,
+    amountCents : Nat,
+    payer : FeePayer
+  ) : async Result.Result<FeeRecord, Error> {
+    if not isTrusted(msg.caller) { return #err(#NotAuthorized) };
+    if Text.size(payer.brokerageLicense) == 0 or Text.size(payer.brokerageLicense) > 50
+      or Text.size(payer.brokerageName) > 200 or Text.size(payer.billingEmail) > 254 {
+      return #err(#InvalidInput("The brokerage's details are incomplete"))
+    };
+    owe(requestId, proposalId, agentId, homeownerId, amountCents, ?payer)
+  };
+
+  private func setPayer(feeId : Text, payer : ?FeePayer) {
+    switch payer {
+      case ?p { Index.put(feePayers, feePayerIndexes, feeId, p) }
+      case null { Index.delete(feePayers, feePayerIndexes, feeId) }
+    }
+  };
+
+  private func owe(
+    requestId : Text,
+    proposalId : Text,
+    agentId : Principal,
+    homeownerId : Principal,
+    amountCents : Nat,
+    payer : ?FeePayer
+  ) : Result.Result<FeeRecord, Error> {
     if amountCents == 0 { return #err(#InvalidInput("amountCents must be positive")) };
     let now = Time.now();
     switch feeByRequest.get(requestId) {
@@ -326,6 +384,7 @@ actor Fee {
               status = if refunded { #Owed } else { existing.status }
             };
             Index.put(fees, feesIndexes, existingId, updated);
+            setPayer(existingId, payer);
             #ok(updated)
           }
         }
@@ -345,6 +404,7 @@ actor Fee {
         };
         Index.put(fees, feesIndexes, id, record);
         feeByRequest.add(requestId, id);
+        setPayer(id, payer);
         #ok(record)
       }
     }
@@ -364,6 +424,18 @@ actor Fee {
 
   public query (msg) func getMyFees() : async [FeeRecord] {
     Index.records(feesByAgent, msg.caller.toText(), fees).toArray()
+  };
+
+  /// The referral fees the caller's brokerage owes or paid, for its broker.
+  public query (msg) func getBrokerageFees() : async [FeeRecord] {
+    Index.records(feesByBroker, msg.caller.toText(), fees).toArray()
+  };
+
+  /// Relay only: who owes a fee, so the Worker lets only the broker pay it
+  /// and sends the receipt to the brokerage's billing address.
+  public query (msg) func relayGetFeePayer(feeId : Text) : async ?FeePayer {
+    if not isReferralRelay(msg.caller) { return null };
+    feePayers.get(feeId)
   };
 
   public query (msg) func getAllFees() : async Result.Result<[FeeRecord], Error> {
@@ -405,16 +477,30 @@ actor Fee {
     }
   };
 
-  /// 30-day "we did not sign" refund path (H6 / A3's stated refund term).
+  /// 30-day "we did not sign" refund path (H6 / A3's stated refund term), and
+  /// any fee an admin chooses not to charge. A waived fee completes the award
+  /// the way a paid one does: the listing canister releases both sides'
+  /// details. Repeat it after #Unavailable; the waiver itself stands.
   public shared (msg) func waiveFee(feeId : Text) : async Result.Result<FeeRecord, Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
-    switch fees.get(feeId) {
-      case null { #err(#NotFound) }
+    let waived = switch fees.get(feeId) {
+      case null { return #err(#NotFound) }
       case ?f {
         let updated = { f with status = #Waived; updatedAt = Time.now() };
         Index.put(fees, feesIndexes, feeId, updated);
-        #ok(updated)
+        updated
       }
+    };
+    if Text.size(listingCanisterId) == 0 { return #err(#Unavailable(Canisters.unavailable("listing"))) };
+    let listing = actor (listingCanisterId) : actor {
+      markListingFeePaid : (Text, Text) -> async { #ok : (); #err : Errors.Common or { #AlreadyCancelled; #DeadlinePassed; #SlotsFull } }
+    };
+    switch (try { await listing.markListingFeePaid(waived.requestId, waived.proposalId) } catch _ { #err(#Unavailable(Canisters.unavailable("listing"))) }) {
+      case #ok { #ok(waived) }
+      case #err(#Unavailable m) { #err(#Unavailable(m)) }
+      // A refund after the award, or a request cancelled or bid withdrawn
+      // meanwhile: nothing more to award, and the fee stays waived.
+      case #err(_) { #ok(waived) }
     }
   };
 

@@ -104,6 +104,15 @@ describe("AgentBidsPage — a bid the seller chose", () => {
     expect(screen.queryByText("SEALED")).not.toBeInTheDocument();
   });
 
+  it("says the fee is due, not to pay it, when the agent's brokerage pays", async () => {
+    (window as any).__e2e_brokerage_membership = { brokerage: "CQ1", approved: true, requestedAt: 1 };
+    mockGetMyProposals.mockResolvedValue([makeProposal({ id: "p9", status: "Pending" as any })]);
+    mockGetMyFees.mockResolvedValue([{ id: "f1", proposalId: "p9", status: "Owed", amountCents: 39900 }]);
+    renderPage();
+    expect((await screen.findByRole("link", { name: "Fee due" })).getAttribute("href")).toBe("/agents/bids/p9");
+    delete (window as any).__e2e_brokerage_membership;
+  });
+
   it("links a won bid to its award page", async () => {
     mockGetMyProposals.mockResolvedValue([makeProposal({ id: "p8", status: "Accepted" as any })]);
     renderPage();

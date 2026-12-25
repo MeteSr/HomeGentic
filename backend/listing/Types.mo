@@ -304,6 +304,40 @@ module {
     var bidStatusReaderEntries : [Principal]
   };
 
+  /// A brokerage affiliated with HomeGentic's broker of record (one the same
+  /// person owns or runs). Sellers are told when one bids on their listing.
+  public type AffiliatedBrokerage = {
+    licenseNumber : Text;
+    name : Text
+  };
+
+  /// Bid to List's own licensing: it stays closed until HomeGentic's
+  /// brokerage licence is set and an admin opens it.
+  public type BidToListConfig = {
+    var open : Bool;
+    var brokerageName : Text;
+    var brokerageLicense : Text;
+    var brokerOfRecord : Text;
+    var affiliates : [AffiliatedBrokerage]
+  };
+
+  public type BidToListInfo = {
+    open : Bool;
+    brokerageName : Text;
+    brokerageLicense : Text;
+    brokerOfRecord : Text;
+    affiliatedBrokerages : [AffiliatedBrokerage]
+  };
+
+  /// The bidder's brokerage as the agent canister gave it (agent.bidderBrokerage):
+  /// verified, and the agent approved by its broker.
+  public type BidderBrokerage = {
+    licenseNumber : Text;
+    name : Text;
+    broker : Principal;
+    billingEmail : Text
+  };
+
   /// Stored values the mixins read and change (main.mo passes the record to each).
   public type Counters = {
     var notifyLatestSeq : Nat

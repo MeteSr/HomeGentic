@@ -181,6 +181,7 @@ addListingPhoto(2) -> (1)
 addNotifier(1) -> (1)
 addPanorama(3) -> (1)
 addShowingRelay(1) -> (1)
+affiliateHasBid(1) -> (1) [query]
 cancelBidRequest(1) -> (1)
 counterFsboOffer(5) -> (1)
 createBidRequest(13) -> (1)
@@ -190,6 +191,7 @@ discardFsboDraft(1) -> (1)
 flagPhotoForReview(1) -> (1)
 getBidProgress(1) -> (1) [query]
 getBidRequest(1) -> (1) [query]
+getBidToListInfo(0) -> (1) [query]
 getCompsMedian(1) -> (1) [query]
 getFsboDraft(1) -> (1) [query]
 getFsboListing(1) -> (1) [query]
@@ -228,10 +230,13 @@ requestShowing(4) -> (1)
 respondToShowing(3) -> (1)
 reviewPhoto(1) -> (1)
 saveFsboDraft(4) -> (1)
+setAffiliatedBrokerages(1) -> (1)
 setAgentCanisterId(1) -> (1)
+setBidToListOpen(1) -> (1)
 setCompsMedian(3) -> (1)
 setFeeCanisterId(1) -> (1)
 setFsboScoreVisible(2) -> (1)
+setHomeGenticBrokerage(3) -> (1)
 setJobCanisterId(1) -> (1)
 setMarketCanisterId(1) -> (1)
 setPhotoCanisterId(1) -> (1)

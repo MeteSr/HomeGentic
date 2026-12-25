@@ -38,6 +38,7 @@ import FsboShowingsMixin "mixins/FsboShowings";
 import FsboOffersMixin "mixins/FsboOffers";
 import AccountDeletionMixin "mixins/AccountDeletion";
 import AdminMixin "mixins/Admin";
+import BidToListMixin "mixins/BidToList";
 
 actor Listing {
 
@@ -92,6 +93,10 @@ actor Listing {
 
   public type FsboOfferInput = Types.FsboOfferInput;
 
+  public type AffiliatedBrokerage = Types.AffiliatedBrokerage;
+
+  public type BidToListInfo = Types.BidToListInfo;
+
   // ─── Stable State ────────────────────────────────────────────────────────────
 
   private var bidCounter : Nat;
@@ -101,6 +106,11 @@ actor Listing {
   private let canisterIds : Types.CanisterIds;
   private let settings : Types.Settings;
   private let counters : Types.Counters;
+  /// Whether Bid to List is open, and HomeGentic's own brokerage licence.
+  private let bidToList : Types.BidToListConfig;
+  /// proposalId → the bidder's brokerage when the bid went in, so a listing
+  /// can say an affiliated brokerage bid without saying which bid.
+  private let proposalBrokerage : Map.Map<Text, Types.BidderBrokerage>;
   /// H-20: Bootstrap nonce — must be set via setBootstrapNonce() before the
   /// first addAdmin() call. Consumed on first successful use.
   /// Canister IDs for cross-canister resolution — set post-deploy via setXxxCanisterId().
@@ -221,6 +231,7 @@ actor Listing {
       #addNotifier : Any;
       #addPanorama : Any;
       #addShowingRelay : Any;
+      #affiliateHasBid : Any;
       #cancelBidRequest : Any;
       #counterFsboOffer : Any;
       #createBidRequest : Any;
@@ -229,6 +240,7 @@ actor Listing {
       #discardFsboDraft : Any;
       #flagPhotoForReview : Any;
       #getBidProgress : Any;
+      #getBidToListInfo : Any;
       #getBidRequest : Any;
       #getCompsMedian : Any;
       #getFsboDraft : Any;
@@ -272,11 +284,14 @@ actor Listing {
       #respondToShowing : Any;
       #reviewPhoto : Any;
       #saveFsboDraft : Any;
+      #setAffiliatedBrokerages : Any;
       #setAgentCanisterId : Any;
+      #setBidToListOpen : Any;
       #setBootstrapNonce : Any;
       #setCompsMedian : Any;
       #setFeeCanisterId : Any;
       #setFsboScoreVisible : Any;
+      #setHomeGenticBrokerage : Any;
       #setJobCanisterId : Any;
       #setMarketCanisterId : Any;
       #setPhotoCanisterId : Any;
@@ -301,7 +316,8 @@ actor Listing {
         or #listActiveFsboListings _ or #listActiveFsboListingsPage _ or #getFsboListing _
         or #getFsboPriceHistory _ or #getFsboDraft _ or #isFsboScoreHidden _
         or #getShowingRequests _ or #getFsboOffers _ or #getNotificationEvents _ or #metrics _
-        or #relayGetProposalStatuses _ or #liveAuctionCount _) { return false }
+        or #relayGetProposalStatuses _ or #liveAuctionCount _ or #getBidToListInfo _
+        or #affiliateHasBid _) { return false }
       case _ {}
     };
     // A caller that has used its per-minute update allowance is refused before
@@ -314,7 +330,8 @@ actor Listing {
         or #reorderListingPhotos _ or #addPanorama _ or #removePanorama _
         or #activateFsboListing _ or #saveFsboDraft _ or #requestShowing _
         or #relayRequestShowing _ or #respondToShowing _ or #logFsboOffer _
-        or #counterFsboOffer _) { Inspect.MAX_ARG_BYTES }
+        or #counterFsboOffer _ or #setHomeGenticBrokerage _
+        or #setAffiliatedBrokerages _) { Inspect.MAX_ARG_BYTES }
       case _ { Inspect.MAX_SMALL_ARG_BYTES }
     };
     Inspect.accept(caller, arg, max)
@@ -353,6 +370,28 @@ actor Listing {
       }
     };
     false
+  };
+
+  /// Bid to List takes requests and bids only while open (setBidToListOpen).
+  private func requireBidToListOpen() : Result.Result<(), Error> {
+    if bidToList.open { #ok(()) } else {
+      #err(#InvalidInput("Bid to List is not open yet. HomeGentic is finishing its brokerage licence."))
+    }
+  };
+
+  /// The bidder's licensed brokerage, from the agent canister: verified, and
+  /// the agent approved by its broker. The referral fee is owed by it.
+  private func bidderBrokerageOf(agent : Principal) : async* Result.Result<Types.BidderBrokerage, Error> {
+    if Text.size(canisterIds.agentCanisterId) == 0 { return #err(#Unavailable(Canisters.unavailable("agent"))) };
+    let agentActor = actor (canisterIds.agentCanisterId) : actor {
+      bidderBrokerage : query (Principal) -> async ?Types.BidderBrokerage
+    };
+    switch (try { await agentActor.bidderBrokerage(agent) } catch _ { return #err(#Unavailable(Canisters.unavailable("agent"))) }) {
+      case ?b { #ok(b) }
+      case null {
+        #err(#InvalidInput("Bid to List needs your brokerage on HomeGentic: your broker signs it up and approves you, and HomeGentic checks its licence."))
+      }
+    }
   };
 
   private func requireActive(caller : Principal) : Result.Result<(), Error> {
@@ -712,6 +751,7 @@ actor Listing {
     windowDaysToNs,
     isWinningAgent,
     isBidStatusReader,
+    requireBidToListOpen,
     MAX_FEED_PAGE,
     MAX_SHORT_TEXT,
     MAX_ADDRESS_TEXT,
@@ -743,7 +783,10 @@ actor Listing {
     LETTERS,
     MAX_PROPOSALS_PER_REQUEST,
     scrubbed,
-    isBidStatusReader
+    isBidStatusReader,
+    requireBidToListOpen,
+    bidderBrokerageOf,
+    proposalBrokerage
   );
   include AwardMixin(
     canisterIds,
@@ -757,7 +800,17 @@ actor Listing {
     proposalsFor,
     requestsIndexes,
     awardedAt,
-    notifyLog
+    notifyLog,
+    bidderBrokerageOf
+  );
+  include BidToListMixin(
+    bidToList,
+    isAdmin,
+    requests,
+    proposalsFor,
+    proposalBrokerage,
+    tooLong,
+    MAX_SHORT_TEXT
   );
   include ThreadsMixin(
     isAdmin,
@@ -879,7 +932,8 @@ actor Listing {
     listingPhotoProperty,
     photoReviews,
     listingPhotos,
-    listingPanoramas
+    listingPanoramas,
+    proposalBrokerage
   );
   include AdminMixin(
     canisterIds,

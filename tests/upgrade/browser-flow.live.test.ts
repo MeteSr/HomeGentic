@@ -31,6 +31,7 @@ import { createIdentity } from "@dfinity/pic";
 import type { Principal } from "@icp-sdk/core/principal";
 import { startLiveApp, type LiveApp } from "./__helpers__/liveApp";
 import { ALL_CANISTERS } from "./__helpers__/deployAll";
+import { openBidToList, enrolInBrokerage } from "./__helpers__/bidToList";
 
 const require_ = createRequire(resolve(__dirname, "../../package.json"));
 const { chromium } = require_("playwright") as typeof import("playwright");
@@ -45,6 +46,7 @@ const ADMIN_SEED = 13;
 const REALTOR_SEED = 14;
 const GIFTEE_SEED = 15;
 const MANAGER_SEED = 16;
+const BROKER_SEED = 17;
 
 /** The principal the app's dev sign-in uses for a seed (actor.ts). */
 const identityOf = (seed: number): Ed25519KeyIdentity => {
@@ -255,6 +257,7 @@ describe("browser: log a job and get it countersigned", () => {
         tier: { Pro: null },
       }),
     );
+    await openBidToList(app.deployment.actor("listing", app.admin));
     const listDate = BigInt(await app.pic.getTime()) * 1_000_000n + 30n * 86_400n * 1_000_000_000n;
     const request = ok<any>(
       await app.deployment
@@ -292,6 +295,14 @@ describe("browser: log a job and get it countersigned", () => {
 
     // HomeGentic reviews the licence (agent.verifyAgent, admin only).
     ok(await app.deployment.actor("agent", app.admin).verifyAgent(principalOf(REALTOR_SEED)));
+    // Their broker signs the brokerage up and approves them; HomeGentic checks
+    // the brokerage's licence.
+    await enrolInBrokerage(
+      (who) => app.deployment.actor("agent", who),
+      app.admin,
+      identityOf(BROKER_SEED),
+      [identityOf(REALTOR_SEED)],
+    );
 
     // The browse page shows the home masked: city and zip, never the street.
     await go(realtor, "/agents/verify");

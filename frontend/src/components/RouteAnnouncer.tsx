@@ -71,6 +71,7 @@ const ROUTE_TITLES: [pattern: string, title: string][] = [
   ["/agents/listings/:id/bid", "Submit a bid"],
   ["/agents/bids/:id", "Bid"],
   ["/agents/bids", "My bids"],
+  ["/brokerage", "Your brokerage"],
   ["/demo/*", "Demo"],
   ["/truth-kit", "Buyer's Truth Kit"],
   ["/sample-report", "Sample report"],

@@ -164,6 +164,7 @@ export function Layout({ children, hideSidebar = false }: { children: React.Reac
         { to: "/agents/browse",  label: "Browse listings" },
         { to: "/agents/bids",    label: "My bids" },
         { to: "/agents/verify",  label: "Verification" },
+        { to: "/brokerage",      label: "Brokerage" },
       ]
     : [
         { to: "/dashboard",      label: "Dashboard" },

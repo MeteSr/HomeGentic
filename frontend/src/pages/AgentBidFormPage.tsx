@@ -14,6 +14,7 @@ import { V2_COLORS, V2_FONTS, V2_RADIUS } from "@/theme";
 import toast from "react-hot-toast";
 import { formatCents } from "@/utils/format";
 import { errorMessage } from "@/services/candid";
+import { AffiliateBidNotice } from "@/components/bidToList/BidToListNotices";
 
 const UI = V2_COLORS;
 
@@ -104,6 +105,9 @@ export default function AgentBidFormPage() {
         <h1 style={{ fontFamily: V2_FONTS.display, fontWeight: 800, fontSize: "clamp(22px,2.4vw,28px)", color: UI.ink, margin: "0 0 24px" }}>
           Submit a sealed bid
         </h1>
+        <div style={{ marginBottom: 20 }}>
+          <AffiliateBidNotice requestId={listing.id} />
+        </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1.35fr) minmax(0,1fr)", gap: "clamp(24px,3vw,40px)" }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>

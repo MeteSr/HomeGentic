@@ -33,6 +33,7 @@ export type NotificationKind =
   | "review_request"
   | "showing_request"
   | "bid_chosen"
+  | "brokerage_fee_due"
   | "weekly_pulse"
   | "product_recall"
   | "succession_claim_opened"

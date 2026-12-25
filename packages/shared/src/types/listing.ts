@@ -89,6 +89,19 @@ export type ListingBidRequest = {
 
 export type BidRequestStatus = { Open: null } | { Awarded: null } | { Cancelled: null };
 
+export type BidToListInfo = {
+  brokerOfRecord: string;
+  brokerageName: string;
+  open: boolean;
+  brokerageLicense: string;
+  affiliatedBrokerages: AffiliatedBrokerage[];
+};
+
+export type AffiliatedBrokerage = {
+  name: string;
+  licenseNumber: string;
+};
+
 export type CompsConfig = {
   medianCents: bigint;
   saleCount: bigint;
@@ -263,6 +276,7 @@ export interface _SERVICE {
   addNotifier: ActorMethod<[Principal], { ok: null } | { err: Error }>;
   addPanorama: ActorMethod<[string, string, string], { ok: null } | { err: Error }>;
   addShowingRelay: ActorMethod<[Principal], { ok: null } | { err: Error }>;
+  affiliateHasBid: ActorMethod<[string], boolean>;
   cancelBidRequest: ActorMethod<[string], { ok: null } | { err: Error }>;
   counterFsboOffer: ActorMethod<[string, string, bigint, string, boolean], OfferResult>;
   createBidRequest: ActorMethod<
@@ -298,6 +312,7 @@ export interface _SERVICE {
     | { err: Error }
   >;
   getBidRequest: ActorMethod<[string], { ok: ListingBidRequest } | { err: Error }>;
+  getBidToListInfo: ActorMethod<[], BidToListInfo>;
   getCompsMedian: ActorMethod<[string], [] | [CompsConfig]>;
   getFsboDraft: ActorMethod<[string], [] | [FsboDraft]>;
   getFsboListing: ActorMethod<[string], [] | [PublicFsboListing]>;
@@ -345,10 +360,13 @@ export interface _SERVICE {
   respondToShowing: ActorMethod<[string, string, ShowingResponse], ShowingResult>;
   reviewPhoto: ActorMethod<[string], { ok: null } | { err: Error }>;
   saveFsboDraft: ActorMethod<[string, bigint, [] | [string], bigint], { ok: FsboDraft } | { err: Error }>;
+  setAffiliatedBrokerages: ActorMethod<[AffiliatedBrokerage[]], { ok: null } | { err: Error }>;
   setAgentCanisterId: ActorMethod<[string], { ok: null } | { err: Error }>;
+  setBidToListOpen: ActorMethod<[boolean], { ok: null } | { err: Error }>;
   setCompsMedian: ActorMethod<[string, bigint, bigint], { ok: null } | { err: Error }>;
   setFeeCanisterId: ActorMethod<[string], { ok: null } | { err: Error }>;
   setFsboScoreVisible: ActorMethod<[string, boolean], { ok: PublicFsboListing } | { err: Error }>;
+  setHomeGenticBrokerage: ActorMethod<[string, string, string], { ok: null } | { err: Error }>;
   setJobCanisterId: ActorMethod<[string], { ok: null } | { err: Error }>;
   setMarketCanisterId: ActorMethod<[string], { ok: null } | { err: Error }>;
   setPhotoCanisterId: ActorMethod<[string], { ok: null } | { err: Error }>;

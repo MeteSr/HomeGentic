@@ -34,6 +34,7 @@ import type { Browser, Page } from "playwright";
 import { startLiveApp, type LiveApp } from "./__helpers__/liveApp";
 import { ALL_CANISTERS } from "./__helpers__/deployAll";
 import { go, identityOf, launchChromium, ok, people, principalOf } from "./__helpers__/liveBrowser";
+import { openBidToList, enrolInBrokerage } from "./__helpers__/bidToList";
 
 // Dev sign-in derives a fixed key from this byte (window.__e2e_local_seed).
 const REPORT_OWNER = 31;
@@ -47,6 +48,7 @@ const SUCCESSOR = 38;
 const SELLER = 39;
 const LISTING_AGENT = 40;
 const STRIPE_RELAY = 41; // the voice Worker's identity
+const LISTING_BROKER = 42; // runs the listing agent's brokerage
 
 const DAY_MS = 86_400_000;
 
@@ -406,6 +408,7 @@ describe("browser: records, privacy and succession on real canisters", () => {
     const sellerId = identityOf(SELLER);
     const agentId = identityOf(LISTING_AGENT);
     const nowNs = BigInt(await app.pic.getTime()) * 1_000_000n;
+    await openBidToList(app.deployment.actor("listing", app.admin));
     const request = ok<any>(
       await app.deployment
         .actor("listing", sellerId)
@@ -439,6 +442,7 @@ describe("browser: records, privacy and succession on real canisters", () => {
       }),
     );
     ok(await app.deployment.actor("agent", app.admin).verifyAgent(principalOf(LISTING_AGENT)));
+    await enrolInBrokerage((who) => app.deployment.actor("agent", who), app.admin, identityOf(LISTING_BROKER), [agentId]);
     const bid = ok<any>(
       await app.deployment
         .actor("listing", agentId)
@@ -478,12 +482,14 @@ describe("browser: records, privacy and succession on real canisters", () => {
       .toBe(bid.id);
     const [fee] = await app.deployment.actor("fee", app.admin).getFeeForRequest(request.id);
 
-    // The agent is asked to pay, and sees nothing of the seller yet.
+    // The agent's brokerage is asked to pay; the agent sees nothing of the seller yet.
     await go(agentPage, "/agents/bids");
     await agentPage.getByText("CHOSEN").waitFor({ timeout: 30_000 });
-    await agentPage.getByRole("link", { name: "Pay fee" }).click();
-    await agentPage.getByText(/the seller chose your bid\. pay the \$399 platform fee/i).waitFor({ timeout: 30_000 });
-    await agentPage.getByRole("button", { name: "Pay $399 by card" }).waitFor();
+    await agentPage.getByRole("link", { name: "Fee due" }).click();
+    await agentPage.getByText(/waiting for your brokerage to pay the \$399 referral fee/i).waitFor({ timeout: 30_000 });
+    expect(await agentPage.getByRole("button", { name: /pay/i }).count()).toBe(0);
+    const [owed] = await app.deployment.actor("fee", identityOf(LISTING_BROKER)).getBrokerageFees();
+    expect(owed?.proposalId).toBe(bid.id);
     expect(await agentPage.getByText("12 Auction Avenue").count()).toBe(0);
     expect(ok<any>(await app.deployment.actor("listing", agentId).getBidRequest(request.id)).address).toBe("");
 
@@ -495,7 +501,7 @@ describe("browser: records, privacy and succession on real canisters", () => {
     await go(agentPage, `/agents/bids/${bid.id}?fee_paid=1`);
     await agentPage.getByText("12 Auction Avenue").waitFor({ timeout: 30_000 });
     await agentPage.getByText("seller@example.com").waitFor();
-    await agentPage.getByText(/your \$399 platform fee is paid/i).waitFor();
+    await agentPage.getByText(/your brokerage paid the \$399 referral fee/i).waitFor();
 
     // And the seller sees who they chose.
     await go(seller, "/dashboard");

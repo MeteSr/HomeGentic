@@ -35,6 +35,7 @@ const REALTOR_PAGES = [
   "/agents/bids",
   "/agents/bids/b1",
   "/agents/listings/r1/bid",
+  "/brokerage",
 ];
 
 test.describe("RC.1 — realtor pages, signed out", () => {

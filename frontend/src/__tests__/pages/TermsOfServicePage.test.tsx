@@ -60,7 +60,23 @@ describe("TermsOfServicePage", () => {
 
   it("shows the effective date of the latest terms", () => {
     renderPage();
-    expect(screen.getByText(/Effective date: December 23, 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/Effective date: December 25, 2026/)).toBeInTheDocument();
+  });
+});
+
+describe("TermsOfServicePage — Bid to List", () => {
+  it("says who holds the licence, that brokerages pay the referral fee, and discloses affiliated brokerages", () => {
+    renderPage();
+    const section = screen.getByRole("heading", { name: /Bid to List \(Sellers, Agents and Brokerages\)/ }).closest("section")!;
+    expect(section).toHaveAttribute("id", "bid-to-list");
+    expect(section).toHaveTextContent(/licensed Florida real estate broker/);
+    expect(section).toHaveTextContent(/free for sellers/i);
+    expect(section).toHaveTextContent(/no one at HomeGentic can see a bid's terms before the seller does/i);
+    expect(section).toHaveTextContent(/the chosen agent's brokerage owes HomeGentic, Inc\. the referral fee/i);
+    expect(section).toHaveTextContent(/the agent never pays it personally/i);
+    expect(section).toHaveTextContent(/within 30 days/i);
+    expect(section).toHaveTextContent(/may also own another brokerage, which may bid/i);
+    expect(section).toHaveTextContent(/without saying which bid/i);
   });
 });
 

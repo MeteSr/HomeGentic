@@ -50,14 +50,16 @@ mixin (
   listingPhotoProperty : Map.Map<Text, Text>,
   photoReviews : Map.Map<Text, Types.PhotoReviewState>,
   listingPhotos : Map.Map<Text, [Text]>,
-  listingPanoramas : Map.Map<Text, [Types.PanoramaEntry]>
+  listingPanoramas : Map.Map<Text, [Types.PanoramaEntry]>,
+  proposalBrokerage : Map.Map<Text, Types.BidderBrokerage>
 ) {
   // ─── Account Deletion ────────────────────────────────────────────────────────
 
   /// Removes a proposal, its index entries and its message thread.
   private func deleteProposal(proposalId : Text) {
     Index.delete(proposals, proposalsIndexes, proposalId);
-    threads.remove(proposalId)
+    threads.remove(proposalId);
+    proposalBrokerage.remove(proposalId)
   };
 
   /// Account deletion: removes what this canister holds for the caller.

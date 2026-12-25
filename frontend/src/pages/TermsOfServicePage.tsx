@@ -20,7 +20,7 @@ const F = {
   mono:    "'JetBrains Mono', monospace",
 };
 
-const EFFECTIVE_DATE = "December 23, 2026";
+const EFFECTIVE_DATE = "December 25, 2026";
 
 interface Section {
   id: string;
@@ -106,6 +106,21 @@ const SECTIONS: Section[] = [
         <p><strong>Large fees.</strong> A fee over $1,500 is not charged to your card. We email you an invoice payable within 30 days instead, so you can check it first, and the rule below about unpaid invoices applies to it.</p>
         <p><strong>Declined cards.</strong> If a charge is declined we email you an invoice payable within 30 days. While a fee is more than 30 days past that, you cannot send new bids.</p>
         <p><strong>Disputes and waivers.</strong> If you think a fee is wrong, contact <a href="mailto:billing@homegentic.app" style={{ color: C.blue }}>billing@homegentic.app</a>. We can waive a fee that has not been paid; your fee history shows each fee's status and the reason it was charged.</p>
+      </>
+    ),
+  },
+  {
+    id: "bid-to-list",
+    title: "Bid to List (Sellers, Agents and Brokerages)",
+    body: (
+      <>
+        <p><strong>Who runs it.</strong> Bid to List is run by HomeGentic, Inc. as a licensed Florida real estate broker. Its licence number and its broker of record are shown on the Bid to List pages. Bid to List is open only while that licence is in place.</p>
+        <p><strong>Sellers.</strong> Bid to List is free for sellers. Up to five licensed agents bid for your listing without knowing whose home it is. You choose the agent, or none; HomeGentic recommends no agent and does not represent you. Your listing agreement is with the agent's brokerage, not with HomeGentic.</p>
+        <p><strong>Sealed bids.</strong> No agent sees another agent's bid. The seller sees bid terms only once three bids are in or the bidding window closes, and sees bids as letters, not names, until the referral fee is paid. No one at HomeGentic can see a bid's terms before the seller does.</p>
+        <p><strong>Agents bid through their brokerage.</strong> An agent can bid only as an agent of a brokerage that its broker has signed up on HomeGentic and whose licence HomeGentic has checked, and only once that broker has approved the agent. The broker who signs a brokerage up agrees to this section for the brokerage, as its referral agreement with HomeGentic, Inc.</p>
+        <p><strong>Referral fee.</strong> When a seller chooses a bid, the chosen agent's brokerage owes HomeGentic, Inc. the referral fee shown on the Bid to List pages at that time. It is owed broker to broker: the brokerage pays it, by card through our payment processor, Stripe, and the agent never pays it personally. The seller's address and email, and the agent's details, are released to each other once it is paid. Nothing is charged to bid.</p>
+        <p><strong>Refunds.</strong> If the seller and the agent don't sign a listing agreement within 30 days after their details are released, the broker can ask for a refund at <a href="mailto:billing@homegentic.app" style={{ color: C.blue }}>billing@homegentic.app</a> and we refund the fee in full. A payment that arrives after the seller cancelled or chose another bid is refunded automatically.</p>
+        <p><strong>Affiliated brokerages.</strong> HomeGentic's broker of record may also own another brokerage, which may bid on Bid to List. Any such brokerage is named on the Bid to List pages. It bids on the same terms as every other agent and pays the same referral fee if it wins, and a listing on which it has bid says so, without saying which bid is its.</p>
       </>
     ),
   },

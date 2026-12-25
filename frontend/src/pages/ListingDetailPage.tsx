@@ -18,6 +18,7 @@ import {
   type ListingBidRequest,
   type MaskedProposal,
 } from "@/services/listing";
+import { AffiliateBidNotice } from "@/components/bidToList/BidToListNotices";
 import { V2_COLORS, V2_FONTS, V2_RADIUS } from "@/theme";
 import toast from "react-hot-toast";
 import { formatCents } from "@/utils/format";
@@ -222,6 +223,7 @@ export default function ListingDetailPage() {
           <h1 style={{ fontFamily: V2_FONTS.display, fontWeight: 800, fontSize: "clamp(22px,2.4vw,28px)", color: UI.ink }}>
             {progress.count === 0 ? "Your request is live to verified agents in your county" : `${progress.count} of 5 bids in. Comparing now is premature.`}
           </h1>
+          <AffiliateBidNotice requestId={request.id} />
           <div style={{ display: "flex", gap: 10, margin: "20px 0" }}>
             {slots.map((letter, i) => {
               const filled = i < progress.count;
@@ -261,6 +263,9 @@ export default function ListingDetailPage() {
           <h1 style={{ fontFamily: V2_FONTS.display, fontWeight: 800, fontSize: "clamp(24px,2.6vw,32px)", color: UI.ink, margin: 0 }}>
             {proposals.length} agent{proposals.length === 1 ? "" : "s"} want your listing
           </h1>
+          <div style={{ flexBasis: "100%" }}>
+            <AffiliateBidNotice requestId={request.id} />
+          </div>
           <div style={{ display: "flex", border: `1.5px solid ${UI.border}`, borderRadius: 100, overflow: "hidden" }}>
             {([["net", "Net to you"], ["commission", "Commission"], ["dom", "Days on market"]] as [SortKey, string][]).map(([key, label]) => (
               <button key={key} onClick={() => setSortKey(key)} style={{

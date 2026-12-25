@@ -5,12 +5,14 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Layout } from "@/components/Layout";
 import { Button } from "@/components/Button";
 import { LoadError } from "@/components/LoadError";
 import { listingService, type BidRequestSummary } from "@/services/listing";
 import { V2_COLORS, V2_FONTS, V2_RADIUS } from "@/theme";
+import { brokerageService, type Membership } from "@/services/brokerage";
+import { BidToListClosed, BidToListDisclosure, useBidToListInfo } from "@/components/bidToList/BidToListNotices";
 
 const UI = V2_COLORS;
 
@@ -30,6 +32,12 @@ export default function AgentListingsPage() {
   const [countyFilter, setCountyFilter] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const bidToList = useBidToListInfo();
+  const [membership, setMembership] = useState<Membership | null | undefined>(undefined);
+
+  useEffect(() => {
+    brokerageService.getMyMembership().then(setMembership).catch(() => setMembership(null));
+  }, []);
 
   useEffect(() => {
     setLoading(true);
@@ -43,9 +51,25 @@ export default function AgentListingsPage() {
   const counties = useMemo(() => Array.from(new Set(listings.map((l) => l.county).filter(Boolean))), [listings]);
   const filtered = countyFilter ? listings.filter((l) => l.county === countyFilter) : listings;
 
+  if (bidToList && !bidToList.open) {
+    return (
+      <Layout>
+        <BidToListClosed audience="agent" />
+      </Layout>
+    );
+  }
+
   return (
     <Layout>
       <div style={{ maxWidth: 1180, margin: "0 auto", padding: "2rem 1.5rem 4rem" }}>
+        {membership !== undefined && !membership?.approved && (
+          <div role="note" style={{ background: UI.amberBg, border: `1px solid ${UI.amberBorder}`, borderRadius: V2_RADIUS.card - 4, padding: "12px 14px", marginBottom: 16, fontFamily: V2_FONTS.body, fontSize: "0.85rem", color: UI.amberText }}>
+            {membership
+              ? "Your broker hasn't approved you yet. You can bid once they do."
+              : "To bid, join your brokerage on HomeGentic: if a seller chooses you, your brokerage pays the referral fee."}{" "}
+            <Link to="/brokerage" style={{ color: UI.blue, fontWeight: 600 }}>Your brokerage</Link>
+          </div>
+        )}
         <h1 style={{ fontFamily: V2_FONTS.display, fontWeight: 800, fontSize: "clamp(22px,2.4vw,28px)", color: UI.ink, margin: "0 0 12px" }}>
           {loadFailed ? "Homes taking bids" : `${listings.length} home${listings.length === 1 ? "" : "s"} taking bids`}
         </h1>
@@ -64,6 +88,12 @@ export default function AgentListingsPage() {
                 fontFamily: V2_FONTS.mono, fontSize: "0.72rem", cursor: "pointer",
               }}>{c}</button>
             ))}
+          </div>
+        )}
+
+        {bidToList && (
+          <div style={{ marginBottom: 16 }}>
+            <BidToListDisclosure info={bidToList} />
           </div>
         )}
 

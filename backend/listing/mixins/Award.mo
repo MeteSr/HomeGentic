@@ -35,7 +35,8 @@ mixin (
   proposalsFor : Text -> [Types.ListingProposal],
   requestsIndexes : [Index.Keyed<Types.ListingBidRequest>],
   awardedAt : Map.Map<Text, Int>,
-  notifyLog : Map.Map<Nat, Notify.Event>
+  notifyLog : Map.Map<Nat, Notify.Event>,
+  bidderBrokerageOf : Principal -> async* Result.Result<Types.BidderBrokerage, Types.Error>
 ) {
   // ─── Homeowner: Selection & Payment-Gated Award ─────────────────────────────
 
@@ -44,7 +45,8 @@ mixin (
   /// payment webhook. Returns the requestId/proposalId pair the caller passes
   /// on to the fee canister to start a Stripe Checkout session. If the charge
   /// never settles, nothing here changed and the auction stays fully live —
-  /// invariant 04.
+  /// invariant 04. The fee is owed by the winning agent's brokerage, as it
+  /// stands now (verified, agent still approved), and its broker is told.
   public shared (msg) func acceptProposal(proposalId : Text) : async Result.Result<Text, Types.Error> {
     switch requireActive(msg.caller) { case #err(e) { return #err(e) } case _ {} };
     if Text.size(canisterIds.feeCanisterId) == 0 { return #err(#Unavailable("Platform fees are unavailable right now. Please try again later.")) };
@@ -61,6 +63,13 @@ mixin (
             if not (await agentStillVerified(p.agentId)) {
               return #err(#InvalidInput("This agent's licence is no longer verified"))
             };
+            let firm = switch (await* bidderBrokerageOf(p.agentId)) {
+              case #ok(b) { b }
+              case #err(#InvalidInput _) {
+                return #err(#InvalidInput("This agent's brokerage is no longer approved on HomeGentic"))
+              }
+              case #err(e) { return #err(e) }
+            };
             // Re-read after the await (TOCTOU): withdrawn or cancelled meanwhile.
             switch (proposals.get(proposalId), requests.get(p.requestId)) {
               case (?p2, ?r2) {
@@ -72,9 +81,22 @@ mixin (
             };
 
             let feeActor = actor (canisterIds.feeCanisterId) : actor {
-              recordFeeOwed : (Text, Text, Principal, Principal, Nat) -> async Result.Result<{ id : Text }, Canisters.FeeError>
+              recordBrokerageFeeOwed : (
+                Text,
+                Text,
+                Principal,
+                Principal,
+                Nat,
+                { brokerageLicense : Text; brokerageName : Text; broker : Principal; billingEmail : Text }
+              ) -> async Result.Result<{ id : Text }, Canisters.FeeError>
             };
-            let result = try { await feeActor.recordFeeOwed(req.id, p.id, p.agentId, req.homeowner, settings.platformFeeCents) }
+            let payer = {
+              brokerageLicense = firm.licenseNumber;
+              brokerageName = firm.name;
+              broker = firm.broker;
+              billingEmail = firm.billingEmail
+            };
+            let result = try { await feeActor.recordBrokerageFeeOwed(req.id, p.id, p.agentId, req.homeowner, settings.platformFeeCents, payer) }
                          catch _ { return #err(#Unavailable(Canisters.unavailable("fee"))) };
             switch result {
               case #err(#NotFound) { #err(#NotFound) }
@@ -87,6 +109,8 @@ mixin (
               case #ok(fee) {
                 // Tell the winning agent to pay; their details stay masked until they do.
                 counters.notifyLatestSeq := Notify.record(notifyLog, counters.notifyLatestSeq, "bid_chosen", ?p.agentId, p.id, req.city);
+                // The brokerage pays: its broker is asked to.
+                counters.notifyLatestSeq := Notify.record(notifyLog, counters.notifyLatestSeq, "brokerage_fee_due", ?firm.broker, p.id, req.city);
                 #ok(fee.id)
               }
             }
@@ -104,8 +128,9 @@ mixin (
     try { await agentActor.isVerifiedAgent(agentId) } catch _ { false }
   };
 
-  /// Called by the fee canister once the Worker reports the agent's settled
-  /// Stripe payment (fee.relayMarkPlatformFeePaid), or by an admin. Reveals identity to both sides, closes the other bids,
+  /// Called by the fee canister once the Worker reports the brokerage's settled
+  /// Stripe payment (fee.relayMarkPlatformFeePaid) or an admin waives the fee
+  /// (fee.waiveFee), or by an admin. Reveals identity to both sides, closes the other bids,
   /// marks the request Awarded. Idempotent on webhook retry.
   ///
   /// M13: the relay's (requestId, proposalId) is not trusted on its own. The
@@ -146,7 +171,7 @@ mixin (
     if fee.requestId != requestId or fee.proposalId != proposalId {
       return #err(#InvalidInput("proposal is not the homeowner's selected bid"))
     };
-    if fee.status != #Paid { return #err(#InvalidInput("platform fee has not settled")) };
+    if fee.status != #Paid and fee.status != #Waived { return #err(#InvalidInput("platform fee has not settled")) };
 
     // Re-read after the await (TOCTOU): the request may have been cancelled or
     // awarded, or the proposal withdrawn, while we waited on the fee canister.

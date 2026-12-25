@@ -175,13 +175,29 @@ describe("notificationsFor", () => {
       type: "bid_chosen", principal: "agent-1", pushOptIn: true,
       payload: {
         title: "A seller chose your bid",
-        body: "A seller in Orlando chose your Bid to List bid. Pay the platform fee to see their address and email.",
+        body: "A seller in Orlando chose your Bid to List bid. Their address and email come once your brokerage pays the referral fee.",
         route: "agents/bids/PROP_3",
       },
     }]);
     expect(PUSH_KINDS).toContain("bid_chosen");
     // Transactional: no setting turns it off, or the agent never learns they won.
     expect(REQUIRED_EMAIL_KINDS).toContain("bid_chosen");
+  });
+
+  it("asks the winning agent's broker to pay the referral fee, linking to the brokerage page", async () => {
+    const ev = { seq: 7, kind: "brokerage_fee_due", recipient: "broker-1", refId: "PROP_3", summary: "Orlando" };
+    const out = await notificationsFor(ev, lookups(null, []));
+    expect(out).toEqual([{
+      type: "brokerage_fee_due", principal: "broker-1", pushOptIn: true,
+      payload: {
+        title: "Referral fee due",
+        body: "A seller in Orlando chose one of your agents on Bid to List. Pay the referral fee so they get the seller's details.",
+        route: "brokerage",
+      },
+    }]);
+    expect(PUSH_KINDS).toContain("brokerage_fee_due");
+    // Transactional: the agent can't reach the seller until it is paid.
+    expect(REQUIRED_EMAIL_KINDS).toContain("brokerage_fee_due");
   });
 
   it("doesn't look up tiers for recipient events", async () => {

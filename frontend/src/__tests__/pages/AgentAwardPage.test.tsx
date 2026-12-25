@@ -6,7 +6,7 @@
  */
 
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import AgentAwardPage from "@/pages/AgentAwardPage";
 import type { ListingProposal, ListingBidRequest } from "@/services/listing";
@@ -148,5 +148,44 @@ describe("AgentAwardPage — paying the platform fee", () => {
     mockGetMyFees.mockResolvedValue([{ ...OWED, proposalId: "someone-else" }]);
     renderPage();
     await waitFor(() => expect(screen.getByText("Nothing to show yet.")).toBeInTheDocument());
+  });
+});
+
+describe("AgentAwardPage — the brokerage pays the referral fee", () => {
+  const CHOSEN = { ...PROPOSAL, status: "Pending" as any };
+  const OWED = { ...FEE, status: "Owed" as const };
+
+  beforeEach(() => {
+    (window as any).__e2e_brokerage_membership = { brokerage: "CQ1", approved: true, requestedAt: 1 };
+  });
+  afterEach(() => {
+    delete (window as any).__e2e_brokerage_membership;
+  });
+
+  it("tells the agent their brokerage is asked to pay, with no card button", async () => {
+    mockGetMyProposals.mockResolvedValue([CHOSEN]);
+    mockGetBidRequest.mockResolvedValue(MASKED);
+    mockGetMyFees.mockResolvedValue([OWED]);
+    renderPage();
+    await waitFor(() =>
+      expect(screen.getByText(/waiting for your brokerage to pay the \$295 referral fee/i)).toBeInTheDocument(),
+    );
+    expect(screen.queryByRole("button", { name: /pay/i })).not.toBeInTheDocument();
+  });
+
+  it("says the brokerage paid once it has", async () => {
+    mockGetMyProposals.mockResolvedValue([PROPOSAL]);
+    mockGetBidRequest.mockResolvedValue(REQUEST);
+    mockGetMyFees.mockResolvedValue([FEE]);
+    renderPage();
+    await waitFor(() => expect(screen.getByText(/your brokerage paid the \$295 referral fee/i)).toBeInTheDocument());
+  });
+
+  it("says a waived referral fee was waived", async () => {
+    mockGetMyProposals.mockResolvedValue([PROPOSAL]);
+    mockGetBidRequest.mockResolvedValue(REQUEST);
+    mockGetMyFees.mockResolvedValue([{ ...FEE, status: "Waived" }]);
+    renderPage();
+    await waitFor(() => expect(screen.getByText(/the referral fee was waived/i)).toBeInTheDocument());
   });
 });

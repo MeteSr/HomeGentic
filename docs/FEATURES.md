@@ -638,7 +638,7 @@ allowance is both smaller and paced weekly).
 
 Contractor tiers: **ContractorFree** (profile, leads and bids with a saved card, 3% referral fee per accepted bid, $20 minimum) · **ContractorPro** ($40/mo, quote submissions + earnings dashboard + reviews)
 
-Realtors have no subscription tier: the winning agent in a Bid to List auction pays a one-time platform fee (`listing.getPlatformFee()`, $399 default).
+Realtors have no subscription tier: when a seller chooses an agent in a Bid to List auction, the agent's brokerage pays HomeGentic, Inc. (a licensed Florida brokerage) a one-time referral fee, broker to broker (`listing.getPlatformFee()`, $399 default). The broker signs the brokerage up, approves its agents and pays on `/brokerage`.
 
 ---
 

@@ -368,6 +368,15 @@ not proxied, and no Cloudflare certificate on that name):
 
 Each is off until you turn it on; none blocks the launch.
 
+- **Bid to List** is closed until HomeGentic, Inc.'s Florida brokerage
+  licence shows on DBPR. Then, as a listing admin:
+  `icp canister call listing setHomeGenticBrokerage '("HomeGentic, Inc.", "<CQ licence>", "<broker of record>")' -e ic`,
+  `setAffiliatedBrokerages` with each brokerage the broker of record also
+  owns (`vec { record { licenseNumber = "<CQ>"; name = "<name>" } }`), then
+  `setBidToListOpen '(true)'`. Each brokerage that signs up waits for you:
+  `icp canister call agent getAllBrokerages --query -e ic` (unverified first), check
+  its licence on DBPR, then `verifyBrokerage '("<licence>")'`.
+
 - **Forwarded invoices:** Email Routing catch-all to the Worker, `INBOX_DOMAIN`
   in `wrangler.toml` and `VITE_INBOX_DOMAIN` on `production`
   ([DEPLOYMENT.md → Forwarded invoices](DEPLOYMENT.md#forwarded-invoices-email-routing)).
