@@ -146,6 +146,7 @@ describe("payment IDL factory", () => {
       "createStripeCheckoutSession",
       "getAllPricing",
       "getMyAgentCredits",
+      "getMyFreePlan",
       "getMyHandoffGrant",
       "getMySubscription",
       "getPriceQuote",
@@ -163,6 +164,7 @@ describe("payment IDL factory", () => {
       "removeStripeRelay",
       "setBootstrapNonce",
       "stripeActivateSubscription",
+      "stripeActivateTrial",
       "stripeDowngrade",
       "stripeGrantAgentCredits",
       "stripeRecordGift",
@@ -179,7 +181,7 @@ describe("payment IDL factory", () => {
       .filter(([, sig]) => sig.mode.includes("query"))
       .map(([name]) => name)
       .sort();
-    expect(queries).toEqual(["getAllPricing", "getMyAgentCredits", "getMyHandoffGrant", "getMySubscription", "getPricing", "getSubscriptionStats", "getTierForPrincipal", "isAdminPrincipal", "isStripeConfigured", "listPendingGifts", "listStripeRelays"]);
+    expect(queries).toEqual(["getAllPricing", "getMyAgentCredits", "getMyFreePlan", "getMyHandoffGrant", "getMySubscription", "getPricing", "getSubscriptionStats", "getTierForPrincipal", "isAdminPrincipal", "isStripeConfigured", "listPendingGifts", "listStripeRelays"]);
   });
 
   it("getSubscriptionStats returns all tier breakdown fields", () => {
@@ -188,6 +190,8 @@ describe("payment IDL factory", () => {
     expect(ret).toContain("activePaid");
     expect(ret).toContain("estimatedMrrUsd");
     expect(ret).toContain("contractorPro");
+    expect(ret).toContain("trialing");
+    expect(ret).toContain("granted");
   });
 
   it("full signature snapshot", () => {

@@ -85,6 +85,12 @@ type PaymentActor = {
     expiresAtNs: bigint,
     stripeRef: string,
   ): Promise<{ ok: unknown } | { err: unknown }>;
+  stripeActivateTrial(
+    user: Principal,
+    tier: Record<string, null>,
+    trialEndsAtNs: bigint,
+    stripeRef: string,
+  ): Promise<{ ok: unknown } | { err: unknown }>;
   stripeGrantAgentCredits(
     user: Principal,
     amount: bigint,
@@ -185,6 +191,30 @@ export async function activateSubscriptionUntil(
     stripeRef,
   );
   if ("err" in result) throw new Error("Canister activation failed");
+}
+
+/**
+ * A Stripe subscription in its free trial (status `trialing`): the plan runs
+ * until the trial ends and the canister records it as a trial, so it isn't
+ * shown as renewing or counted as paying. Same reference rules as
+ * activateSubscriptionUntil ("sub:<id>:<trial end>").
+ */
+export async function activateTrialUntil(
+  principal: string,
+  tier: string,
+  trialEndSeconds: number,
+  stripeRef: string,
+): Promise<void> {
+  if (!PAID_TIERS.has(tier)) throw new Error(`Invalid tier: ${tier}`);
+  if (!PRINCIPAL_RE.test(principal)) throw new Error("Invalid principal format");
+  if (!Number.isInteger(trialEndSeconds) || trialEndSeconds <= 0) throw new Error("Invalid trial end");
+  const result = await (await getActor()).stripeActivateTrial(
+    Principal.fromText(principal),
+    { [tier]: null },
+    BigInt(trialEndSeconds) * 1_000_000_000n,
+    stripeRef,
+  );
+  if ("err" in result) throw new Error("Canister trial activation failed");
 }
 
 /**

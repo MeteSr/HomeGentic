@@ -2924,6 +2924,15 @@ exports[`payment IDL factory > full signature snapshot 1`] = `
       "nat",
     ],
   },
+  "getMyFreePlan": {
+    "args": [],
+    "mode": [
+      "query",
+    ],
+    "rets": [
+      "opt variant {Handoff; Grant; Trial}",
+    ],
+  },
   "getMyHandoffGrant": {
     "args": [],
     "mode": [
@@ -2968,7 +2977,7 @@ exports[`payment IDL factory > full signature snapshot 1`] = `
       "query",
     ],
     "rets": [
-      "record {pro:nat; total:nat; contractorPro:nat; free:nat; estimatedMrrUsd:nat; contractorFree:nat; activePaid:nat}",
+      "record {pro:nat; total:nat; contractorPro:nat; free:nat; granted:nat; trialing:nat; estimatedMrrUsd:nat; contractorFree:nat; activePaid:nat}",
     ],
   },
   "getTierForPrincipal": {
@@ -3076,6 +3085,18 @@ exports[`payment IDL factory > full signature snapshot 1`] = `
     "rets": [],
   },
   "stripeActivateSubscription": {
+    "args": [
+      "principal",
+      "variant {Pro; Free; ContractorPro; ContractorFree}",
+      "int",
+      "text",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok:record {expiresAt:int; owner:principal; createdAt:int; tier:variant {Pro; Free; ContractorPro; ContractorFree}; cancelledAt:opt int}; err:variant {Paused; InvalidInput:text; PaymentFailed:text; NotFound; NotAuthorized; RateLimited; Unavailable:text}}",
+    ],
+  },
+  "stripeActivateTrial": {
     "args": [
       "principal",
       "variant {Pro; Free; ContractorPro; ContractorFree}",

@@ -23,6 +23,7 @@ import { resolveModel, PROVIDER_JSON_ERROR } from "../provider";
 import { AnthropicProvider } from "../anthropicProvider";
 import {
   activateSubscriptionUntil,
+  activateTrialUntil,
   consumeAgentCredit,
   grantAgentCreditsOnce,
   recordGift,
@@ -52,6 +53,7 @@ import { lookupRentcast } from "./rentcast";
 import { handleBidtolist, scheduledBidtolist } from "./bidtolist";
 import { canisterReversalLedger, creditPackRef, handlePaymentReversal } from "./paymentReversals";
 import { canisterPlatformFeeLedger, settlePlatformFee, startPlatformFeeCheckout } from "./platformFee";
+import { claimTrialInvite, trialSessionParams, trialStatus, trialCardUrl } from "./trial";
 import { canisterLedger, startCardSetup, saveCardFromSession, markInvoicePaid, markPaymentIntentPaid, chargeDueFees } from "./referralFees";
 import {
   canisterPaymentLedger, handleJobPaymentEvent, startJobPayment, startPayoutOnboarding, syncPayoutAccount,
@@ -136,6 +138,8 @@ export interface Env {
   STRIPE_PRICE_CONTRACTOR_PRO_YEARLY?:  string;
   STRIPE_PRICE_CREDITS_25?:  string;
   STRIPE_PRICE_CREDITS_100?: string;
+  /** Signs the pilot's free-trial invite codes (src/trial.ts); no trials without it. */
+  TRIAL_INVITE_SECRET?: string;
   // ICP
   DFX_IDENTITY_PEM?:     string;
   /** X-1: the photo migration/sweep cron's own key (photo.addCronRelay). Unset = cron off. */
@@ -1388,7 +1392,10 @@ Rules:
     const sk = env.STRIPE_SECRET_KEY;
     if (!sk) return json({ error: "Payments are not configured" }, 500, cors);
     const principal = sessionPrincipal!;
-    const { tier, billing, successUrl, cancelUrl, gift } = await readJsonBody(request);
+    const body = await readJsonBody(request);
+    const { tier, successUrl, cancelUrl, gift, trialInvite } = body;
+    // Pro is sold yearly only, so its trial runs into the yearly price.
+    const billing = trialInvite != null && tier === "Pro" ? "Yearly" : body.billing;
     if (!isAllowedRedirectUrl(successUrl, allowedOrigins(env)) || !isAllowedRedirectUrl(cancelUrl, allowedOrigins(env))) {
       return json({ error: "successUrl/cancelUrl must be on the frontend origin" }, 400, cors);
     }
@@ -1404,6 +1411,14 @@ Rules:
     const giftCents = gift ? GIFT_PRICE_CENTS[`${tier}${billing}`] : undefined;
     const priceId = typeof tier === "string" && typeof billing === "string" ? PRICE_MAP[`${tier}${billing}`] : undefined;
     if (gift ? !giftCents : !priceId) return json({ error: "No price configured for that plan" }, 400, cors);
+    // The pilot's free trial: only with an invite the owner signed (src/trial.ts).
+    let trialId: string | null = null;
+    if (trialInvite != null) {
+      if (gift) return json({ error: "A gift can't be a free trial" }, 400, cors);
+      const claim = await claimTrialInvite(trialInvite, principal, tier, await resolveTier(principal, env), env);
+      if ("error" in claim) return json({ error: claim.error }, claim.status, cors);
+      trialId = claim.invite.id;
+    }
     try {
       const stripe  = await stripeClient(sk);
       const session = await stripe.checkout.sessions.create({
@@ -1419,11 +1434,14 @@ Rules:
               mode: "subscription",
               line_items: [{ price: priceId, quantity: 1 }],
               // Subscription metadata is what verify-subscription / the webhook read.
-              subscription_data: { metadata: { icp_principal: principal, tier, billing } },
+              ...(trialId
+                ? trialSessionParams({ icp_principal: principal, tier, billing, trial_invite: trialId })
+                : { subscription_data: { metadata: { icp_principal: principal, tier, billing } } }),
             }),
         success_url: successUrl, cancel_url: cancelUrl,
         metadata: {
           principal, icp_principal: principal, tier, billing, is_gift: gift ? "true" : "false",
+          ...(trialId && { trial_invite: trialId }),
           ...(gift && typeof gift === "object" && {
             recipient_email: meta(gift.recipientEmail), recipient_name: meta(gift.recipientName),
             sender_name: meta(gift.senderName), gift_message: meta(gift.giftMessage),
@@ -1510,6 +1528,40 @@ Rules:
       return json({ cancelled, periodEnd }, 200, cors);
     } catch (err) {
       return stripeFailure("cancel-subscription", err, cors);
+    }
+  }
+
+  // ── POST /api/stripe/trial-status ────────────────────────────────────────
+  // Settings: when the caller's free trial ends and whether Stripe has a card
+  // to carry on with then (src/trial.ts).
+  if (path === "/api/stripe/trial-status" && method === "POST") {
+    const sk = env.STRIPE_SECRET_KEY;
+    if (!sk) return json({ error: "Payments are not configured" }, 500, cors);
+    if (!PRINCIPAL_RE.test(sessionPrincipal!)) return json({ error: "Invalid principal" }, 400, cors);
+    try {
+      return json(await trialStatus(await stripeClient(sk), sessionPrincipal!), 200, cors);
+    } catch (err) {
+      return stripeFailure("trial-status", err, cors);
+    }
+  }
+
+  // ── POST /api/stripe/trial-card ──────────────────────────────────────────
+  // Settings → "Add a card": Stripe's page for adding a card to the trial, so
+  // the plan carries on at its normal price when the trial ends.
+  if (path === "/api/stripe/trial-card" && method === "POST") {
+    const sk = env.STRIPE_SECRET_KEY;
+    if (!sk) return json({ error: "Payments are not configured" }, 500, cors);
+    const { returnUrl } = await readJsonBody(request);
+    if (!isAllowedRedirectUrl(returnUrl, allowedOrigins(env))) {
+      return json({ error: "returnUrl must be on the frontend origin" }, 400, cors);
+    }
+    if (!PRINCIPAL_RE.test(sessionPrincipal!)) return json({ error: "Invalid principal" }, 400, cors);
+    try {
+      const url = await trialCardUrl(await stripeClient(sk), sessionPrincipal!, returnUrl as string);
+      if (!url) return json({ error: "No free trial on this account" }, 404, cors);
+      return json({ url }, 200, cors);
+    } catch (err) {
+      return stripeFailure("trial-card", err, cors);
     }
   }
 
@@ -1644,7 +1696,11 @@ Rules:
     try {
       const stripe   = await stripeClient(sk);
       const session  = await stripe.checkout.sessions.retrieve(sessionId);
-      if (session.payment_status !== "paid" || session.status !== "complete") {
+      // A free trial's checkout has nothing to pay yet ("no_payment_required");
+      // the subscription's own status is checked below.
+      const settled = session.payment_status === "paid"
+        || (session.payment_status === "no_payment_required" && session.mode === "subscription");
+      if (!settled || session.status !== "complete") {
         return json({ error: "Payment not complete" }, 400, cors);
       }
       const owner = session.metadata?.icp_principal ?? session.metadata?.principal ?? "";
@@ -1666,7 +1722,8 @@ Rules:
         return json({ error: "Subscription not active" }, 400, cors);
       }
       await activateFromSubscription(sub, owner, env);
-      return json({ type: "subscription", tier, billing }, 200, cors);
+      const trialEnd = sub.status === "trialing" && typeof sub.trial_end === "number" ? sub.trial_end * 1000 : undefined;
+      return json({ type: "subscription", tier, billing, ...(trialEnd && { trialEnd }) }, 200, cors);
     } catch (err) {
       return stripeFailure("verify-session", err, cors);
     }
@@ -2097,6 +2154,7 @@ const ADDRESS_ROUTES = new Set(["/api/address/suggest", "/api/address/place"]);
 const STRIPE_SESSION_ROUTES = new Set([
   "/api/stripe/create-checkout", "/api/stripe/create-subscription-intent", "/api/stripe/cancel-subscription",
   "/api/stripe/identity-session", "/api/stripe/referral-card",
+  "/api/stripe/trial-status", "/api/stripe/trial-card",
   "/api/stripe/verify-session", "/api/stripe/verify-subscription",
   "/api/stripe/create-credit-checkout", "/api/stripe/verify-credit-purchase",
   "/api/payments/payout-onboarding", "/api/payments/start", "/api/payments/platform-fee",
@@ -2218,6 +2276,14 @@ async function activateFromSubscription(sub: any, principal: string, env: Env): 
   }
   if (sub?.metadata?.icp_principal && sub.metadata.icp_principal !== principal) {
     throw new HttpError(403, "Subscription belongs to another account");
+  }
+  // A trial (nothing charged yet) runs to its trial end and is recorded as a
+  // trial; Stripe's first paid invoice comes back here as "active".
+  if (sub?.status === "trialing") {
+    const trialEnd = typeof sub.trial_end === "number" && sub.trial_end > 0 ? sub.trial_end : periodEndSeconds(sub);
+    if (!trialEnd) throw new HttpError(502, "Subscription has no trial end");
+    await activateTrialUntil(principal, tier, trialEnd, `sub:${sub.id}:${trialEnd}`);
+    return;
   }
   const end = periodEndSeconds(sub);
   if (!end) throw new HttpError(502, "Subscription has no billing period");

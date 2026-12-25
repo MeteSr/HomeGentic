@@ -37,7 +37,11 @@ export const idlFactory = ({ IDL }: any) => {
     contractorPro:   IDL.Nat,
     activePaid:      IDL.Nat,
     estimatedMrrUsd: IDL.Nat,
+    trialing:        IDL.Nat,
+    granted:         IDL.Nat,
   });
+  // Why a running paid plan is free: a Stripe trial, an admin grant or a handoff year.
+  const FreePlan = IDL.Variant({ Trial: IDL.Null, Grant: IDL.Null, Handoff: IDL.Null });
   const GiftMeta = IDL.Record({
     recipientEmail: IDL.Text,
     recipientName:  IDL.Text,
@@ -149,6 +153,7 @@ export const idlFactory = ({ IDL }: any) => {
       []
     ),
     getMyHandoffGrant: IDL.Func([], [IDL.Opt(IDL.Int)], ["query"]),
+    getMyFreePlan: IDL.Func([], [IDL.Opt(FreePlan)], ["query"]),
     listPendingGifts: IDL.Func(
       [],
       [IDL.Variant({ ok: IDL.Vec(PendingGift), err: Error })],
@@ -206,6 +211,12 @@ export const idlFactory = ({ IDL }: any) => {
       []
     ),
     stripeActivateSubscription: IDL.Func(
+      [IDL.Principal, Tier, IDL.Int, IDL.Text],
+      [IDL.Variant({ ok: Subscription, err: Error })],
+      []
+    ),
+    // Relay: a Stripe subscription in its free trial (expiry = trial end).
+    stripeActivateTrial: IDL.Func(
       [IDL.Principal, Tier, IDL.Int, IDL.Text],
       [IDL.Variant({ ok: Subscription, err: Error })],
       []

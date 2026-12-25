@@ -33,6 +33,8 @@ export default function PaymentSuccessPage() {
   const [giftToken, setGiftToken] = useState<string>("");
   const [errorMsg, setErrorMsg]   = useState<string>("");
   const [tierName, setTierName]   = useState<string>("Pro");
+  // Set when the checkout started a free trial: when it ends (ms).
+  const [trialEnd, setTrialEnd]   = useState<number | null>(null);
 
   const verifySubscription = useCallback(async () => {
     // E2E test bypass — avoids a cross-origin fetch that Playwright can't intercept reliably.
@@ -87,6 +89,7 @@ export default function PaymentSuccessPage() {
       if (mock.error) { setErrorMsg(mock.error); setState("error"); return; }
       if (mock.type === "gift") { setGiftToken(mock.giftToken); setState("gift"); return; }
       if (mock.tier) setTierName(mock.tier.replace("Contractor", "Contractor "));
+      if (mock.trialEnd) setTrialEnd(mock.trialEnd);
       setState("subscription");
       return;
     }
@@ -96,6 +99,7 @@ export default function PaymentSuccessPage() {
         setState("gift");
       } else {
         if (result.tier) setTierName(result.tier.replace("Contractor", "Contractor "));
+        if (result.trialEnd) setTrialEnd(result.trialEnd);
         setState("subscription");
       }
     }).catch((e) => {
@@ -179,6 +183,28 @@ export default function PaymentSuccessPage() {
             </p>
             <div style={UI.token}>{`${window.location.origin}/gift/redeem?token=${giftToken}`}</div>
             <Link to="/dashboard" style={UI.cta}>Go to Dashboard</Link>
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  if (trialEnd) {
+    const ends = new Date(trialEnd).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
+    return (
+      <>
+        <PageHead><title>Your Free Trial — HomeGentic</title></PageHead>
+        <div style={UI.page}>
+          <div style={UI.card}>
+            <div style={UI.icon}><CheckCircle size={40} color={V2_COLORS.blue} /></div>
+            <h1 style={UI.h1}>Your free trial has started</h1>
+            <p style={UI.body}>
+              You have {tierName} until {ends}, and nothing has been charged. To keep {tierName} after
+              that, add a card in Settings before then. Without a card, your account goes back to the
+              Free plan and your records stay.
+            </p>
+            <Link to="/dashboard" style={UI.cta}>Go to Dashboard</Link>
+            <Link to="/settings?tab=subscription" style={UI.link}>Add a card in Settings</Link>
           </div>
         </div>
       </>

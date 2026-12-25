@@ -24,6 +24,8 @@ interface PaymentActor {
   setBootstrapNonce:    (nonce: string) => Promise<void>;
   initAdmins:           (admins: object[], nonce: string) => Promise<{ ok: null } | { err: object }>;
   grantSubscription:    (p: object, tier: object) => Promise<{ ok: Subscription } | { err: object }>;
+  stripeActivateSubscription: (p: object, tier: object, expiresAt: bigint, ref: string) => Promise<{ ok: Subscription } | { err: object }>;
+  getMyFreePlan:        () => Promise<[] | [Record<string, null>]>;
   getMySubscription:    () => Promise<{ ok: Subscription } | { err: object }>;
   getSubscriptionStats: () => Promise<{
     total: bigint; free: bigint; pro: bigint; contractorFree: bigint;
@@ -109,6 +111,9 @@ describe("payment canister — upgrade persistence", () => {
   // ── 4. Estimated MRR calculation survives ───────────────────────────────────
 
   it("estimatedMrrUsd is non-zero after paid subscription and survives upgrade", async () => {
+    // An admin grant is free and doesn't count; a Stripe-paid plan does.
+    const end = BigInt(await pic.getTime()) * 1_000_000n + 31n * 86_400_000_000_000n;   // past the grant above
+    ok(await actor.stripeActivateSubscription(bobPrincipal, { ContractorPro: null }, end, `sub:sub_mrr:${end}`));
     const statsBefore = await actor.getSubscriptionStats();
     expect(Number(statsBefore.estimatedMrrUsd)).toBeGreaterThan(0);
 
@@ -116,5 +121,14 @@ describe("payment canister — upgrade persistence", () => {
 
     const statsAfter = await actor.getSubscriptionStats();
     expect(statsAfter.estimatedMrrUsd).toBe(statsBefore.estimatedMrrUsd);
+  });
+
+  // ── 5. Which plans are free survives upgrade ────────────────────────────────
+
+  it("a granted plan is still shown as free after an upgrade", async () => {
+    ok(await actor.grantSubscription(bobPrincipal, { Pro: null }));
+    expect(await actor.getMyFreePlan()).toEqual([{ Grant: null }]);
+    await pic.upgradeCanister({ canisterId, wasm: WASM });
+    expect(await actor.getMyFreePlan()).toEqual([{ Grant: null }]);
   });
 });

@@ -71,6 +71,16 @@ describe("PaymentSuccessPage — legacy session_id flow", () => {
     await waitFor(() => expect(screen.getByText(/welcome to pro/i)).toBeInTheDocument());
   });
 
+  it("a free trial says when it ends and that nothing has been charged", async () => {
+    const trialEnd = new Date(2027, 2, 25).getTime();
+    mockVerifyStripeSession.mockResolvedValue({ type: "subscription", tier: "Pro", trialEnd });
+    renderAt("/payment-success?session_id=cs_test_trial");
+    await waitFor(() => expect(screen.getByRole("heading", { name: /your free trial has started/i })).toBeInTheDocument());
+    expect(screen.getByText(new RegExp(new Date(trialEnd).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })))).toBeInTheDocument();
+    expect(screen.getByText(/nothing has been charged/i)).toBeInTheDocument();
+    expect(screen.queryByText(/your subscription is active/i)).not.toBeInTheDocument();
+  });
+
   it("renders the gift state with the token when the session is a gift", async () => {
     mockVerifyStripeSession.mockResolvedValue({ type: "gift", giftToken: "GIFT-XYZ" });
     renderAt("/payment-success?session_id=cs_test_gift");

@@ -211,6 +211,12 @@ made first.
       A second endpoint at the same URL for **connected accounts**, event
       `account.updated`.
 - [ ] Stripe Connect (Express, `transfers`), ACH Direct Debit and Identity on.
+- [ ] For the pilot's 90-day free trial (no card up front): Stripe →
+      Settings → Billing → Subscriptions and emails → turn on the reminder
+      email before a free trial ends, and → Customer portal → allow
+      customers to update payment methods (Settings' "Add a card" opens it).
+      Then set `TRIAL_INVITE_SECRET` (step 7) and make each invited person's
+      link with `scripts/ops/trial-invites.mjs`.
 - [ ] Turnstile widget allowing the web app's hostname and the Worker's
       hostname; put its site key in `TURNSTILE_SITE_KEY` in
       `agents/voice/wrangler.toml` (a PR).
@@ -249,7 +255,8 @@ turns on: [SECRETS.md → Voice Worker](SECRETS.md#voice-worker-cloudflare).
       accounts get no AI).
 - [ ] Recommended: `STRIPE_CONNECT_WEBHOOK_SECRET`, `PHOTO_CRON_IDENTITY_PEM`,
       `CANISTER_ID_MONITORING`, `RESEND_API_KEY` and `RESEND_FROM`,
-      `A2A_SIGNING_KEY`, `GOOGLE_PLACES_API_KEY`, `RENTCAST_API_KEY`.
+      `A2A_SIGNING_KEY`, `GOOGLE_PLACES_API_KEY`, `RENTCAST_API_KEY`,
+      and `TRIAL_INVITE_SECRET` for the pilot's free-trial invites.
 
 ### 8. Second Deploy Mainnet run (You start it, CI runs it)
 

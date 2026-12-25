@@ -38,6 +38,7 @@ jest.mock("../paymentCanister", () => {
     activateInCanister:        jest.fn().mockResolvedValue(undefined),
     stripeDowngradeInCanister: jest.fn().mockResolvedValue(true),
     activateSubscriptionUntil: jest.fn().mockResolvedValue(undefined),
+    activateTrialUntil:        jest.fn().mockResolvedValue(undefined),
     consumeAgentCredit:        jest.fn().mockRejectedValue(new Error("none")),
     grantAgentCreditsOnce:     jest.fn().mockResolvedValue(undefined),
     recordGift:                jest.fn().mockResolvedValue(undefined),
@@ -88,7 +89,7 @@ jest.mock("../src/offchainOutcalls", () => {
 import { describe, it, expect, beforeEach } from "@jest/globals";
 import worker from "../src/index";
 import {
-  activateInCanister, activateSubscriptionUntil, grantAgentCreditsOnce, recordGift, AlreadyConsumedError,
+  activateInCanister, activateSubscriptionUntil, activateTrialUntil, grantAgentCreditsOnce, recordGift, AlreadyConsumedError,
   stripeDowngradeInCanister,
 } from "../paymentCanister";
 import { markInvoicePaid, markPaymentIntentPaid, saveCardFromSession } from "../src/referralFees";
@@ -157,12 +158,13 @@ describe("WH.1 — before any work", () => {
 });
 
 describe("WH.2 — subscription lifecycle", () => {
-  it("an active or trialing subscription is activated until Stripe's period end, keyed by period", async () => {
+  it("an active subscription is activated until Stripe's period end, keyed by period; a trialing one as a trial", async () => {
     for (const status of ["active", "trialing"]) {
       await deliver({ type: "customer.subscription.updated", data: { object: sub({ status }) } });
     }
-    expect(activateSubscriptionUntil).toHaveBeenCalledTimes(2);
+    expect(activateSubscriptionUntil).toHaveBeenCalledTimes(1);
     expect(activateSubscriptionUntil).toHaveBeenCalledWith("user-aaa", "Pro", PERIOD_END, `sub:sub_1:${PERIOD_END}`);
+    expect(activateTrialUntil).toHaveBeenCalledWith("user-aaa", "Pro", PERIOD_END, `sub:sub_1:${PERIOD_END}`);
   });
 
   it("reads the period end from the subscription item on newer API versions", async () => {

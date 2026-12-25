@@ -64,11 +64,15 @@ export type PricingInfo = {
   photosPerJob: bigint;
 };
 
+export type FreePlan = { Handoff: null } | { Grant: null } | { Trial: null };
+
 export type SubscriptionStats = {
   pro: bigint;
   total: bigint;
   contractorPro: bigint;
   free: bigint;
+  granted: bigint;
+  trialing: bigint;
   estimatedMrrUsd: bigint;
   contractorFree: bigint;
   activePaid: bigint;
@@ -101,6 +105,7 @@ export interface _SERVICE {
   >;
   getAllPricing: ActorMethod<[], PricingInfo[]>;
   getMyAgentCredits: ActorMethod<[], bigint>;
+  getMyFreePlan: ActorMethod<[], [] | [FreePlan]>;
   getMyHandoffGrant: ActorMethod<[], [] | [bigint]>;
   getMySubscription: ActorMethod<[], { ok: Subscription } | { err: Error }>;
   getPriceQuote: ActorMethod<[Tier], { ok: bigint } | { err: Error }>;
@@ -118,6 +123,7 @@ export interface _SERVICE {
   removeStripeRelay: ActorMethod<[Principal], { ok: null } | { err: Error }>;
   setBootstrapNonce: ActorMethod<[string], undefined>;
   stripeActivateSubscription: ActorMethod<[Principal, Tier, bigint, string], { ok: Subscription } | { err: Error }>;
+  stripeActivateTrial: ActorMethod<[Principal, Tier, bigint, string], { ok: Subscription } | { err: Error }>;
   stripeDowngrade: ActorMethod<[Principal, string], { ok: boolean } | { err: Error }>;
   stripeGrantAgentCredits: ActorMethod<[Principal, bigint, string], { ok: bigint } | { err: Error }>;
   stripeRecordGift: ActorMethod<[string, Tier, BillingPeriod, GiftMeta], { ok: null } | { err: Error }>;
