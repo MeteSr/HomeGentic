@@ -515,6 +515,7 @@ describe("listing IDL factory", () => {
       "acceptFsboOffer",
       "acceptProposal",
       "activateFsboListing",
+      "addBidStatusReader",
       "addListingPhoto",
       "addNotifier",
       "addPanorama",
@@ -548,12 +549,15 @@ describe("listing IDL factory", () => {
       "isFsboScoreHidden",
       "listActiveFsboListings",
       "listActiveFsboListingsPage",
+      "liveAuctionCount",
       "logFsboOffer",
       "markListingFeePaid",
       "postMessage",
       "propertyTransferred",
       "rejectFsboOffer",
+      "relayGetProposalStatuses",
       "relayRequestShowing",
+      "removeBidStatusReader",
       "removeListingPhoto",
       "removeNotifier",
       "removePanorama",
@@ -608,6 +612,8 @@ describe("listing IDL factory", () => {
       "isFsboScoreHidden",
       "listActiveFsboListings",
       "listActiveFsboListingsPage",
+      "liveAuctionCount",
+      "relayGetProposalStatuses",
     ]);
   });
 

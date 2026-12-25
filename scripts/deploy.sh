@@ -4,6 +4,7 @@ set -euo pipefail
 DEPLOY_SCRIPT_VERSION="1.13.0"
 ENV=${1:-local}
 source scripts/lib/module-hash.sh   # verify_module_hashes (run from the repo root)
+source scripts/lib/live-auctions.sh # live_auction_guard
 
 echo "============================================"
 echo "  HomeGentic — Deployment ($ENV) v${DEPLOY_SCRIPT_VERSION}"
@@ -532,6 +533,15 @@ print(sum(1 for v in d.values() if isinstance(v,dict) and v.get(os.environ['ENV'
     exit 1
   fi
 
+  # Bid to List bids stay sealed from whoever deploys: on mainnet, listing's
+  # code doesn't change while auctions are live without the operator's say-so.
+  echo ""
+  echo "▶ Checking for live Bid to List auctions..."
+  if ! live_auction_guard "$ENV"; then
+    rm -rf "$LOG_DIR"
+    exit 1
+  fi
+
   # Phase 3: Install canisters sequentially
   echo ""
   echo "▶ Phase 3/3 — Installing canisters..."
@@ -955,6 +965,14 @@ if [ -n "${VOICE_WORKER_PRINCIPAL:-}" ]; then
   grant quote addPaymentRelay "$VOICE_WORKER_PRINCIPAL" "Letting the voice Worker open in-app payments to contractors and record Stripe events"
   grant property addIdentityRelay "$VOICE_WORKER_PRINCIPAL" "Letting the voice Worker record Stripe Identity results"
   grant listing addShowingRelay "$VOICE_WORKER_PRINCIPAL" "Letting the voice Worker file buyers' FSBO showing requests"
+fi
+# BIDTOLIST_WORKER_PRINCIPAL — the identity of the voice Worker's
+# BIDTOLIST_IDENTITY_SEED (the Bid to List email routes). A bid reader sees who
+# bid and each bid's status, never the terms; it is not an admin. If an older
+# setup made it a listing admin, remove that by hand:
+# icp canister call listing removeAdmin '(principal "<it>")'.
+if [ -n "${BIDTOLIST_WORKER_PRINCIPAL:-}" ]; then
+  grant listing addBidStatusReader "$BIDTOLIST_WORKER_PRINCIPAL" "Letting the Bid to List email routes read bid statuses"
 fi
 # CD-23 (cycle-drain audit 2026-12-16): once the Worker has its R2 photo
 # bucket, the apps upload off-chain, so turn on-chain uploads (bytes in the

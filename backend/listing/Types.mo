@@ -126,6 +126,17 @@ module {
     createdAt : Time.Time
   };
 
+  /// A bid without its terms: what the email Worker needs to decide who to
+  /// mail (relayGetProposalStatuses).
+  public type ProposalStatusView = {
+    id : Text;
+    requestId : Text;
+    letter : Text;
+    agentId : Principal;
+    status : ProposalStatus;
+    createdAt : Time.Time
+  };
+
   /// What a homeowner (pre-award) or a non-bidding agent may see: letter, no name.
   public type MaskedProposal = {
     id : Text;
@@ -287,7 +298,10 @@ module {
     var maxUpdatesPerMin : Nat;
     var adminInitialized : Bool;
     var adminListEntries : [Principal];
-    var bootstrapNonce : ?Text
+    var bootstrapNonce : ?Text;
+    /// The Bid to List email Worker: reads bid ids, bidders and statuses
+    /// (relayGetProposalStatuses) and the request it mails about, never terms.
+    var bidStatusReaderEntries : [Principal]
   };
 
   /// Stored values the mixins read and change (main.mo passes the record to each).

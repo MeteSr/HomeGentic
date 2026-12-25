@@ -176,6 +176,7 @@ exports[`Candid contract snapshots — method arity > listing 1`] = `
 "acceptFsboOffer(2) -> (1)
 acceptProposal(1) -> (1)
 activateFsboListing(1) -> (1)
+addBidStatusReader(1) -> (1)
 addListingPhoto(2) -> (1)
 addNotifier(1) -> (1)
 addPanorama(3) -> (1)
@@ -209,12 +210,15 @@ getThread(1) -> (1) [query]
 isFsboScoreHidden(1) -> (1) [query]
 listActiveFsboListings(0) -> (1) [query]
 listActiveFsboListingsPage(2) -> (1) [query]
+liveAuctionCount(0) -> (1) [query]
 logFsboOffer(2) -> (1)
 markListingFeePaid(2) -> (1)
 postMessage(3) -> (1)
 propertyTransferred(2) -> (1)
 rejectFsboOffer(2) -> (1)
+relayGetProposalStatuses(1) -> (1) [query]
 relayRequestShowing(5) -> (1)
+removeBidStatusReader(1) -> (1)
 removeListingPhoto(2) -> (1)
 removeNotifier(1) -> (1)
 removePanorama(2) -> (1)

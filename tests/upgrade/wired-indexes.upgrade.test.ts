@@ -88,7 +88,7 @@ describe(
         myBidRequests: await as("listing", owner).getMyBidRequests(),
         openBidReqs: await as("listing", agent).getOpenBidRequests(),
         myProposals: await as("listing", agent).getMyProposals(),
-        proposals: await as("listing", admin).getProposalsForRequest(bidRequestId),
+        proposals: await as("listing", agent).getProposalsForRequest(bidRequestId),
         agentReviews: await as("agent", other).getReviews(agent.getPrincipal()),
         feeForRequest: d.has("fee", "getFeeForRequest") ? await as("fee", admin).getFeeForRequest(bidRequestId) : null,
         proReviews: await as("contractor", other).getReviewsForContractor(pro.getPrincipal()),

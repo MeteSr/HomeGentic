@@ -40,13 +40,15 @@ mixin (
   toMasked : (Types.ListingProposal, Principal, Bool) -> Types.MaskedProposal,
   LETTERS : [Text],
   MAX_PROPOSALS_PER_REQUEST : Nat,
-  scrubbed : Text -> Text
+  scrubbed : Text -> Text,
+  isBidStatusReader : Principal -> Bool
 ) {
   // ─── Agent: Proposal Lifecycle ────────────────────────────────────────────────
 
   /// Submit a sealed proposal for an open bid request. Agent identity is
   /// resolved server-side from the agent canister — never trusted from the
-  /// caller — so a bidder cannot spoof a display name.
+  /// caller — so a bidder cannot spoof a display name. An admin account can't
+  /// bid: admins run the marketplace, and bid from a separate agent account.
   public shared (msg) func submitProposal(
     requestId : Text,
     commissionBps : Nat,
@@ -60,6 +62,9 @@ mixin (
     coverLetter : Text
   ) : async Result.Result<Types.ListingProposal, Types.Error> {
     switch requireActive(msg.caller) { case #err(e) { return #err(e) } case _ {} };
+    if isAdmin(msg.caller) {
+      return #err(#InvalidInput("Admin accounts can't bid. Bid from a separate agent account."))
+    };
 
     // M6: bound proposal free text.
     if tooLong(cmaSummary, MAX_LONG_TEXT) { return #err(#InvalidInput("cmaSummary too long")) };
@@ -169,19 +174,16 @@ mixin (
   };
 
   /// Sealed until three bids are in or the window closes (invariant 02) — for
-  /// the homeowner. Agents only ever see their own proposal (invariant 03),
-  /// regardless of reveal state. Identity stays masked (letters, not names)
-  /// until feePaid — invariant 04.
+  /// the homeowner. Everyone else, admins included, only ever sees their own
+  /// proposal (invariant 03), regardless of reveal state. Identity stays
+  /// masked (letters, not names) until feePaid — invariant 04.
   public query (msg) func getProposalsForRequest(requestId : Text) : async [Types.MaskedProposal] {
     switch requests.get(requestId) {
       case null { [] }
       case ?req {
         let all = proposalsFor(requestId);
-        let admin = isAdmin(msg.caller);
         let isHomeowner = req.homeowner == msg.caller;
         let unmasked = req.feePaid; // identity release trigger — settled payment only
-
-        if admin { return Array.values(all).map(func(p) { toMasked(p, msg.caller, unmasked) }).toArray() };
 
         if isHomeowner {
           let sealed = all.size() < SEAL_REVEAL_COUNT and Time.now() < req.bidDeadline;
@@ -189,7 +191,7 @@ mixin (
           return Array.values(all).map(func(p) { toMasked(p, msg.caller, unmasked) }).toArray()
         };
 
-        // Any other caller (a bidding agent): only their own proposal, always.
+        // Any other caller (a bidding agent, an admin): only their own proposal, always.
         switch all.find(func(p) { p.agentId == msg.caller }) {
           case null { [] }
           case ?mine { [toMasked(mine, msg.caller, unmasked)] }
@@ -209,6 +211,16 @@ mixin (
         #ok({ count; sealed = count < SEAL_REVEAL_COUNT and Time.now() < req.bidDeadline })
       }
     }
+  };
+
+  /// The Bid to List email Worker's view of a request's bids: who bid and
+  /// where each bid stands, never its terms. Its reader role only.
+  public query (msg) func relayGetProposalStatuses(requestId : Text) : async Result.Result<[Types.ProposalStatusView], Types.Error> {
+    if not isBidStatusReader(msg.caller) { return #err(#NotAuthorized) };
+    if not requests.containsKey(requestId) { return #err(#NotFound) };
+    #ok(proposalsFor(requestId).map(func(p : Types.ListingProposal) : Types.ProposalStatusView {
+      { id = p.id; requestId = p.requestId; letter = p.letter; agentId = p.agentId; status = p.status; createdAt = p.createdAt }
+    }))
   };
 
   public query (msg) func getMyProposals() : async [Types.ListingProposal] {
