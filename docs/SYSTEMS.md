@@ -1278,12 +1278,17 @@ Response headers: `X-Agent-Calls-Used`, `X-Agent-Calls-Limit` — used by the UI
 **`POST /api/payments/payout-onboarding`** — Contractor: Stripe Connect Express account (made once, recorded with `quote.relaySetPayoutAccount`) and a hosted onboarding link
 **`POST /api/payments/start`** — Homeowner: Stripe Checkout for an accepted quote, by bank (the bid) or card (the card price); destination charge to the contractor, HomeGentic keeps the referral fee and card fee
 
+**`POST /api/stripe/trial-status`** — When the caller's free trial ends and whether a card is on file (Settings)
+**`POST /api/stripe/trial-card`** — Stripe customer-portal link for adding a card to the caller's free trial
+
+**Pilot free trial** (`src/trial.ts`, `packages/shared/src/trialInvite.ts`): `create-checkout` with a `trialInvite` code the owner signed (`TRIAL_INVITE_SECRET`, codes from `scripts/ops/trial-invites.mjs`) starts a 90-day Stripe trial on the normal price with `payment_method_collection: if_required` and `trial_settings.end_behavior.missing_payment_method: cancel`. One account per code and one trial per account (KV). A `trialing` subscription is recorded with `payment.stripeActivateTrial` (shown as a trial, not counted as paying); the first paid invoice goes through `stripeActivateSubscription`; a trial that ends with no card is cancelled by Stripe and `customer.subscription.deleted` drops the account to Free.
+
 **`POST /api/stripe/webhook`** — Stripe lifecycle events (raw body; HMAC signature required)
 
 | Event | Action |
 |-------|--------|
 | `customer.subscription.deleted` | Revert principal to Free |
-| `customer.subscription.updated` | Revert if cancelled |
+| `customer.subscription.updated` | Revert if cancelled; `trialing` records a free trial, `active` a paid plan |
 | `invoice.payment_failed` | Revert to Free |
 | `invoice.payment_succeeded` | Activate tier |
 | `checkout.session.completed` (job payment) | Paid (card) or Processing (bank, until it clears) |

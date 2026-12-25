@@ -35,6 +35,11 @@ actor Payment {
 
   public type Error = Errors.Common or { #PaymentFailed : Text };
 
+  /// Why a running paid plan costs its owner nothing: a Stripe free trial
+  /// with no charge yet, an admin's grant, or the free year a buyer gets for
+  /// accepting a home's record. A plan someone paid for has no entry.
+  public type FreePlan = { #Trial; #Grant; #Handoff };
+
   public type BillingPeriod = { #Monthly; #Yearly };
 
   public type GiftMeta = {
@@ -91,8 +96,14 @@ actor Payment {
     pro : Nat;
     contractorFree : Nat;
     contractorPro : Nat;
+    /// Running plans someone paid for (trials, grants and handoff years left out).
     activePaid : Nat;
-    estimatedMrrUsd : Nat
+    /// From running paid plans only.
+    estimatedMrrUsd : Nat;
+    /// Running Stripe free trials.
+    trialing : Nat;
+    /// Running admin grants and handoff years.
+    granted : Nat
   };
 
   public type PricingInfo = {
@@ -298,6 +309,7 @@ actor Payment {
       #getAllPricing : Any;
       #getMetrics : Any;
       #getMyAgentCredits : Any;
+      #getMyFreePlan : Any;
       #getMyHandoffGrant : Any;
       #getMySubscription : Any;
       #getPriceQuote : Any;
@@ -321,6 +333,7 @@ actor Payment {
       #setBootstrapNonce : Any;
       #setUpdateRateLimit : Any;
       #stripeActivateSubscription : Any;
+      #stripeActivateTrial : Any;
       #stripeDowngrade : Any;
       #stripeGrantAgentCredits : Any;
       #stripeRecordGift : Any;
@@ -336,7 +349,7 @@ actor Payment {
     // one would run on every replica at our expense, so it is refused here.
     switch msg {
       case (#getTrustedCanisters _ or #isAdminPrincipal _ or #listStripeRelays _
-        or #isStripeConfigured _ or #getMyHandoffGrant _ or #listPendingGifts _
+        or #isStripeConfigured _ or #getMyHandoffGrant _ or #getMyFreePlan _ or #listPendingGifts _
         or #getMySubscription _ or #getPricing _ or #getAllPricing _ or #getSubscriptionStats _
         or #getMetrics _ or #getTierForPrincipal _ or #getMyAgentCredits _) { return false }
       case _ {}
@@ -348,7 +361,7 @@ actor Payment {
     // for the rest (scripts/ci/inspect-gate.mjs sorts them by parameter type).
     let max = switch msg {
       case (#initAdmins _ or #configureStripe _ or #createStripeCheckoutSession _
-        or #stripeRecordGift _ or #stripeActivateSubscription _ or #stripeGrantAgentCredits _
+        or #stripeRecordGift _ or #stripeActivateSubscription _ or #stripeActivateTrial _ or #stripeGrantAgentCredits _
         or #stripeRevokeAgentCredits _) { Inspect.MAX_ARG_BYTES }
       case _ { Inspect.MAX_SMALL_ARG_BYTES }
     };
@@ -384,6 +397,9 @@ actor Payment {
   /// handoff years and admin grants are never wiped by an old subscription's
   /// cancellation or failed card. New stable var, inline initializer.
   private let stripeSource : Map.Map<Principal, Text>;
+  /// The plans in `subscriptions` that nobody paid for, and why (FreePlan).
+  /// Every write to `subscriptions` sets or clears its entry.
+  private let freePlans : Map.Map<Principal, FreePlan>;
 
   private let pendingGifts : Map.Map<Text, PendingGift>; // key = giftToken
   /// Free Pro year for a buyer who accepts a home's record at closing
@@ -706,6 +722,7 @@ actor Payment {
         };
         subscriptions.add(msg.caller, sub);
         stripeSource.remove(msg.caller); // X-2: no longer Stripe's plan
+        freePlans.remove(msg.caller); // someone paid for the gift
         // Mark redeemed BEFORE the first await so concurrent calls see the guard
         // and return #err(#InvalidInput) instead of granting a second subscription.
         pendingGifts.add(giftToken, {
@@ -750,6 +767,7 @@ actor Payment {
     };
     subscriptions.add(buyer, sub);
     stripeSource.remove(buyer); // X-2
+    freePlans.add(buyer, #Handoff);
     handoffGrantsByBuyer.add(buyer, now);
     handoffGrantsByProperty.add(propertyId, now);
     try { await auditLog("HandoffYearGranted", ?buyer, "property=" # propertyId) } catch _ { Debug.print("[payment] fire-and-forget call failed") };
@@ -885,6 +903,7 @@ actor Payment {
     };
     subscriptions.add(caller, sub);
     stripeSource.remove(caller); // X-2: paid in ICP, not Stripe's plan
+    freePlans.remove(caller); // paid in ICP (or moved to a free tier)
     #ok(sub)
   };
 
@@ -926,6 +945,7 @@ actor Payment {
     };
     subscriptions.add(userPrincipal, sub);
     stripeSource.remove(userPrincipal); // X-2: a downgrade or an admin's plan
+    freePlans.remove(userPrincipal);
     try { await auditLog("TierActivated", ?userPrincipal, "months=" # months.toText() # " caller=" # msg.caller.toText()) } catch _ { Debug.print("[payment] fire-and-forget call failed") };
     #ok(sub)
   };
@@ -942,7 +962,34 @@ actor Payment {
     expiresAt : Int,
     stripeRef : Text,
   ) : async Result.Result<Subscription, Error> {
-    if not isAdminOrRelay(msg.caller) { return #err(#NotAuthorized) };
+    await* activateStripePlan(msg.caller, userPrincipal, tier, expiresAt, stripeRef, false)
+  };
+
+  /// A Stripe subscription in its free trial (`trialing`, nothing charged
+  /// yet): the same as stripeActivateSubscription with `expiresAt` = the
+  /// trial's end, except the plan is recorded as a trial (getMyFreePlan,
+  /// getSubscriptionStats). Stripe's first paid invoice then comes through
+  /// stripeActivateSubscription and makes it a paid plan; a trial that ends
+  /// with no card is cancelled by Stripe and ends through stripeDowngrade.
+  /// Admin or Stripe relay only.
+  public shared (msg) func stripeActivateTrial(
+    userPrincipal : Principal,
+    tier : Tier,
+    trialEndsAt : Int,
+    stripeRef : Text,
+  ) : async Result.Result<Subscription, Error> {
+    await* activateStripePlan(msg.caller, userPrincipal, tier, trialEndsAt, stripeRef, true)
+  };
+
+  private func activateStripePlan(
+    caller : Principal,
+    userPrincipal : Principal,
+    tier : Tier,
+    expiresAt : Int,
+    stripeRef : Text,
+    trial : Bool,
+  ) : async* Result.Result<Subscription, Error> {
+    if not isAdminOrRelay(caller) { return #err(#NotAuthorized) };
     switch tier {
       case #Pro or #ContractorPro {}
       case _ { return #err(#InvalidInput("paid tier required")) }
@@ -983,9 +1030,11 @@ actor Payment {
       switch subscriptionIdOf(stripeRef) {
         case ?id { stripeSource.add(userPrincipal, id) }
         case null { stripeSource.remove(userPrincipal) }
-      }
+      };
+      if trial { freePlans.add(userPrincipal, #Trial) } else { freePlans.remove(userPrincipal) }
     };
-    try { await auditLog("TierActivated", ?userPrincipal, "ref=" # stripeRef # " caller=" # msg.caller.toText()) } catch _ { Debug.print("[payment] fire-and-forget call failed") };
+    let event = if trial { "TrialActivated" } else { "TierActivated" };
+    try { await auditLog(event, ?userPrincipal, "ref=" # stripeRef # " caller=" # caller.toText()) } catch _ { Debug.print("[payment] fire-and-forget call failed") };
     #ok(sub)
   };
 
@@ -1011,12 +1060,14 @@ actor Payment {
     };
     subscriptions.add(userPrincipal, { owner = userPrincipal; tier = free; expiresAt = now; createdAt = now; cancelledAt = null });
     stripeSource.remove(userPrincipal);
+    freePlans.remove(userPrincipal);
     try { await auditLog("StripeDowngrade", ?userPrincipal, "sub=" # subscriptionId # " caller=" # msg.caller.toText()) } catch _ { Debug.print("[payment] fire-and-forget call failed") };
     #ok(true)
   };
 
-  /// Admin helper: grant a subscription without payment.
-  /// Use for local development, support tickets, and trials.
+  /// Admin helper: grant a subscription without payment (Pro 365 days,
+  /// ContractorPro 30). Use for local development and support tickets; the
+  /// pilot's free trials are Stripe trials (stripeActivateTrial).
   public shared (msg) func grantSubscription(principal : Principal, tier : Tier) : async Result.Result<Subscription, Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     let durationNs : Int = switch tier {
@@ -1034,8 +1085,25 @@ actor Payment {
     };
     subscriptions.add(principal, sub);
     stripeSource.remove(principal); // X-2
+    if durationNs == 0 { freePlans.remove(principal) } else { freePlans.add(principal, #Grant) };
     try { await auditLog("TierGranted", ?principal, "caller=" # msg.caller.toText()) } catch _ { Debug.print("[payment] fire-and-forget call failed") };
     #ok(sub)
+  };
+
+  /// Why the caller's running plan is free (a trial, a grant or a handoff
+  /// year), or null for a plan someone paid for, a free tier or no plan.
+  public query (msg) func getMyFreePlan() : async ?FreePlan {
+    switch (subscriptions.get(msg.caller), freePlans.get(msg.caller)) {
+      case (?s, ?kind) { if isPaidAndRunning(s, Time.now()) { ?kind } else { null } }
+      case _ { null }
+    }
+  };
+
+  private func isPaidAndRunning(s : Subscription, now : Int) : Bool {
+    switch s.tier {
+      case #Free or #ContractorFree { false }
+      case #Pro or #ContractorPro { s.expiresAt == 0 or s.expiresAt > now }
+    }
   };
 
   public query (msg) func getMySubscription() : async Result.Result<Subscription, Error> {
@@ -1099,15 +1167,26 @@ actor Payment {
     var pro = 0;
     var contractorFree = 0;
     var contractorPro = 0;
-    var activePaid = 0;
+    var paidPro = 0;
+    var paidContractorPro = 0;
+    var trialing = 0;
+    var granted = 0;
 
-    for sub in subscriptions.values() {
-      let isActive = sub.expiresAt == 0 or sub.expiresAt > now;
+    for (owner, sub) in subscriptions.entries() {
       switch sub.tier {
         case #Free { free += 1 }
-        case #Pro { pro += 1; if isActive { activePaid += 1 } }
+        case #Pro { pro += 1 }
         case #ContractorFree { contractorFree += 1 }
-        case #ContractorPro { contractorPro += 1; if isActive { activePaid += 1 } }
+        case #ContractorPro { contractorPro += 1 }
+      };
+      if isPaidAndRunning(sub, now) {
+        switch (freePlans.get(owner), sub.tier) {
+          case (?#Trial, _) { trialing += 1 }
+          case (?#Grant, _) or (?#Handoff, _) { granted += 1 }
+          case (null, #Pro) { paidPro += 1 }
+          case (null, #ContractorPro) { paidContractorPro += 1 }
+          case (null, #Free) or (null, #ContractorFree) {}
+        }
       }
     };
 
@@ -1117,21 +1196,19 @@ actor Payment {
       pro;
       contractorFree;
       contractorPro;
-      activePaid;
+      activePaid = paidPro + paidContractorPro;
       // Pro is billed yearly, ContractorPro monthly.
-      estimatedMrrUsd = pro * priceUsd(#Pro) / 12 + contractorPro * priceUsd(#ContractorPro)
+      estimatedMrrUsd = paidPro * priceUsd(#Pro) / 12 + paidContractorPro * priceUsd(#ContractorPro);
+      trialing;
+      granted
     }
   };
 
   public query func getMetrics() : async Metrics {
     let now = Time.now();
     var activePaid = 0;
-    for sub in subscriptions.values() {
-      let isActive = sub.expiresAt == 0 or sub.expiresAt > now;
-      switch sub.tier {
-        case #Free or #ContractorFree {}
-        case _ { if isActive { activePaid += 1 } }
-      }
+    for (owner, sub) in subscriptions.entries() {
+      if isPaidAndRunning(sub, now) and not freePlans.containsKey(owner) { activePaid += 1 }
     };
     {
       totalSubscriptions = subscriptions.size();

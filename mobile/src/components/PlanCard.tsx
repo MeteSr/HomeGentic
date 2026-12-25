@@ -10,7 +10,10 @@ const DATE = { month: "short", day: "numeric", year: "numeric" } as const;
 
 /** The grey line under the plan name. */
 export function planUsage(app: Pick<AppData, "contractor" | "pro" | "properties" | "limits" | "subscription" | "usage">): string {
+  const sub = app.subscription;
+  const freeUntil = app.pro && sub?.freePlan && sub.expiresAt ? new Date(sub.expiresAt).toLocaleDateString("en-US", DATE) : null;
   if (app.contractor) {
+    if (freeUntil) return sub!.freePlan === "Trial" ? `Free trial ends ${freeUntil}` : `Free until ${freeUntil}`;
     return app.pro ? "$40 a month · billed on homegentic.app" : "3% per winning bid, $20 minimum";
   }
   const n = app.properties.length;
@@ -18,6 +21,7 @@ export function planUsage(app: Pick<AppData, "contractor" | "pro" | "properties"
   if (app.pro) {
     const exp = app.subscription?.expiresAt;
     if (!exp) return props;
+    if (freeUntil) return `${props} · ${sub!.freePlan === "Trial" ? "free trial ends" : "free until"} ${freeUntil}`;
     const when = new Date(exp).toLocaleDateString("en-US", DATE);
     return `${props} · ${app.subscription?.cancelled ? "ends" : "renews"} ${when}`;
   }

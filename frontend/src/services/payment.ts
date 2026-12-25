@@ -21,6 +21,10 @@ const VOICE_AGENT_URL     = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "h
 import type { PlanTier, BillingCycle, GiftMeta, Plan } from "./planConstants";
 export type { PlanTier, BillingCycle, GiftMeta } from "./planConstants";
 import { PLANS } from "./planConstants";
+
+/** Why a running paid plan is free (payment canister FreePlan). */
+export type FreePlan = "Trial" | "Grant" | "Handoff";
+export type TrialStatus = { trialing: false } | { trialing: true; trialEnd: number; hasCard: boolean };
 import type { _SERVICE as PaymentCanister } from "@homegentic/shared/types/payment";
 import { variant, canisterError } from "./candid";
 import { e2eMock, hasE2eMock } from "@/utils/e2eMock";
@@ -254,7 +258,7 @@ export const paymentService = {
    */
   async verifyStripeSession(
     sessionId: string,
-  ): Promise<{ type: "subscription"; tier?: string; billing?: string } | { type: "gift"; giftToken: string }> {
+  ): Promise<{ type: "subscription"; tier?: string; billing?: string; trialEnd?: number } | { type: "gift"; giftToken: string }> {
     // M-6: verified by the voice Worker, which activates the subscription (or
     // registers the gift) in the payment canister through its relay role.
     const resp = await voiceAgentFetch(`${VOICE_AGENT_URL}/api/stripe/verify-session`, {
@@ -263,7 +267,64 @@ export const paymentService = {
     });
     const data = await resp.json();
     if (!resp.ok) throw new Error(data.error ?? "Verification failed");
-    return data as { type: "subscription"; tier?: string; billing?: string } | { type: "gift"; giftToken: string };
+    // trialEnd (ms) is set when the checkout started a free trial.
+    return data as { type: "subscription"; tier?: string; billing?: string; trialEnd?: number } | { type: "gift"; giftToken: string };
+  },
+
+  // ── Free trials and other free plans ──────────────────────────────────────
+
+  /**
+   * Why the caller's running paid plan is free: a Stripe free trial, an
+   * admin's grant or a handoff year; null for a paid plan or no plan.
+   * E2E: window.__e2e_free_plan.
+   */
+  async getMyFreePlan(): Promise<FreePlan | null> {
+    if (hasE2eMock("free_plan")) return e2eMock<FreePlan | null>("free_plan") ?? null;
+    if (!PAYMENT_CANISTER_ID) return null;
+    const r = await (await getActor()).getMyFreePlan();
+    return r.length ? (Object.keys(r[0])[0] as FreePlan) : null;
+  },
+
+  /**
+   * Start the pilot's 90-day free trial with an invite code: Stripe checkout
+   * on the plan's normal price, no card needed. Pro is sold yearly only.
+   */
+  async startTrialCheckout(tier: "Pro" | "ContractorPro", code: string): Promise<void> {
+    const origin = window.location.origin;
+    const body = {
+      tier, billing: tier === "Pro" ? "Yearly" : "Monthly", trialInvite: code,
+      successUrl: `${origin}/payment-success?session_id={CHECKOUT_SESSION_ID}`,
+      cancelUrl:  `${origin}/trial?code=${encodeURIComponent(code)}`,
+    };
+    const resp = await voiceAgentFetch(`${VOICE_AGENT_URL}/api/stripe/create-checkout`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error ?? "The free trial couldn't be started");
+    window.location.href = data.url;
+  },
+
+  /** When the caller's free trial ends (ms) and whether Stripe has a card for after. E2E: window.__e2e_trial_status. */
+  async getTrialStatus(): Promise<TrialStatus> {
+    const mock = e2eMock<TrialStatus>("trial_status");
+    if (mock) return mock;
+    const resp = await voiceAgentFetch(`${VOICE_AGENT_URL}/api/stripe/trial-status`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+    });
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error ?? "Couldn't read the free trial");
+    return data as TrialStatus;
+  },
+
+  /** Go to Stripe's page for adding a card to the free trial; it comes back to Settings. */
+  async openTrialCard(): Promise<void> {
+    const resp = await voiceAgentFetch(`${VOICE_AGENT_URL}/api/stripe/trial-card`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ returnUrl: `${window.location.origin}/settings?tab=subscription` }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error ?? "Couldn't open the card page");
+    window.location.href = data.url;
   },
 
   /** Redeem a pending gift using the token emailed to the recipient. */

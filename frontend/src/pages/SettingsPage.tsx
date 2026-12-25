@@ -24,6 +24,8 @@ import { useAuthStore } from "@/store/authStore";
 import toast from "react-hot-toast";
 import UpgradeModal from "@/components/UpgradeModal";
 import ContractorBillingPanel from "@/components/ContractorBillingPanel";
+import FreePlanNotice, { planStatusLine } from "@/components/FreePlanNotice";
+import type { FreePlan } from "@/services/payment";
 import { PayoutSetupBox } from "@/components/JobPaymentPanels";
 import { V2_COLORS, V2_FONTS, V2_RADIUS } from "@/theme";
 import { useBreakpoint } from "@/hooks/useBreakpoint";
@@ -210,6 +212,8 @@ function SubscriptionTab({ profile }: { profile: any }) {
   const [tier,             setTier]             = useState<PlanTier>(cachedTier ?? (profile?.role === "Contractor" ? "ContractorPro" : "Free"));
   const [expiresAt,        setExpiresAt]        = useState<number | null>(null);
   const [cancelledAt,      setCancelledAt]      = useState<number | null>(null);
+  // A free trial, admin grant or handoff year: nothing renews or is charged yet.
+  const [freePlan,         setFreePlan]         = useState<FreePlan | null>(null);
   const [subLoaded,        setSubLoaded]        = useState(cachedTier !== null);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [cancelStep,       setCancelStep]       = useState<"idle" | "confirm" | "loading" | "done">("idle");
@@ -224,7 +228,10 @@ function SubscriptionTab({ profile }: { profile: any }) {
         setCancelStep("done");
       }
     }).catch((e) => console.error("[SettingsPage] subscription load failed:", e)).finally(() => setSubLoaded(true));
+    Promise.resolve().then(() => paymentService.getMyFreePlan()).then(setFreePlan)
+      .catch((e) => console.error("[SettingsPage] free plan load failed:", e));
   }, []);
+  const freeRunning = freePlan !== null && !!expiresAt && expiresAt > Date.now();
 
   const currentPlan = PLANS.find((p) => p.tier === tier) ?? PLANS[0];
   const isPaid      = tier !== "Free" && tier !== "ContractorFree";
@@ -253,9 +260,10 @@ function SubscriptionTab({ profile }: { profile: any }) {
 
       {profile?.role === "Contractor" ? (
         <>
+          {freeRunning && <FreePlanNotice kind={freePlan!} tier={tier} expiresAt={expiresAt} />}
           <ContractorBillingPanel
             tier={tier === "ContractorPro" ? "ContractorPro" : "ContractorFree"}
-            renewDate={expiresAt ? new Date(expiresAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : null}
+            renewDate={expiresAt && !freeRunning ? new Date(expiresAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : null}
             onUpgradeClick={() => setShowUpgradeModal(true)}
             onCancelClick={() => setCancelStep("confirm")}
           />
@@ -294,15 +302,10 @@ function SubscriptionTab({ profile }: { profile: any }) {
           <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", marginBottom: "0.75rem" }}>
             <Badge variant="info" size="lg">{tier}</Badge>
             <span style={{ fontFamily: V2_FONTS.body, fontSize: "0.875rem", color: expiresAt && expiresAt < Date.now() ? V2_COLORS.coral : cancelledAt ? V2_COLORS.coral : V2_COLORS.muted }}>
-              {expiresAt && expiresAt < Date.now()
-                ? "Expired"
-                : cancelledAt
-                  ? `Cancelled — access ends ${new Date(expiresAt!).toLocaleDateString()}`
-                  : expiresAt
-                    ? `Renews ${new Date(expiresAt).toLocaleDateString()}`
-                    : "Active subscription"}
+              {planStatusLine({ expiresAt, cancelledAt, freePlan })}
             </span>
           </div>
+          {freeRunning && <FreePlanNotice kind={freePlan!} tier={tier} expiresAt={expiresAt} />}
           {expiresAt && expiresAt < Date.now() && (
             <button
               onClick={() => setShowUpgradeModal(true)}

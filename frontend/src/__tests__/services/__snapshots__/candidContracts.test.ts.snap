@@ -285,6 +285,7 @@ consumeAgentCredit(1) -> (1)
 createStripeCheckoutSession(3) -> (1)
 getAllPricing(0) -> (1) [query]
 getMyAgentCredits(0) -> (1) [query]
+getMyFreePlan(0) -> (1) [query]
 getMyHandoffGrant(0) -> (1) [query]
 getMySubscription(0) -> (1) [query]
 getPriceQuote(1) -> (1)
@@ -302,6 +303,7 @@ redeemGift(1) -> (1)
 removeStripeRelay(1) -> (1)
 setBootstrapNonce(1) -> (0)
 stripeActivateSubscription(4) -> (1)
+stripeActivateTrial(4) -> (1)
 stripeDowngrade(2) -> (1)
 stripeGrantAgentCredits(3) -> (1)
 stripeRecordGift(4) -> (1)

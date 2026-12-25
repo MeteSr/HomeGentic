@@ -21,6 +21,8 @@ vi.mock("@/services/payment", async (importOriginal) => {
     paymentService: {
       getMyAgentCredits: vi.fn(() => Promise.resolve(0)),
       getMySubscription: vi.fn(),
+      getMyFreePlan:     vi.fn(() => Promise.resolve(null)),
+      getTrialStatus:    vi.fn(() => Promise.resolve({ trialing: false })),
       initiate:          vi.fn().mockResolvedValue({ url: "/dashboard" }),
       cancel:            vi.fn().mockResolvedValue({ expiresAt: null }),
       recordCancellation: vi.fn(),
@@ -180,5 +182,30 @@ describe("SettingsPage — renewal CTA", () => {
     // Wait for load
     await waitFor(() => screen.getByText(/upgrade to pro/i));
     expect(screen.queryByRole("button", { name: /renew/i })).not.toBeInTheDocument();
+  });
+});
+
+// ─── Free trials and grants ───────────────────────────────────────────────────
+
+describe("SettingsPage — free plans", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("a free trial says when it ends, never 'Renews', and offers to add a card", async () => {
+    const end = Date.now() + 60 * 24 * 60 * 60 * 1000;
+    (paymentService.getMySubscription as any).mockResolvedValue({ tier: "Pro", expiresAt: end });
+    (paymentService.getMyFreePlan as any).mockResolvedValue("Trial");
+    (paymentService.getTrialStatus as any).mockResolvedValue({ trialing: true, trialEnd: end, hasCard: false });
+    renderSubscriptionTab();
+    await waitFor(() => expect(screen.getByText(/free trial, ends/i)).toBeInTheDocument());
+    expect(screen.queryByText(/renews/i)).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: /add a card/i })).toBeInTheDocument());
+  });
+
+  it("an admin grant says it doesn't renew", async () => {
+    (paymentService.getMySubscription as any).mockResolvedValue({ tier: "Pro", expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000 });
+    (paymentService.getMyFreePlan as any).mockResolvedValue("Grant");
+    renderSubscriptionTab();
+    await waitFor(() => expect(screen.getAllByText(/doesn't renew/i).length).toBeGreaterThan(0));
+    expect(screen.queryByText(/^renews/i)).not.toBeInTheDocument();
   });
 });

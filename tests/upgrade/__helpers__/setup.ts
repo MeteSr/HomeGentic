@@ -190,6 +190,8 @@ export const paymentIdlFactory = ({ IDL: I }: { IDL: typeof IDL }) => {
     grantSubscription:    I.Func([I.Principal, Tier], [I.Variant({ ok: Subscription, err: Error })], []),
     getMySubscription:    I.Func([], [I.Variant({ ok: Subscription, err: Error })], ["query"]),
     getSubscriptionStats: I.Func([], [SubscriptionStats], ["query"]),
+    stripeActivateSubscription: I.Func([I.Principal, Tier, I.Int, I.Text], [I.Variant({ ok: Subscription, err: Error })], []),
+    getMyFreePlan:        I.Func([], [I.Opt(I.Variant({ Trial: I.Null, Grant: I.Null, Handoff: I.Null }))], ["query"]),
   });
 };
 

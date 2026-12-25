@@ -310,7 +310,9 @@ Owns subscription management and pricing table (merged from old `price` canister
 |---|---|---|---|
 | `subscribe` | update | `(tier: Tier)` | Subscribe to a tier |
 | `getMySubscription` | query | `()` | Caller's active subscription |
-| `getSubscriptionStats` | query | `()` | Platform-wide subscription counts |
+| `getMyFreePlan` | query | `()` | Why the caller's running plan is free: `#Trial`, `#Grant` or `#Handoff`; null when paid for |
+| `getSubscriptionStats` | query | `()` | Platform-wide subscription counts. `activePaid` and `estimatedMrrUsd` count only running plans someone paid for; `trialing` and `granted` count the free ones |
+| `stripeActivateTrial` | update | `(user: Principal, tier: Tier, trialEndsAt: Int, stripeRef: Text)` | Stripe relay: a subscription in its free trial; the plan runs to the trial end and is recorded as a trial |
 | `getTierForPrincipal` | query | `(p: Principal)` | Look up tier for any principal |
 | `getPricing` | query | `(tier: Tier)` | Pricing info for a specific tier |
 | `getAllPricing` | query | `()` | Pricing info for all tiers |

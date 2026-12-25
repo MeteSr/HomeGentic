@@ -15,7 +15,11 @@ export interface Subscription {
   /** ms epoch; 0 when there's no paid subscription. */
   expiresAt:   number;
   cancelled:   boolean;
+  /** Why a running paid plan is free (a free trial, an admin grant or a handoff year); null when paid for. */
+  freePlan?:   FreePlan | null;
 }
+
+export type FreePlan = "Trial" | "Grant" | "Handoff";
 
 export interface PlanLimits {
   propertyLimit:   number;
@@ -107,5 +111,11 @@ export async function getMySubscription(agent?: HttpAgent): Promise<Subscription
   const expiresAt = nsToMs(sub.expiresAt);
   // An expired paid plan falls back to Free, matching payment.getTierForPrincipal.
   if (expiresAt > 0 && expiresAt < Date.now()) return free;
-  return { tier: tag<PlanTier>(sub.tier), expiresAt, cancelled: sub.cancelledAt.length > 0 };
+  const tier = tag<PlanTier>(sub.tier);
+  // An older canister has no getMyFreePlan: show the plan as paid then.
+  const freePlan = isPaid(tier)
+    ? await actorFor<PaymentCanister>(idlFactory, PAYMENT_CANISTER_ID, agent).getMyFreePlan()
+        .then((r) => (r.length ? tag<FreePlan>(r[0]) : null)).catch(() => null)
+    : null;
+  return { tier, expiresAt, cancelled: sub.cancelledAt.length > 0, freePlan };
 }
