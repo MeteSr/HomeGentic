@@ -207,7 +207,8 @@ beforeAll(async () => {
     expectOk(await who.joinBrokerage(licence), `joinBrokerage ${i}`);
     expectOk(await broker.approveAgent(Principal.fromText(members[i])), `approveAgent ${i}`);
   }
-});
+  // About 20 update calls at ~2 s each on the local replica.
+}, 120_000);
 
 // ─── createBidRequest — Candid serialization ──────────────────────────────────
 
