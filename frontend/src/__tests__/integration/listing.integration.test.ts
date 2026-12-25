@@ -20,7 +20,9 @@
  */
 
 import { describe, it, expect, beforeAll } from "vitest";
-import { HttpAgent } from "@icp-sdk/core/agent";
+import { Actor, HttpAgent } from "@icp-sdk/core/agent";
+import { Principal } from "@icp-sdk/core/principal";
+import { idlFactory as agentIdl } from "@homegentic/shared/declarations/agent";
 import { Ed25519KeyIdentity } from "@icp-sdk/core/identity";
 import { listingService } from "@/services/listing";
 import type { ListingBidRequest, ListingProposal } from "@/services/listing";
@@ -49,11 +51,27 @@ const v2Fetch: typeof globalThis.fetch = (input, init) => {
   return globalThis.fetch(url.replace(/\/api\/v[34]\//, "/api/v2/"), init);
 };
 
-/** Rebinds listingService/agentService to a freshly-created agent for `seed`. */
-async function switchToSeed(seed: number): Promise<string> {
+function seedIdentity(seed: number) {
   const buf = new Uint8Array(32);
   buf[0] = seed;
-  const identity = Ed25519KeyIdentity.generate(buf);
+  return Ed25519KeyIdentity.generate(buf);
+}
+
+/** The agent canister as `identity`, for the brokerage steps the app's
+ *  services don't cover (an admin verifying a brokerage). */
+async function agentCanisterAs(identity: Ed25519KeyIdentity): Promise<any> {
+  const agent = await HttpAgent.create({ identity, host: REPLICA_HOST, shouldFetchRootKey: true, fetch: v2Fetch });
+  return Actor.createActor(agentIdl as any, { agent, canisterId: AGENT_CANISTER_ID });
+}
+
+function expectOk(r: any, step: string) {
+  if ("err" in r) throw new Error(`${step}: ${JSON.stringify(r.err)}`);
+  return r.ok;
+}
+
+/** Rebinds listingService/agentService to a freshly-created agent for `seed`. */
+async function switchToSeed(seed: number): Promise<string> {
+  const identity = seedIdentity(seed);
   const agent = await HttpAgent.create({
     identity, host: REPLICA_HOST, shouldFetchRootKey: true, fetch: v2Fetch,
   });
@@ -170,6 +188,24 @@ beforeAll(async () => {
   coBidderPrincipals = [];
   for (let i = 0; i < COBIDDER_SEEDS.length; i++) {
     coBidderPrincipals.push(await setUpCoBidder(COBIDDER_SEEDS[i], String.fromCharCode(65 + i)));
+  }
+
+  // Agents bid through a verified brokerage whose broker approved them.
+  // TEST_PRINCIPAL is the broker here, and an admin on agent (ci.yml), so it
+  // also verifies the brokerage. ci.yml opens Bid to List on listing.
+  const broker = await agentCanisterAs(testIdentity);
+  const licence = "CQ9100001";
+  const agreementVersion = await broker.getReferralAgreementVersion();
+  expectOk(await broker.registerBrokerage({
+    licenseNumber: licence, name: "Integration Test Realty", brokerName: "Test Principal Agent",
+    brokerLicenseNumber: "BK9100001", billingEmail: "billing@integration.test", agreementVersion,
+  }), "registerBrokerage");
+  expectOk(await broker.verifyBrokerage(licence), "verifyBrokerage");
+  const members = [TEST_PRINCIPAL, ...coBidderPrincipals];
+  for (let i = 0; i < members.length; i++) {
+    const who = i === 0 ? broker : await agentCanisterAs(seedIdentity(COBIDDER_SEEDS[i - 1]));
+    expectOk(await who.joinBrokerage(licence), `joinBrokerage ${i}`);
+    expectOk(await broker.approveAgent(Principal.fromText(members[i])), `approveAgent ${i}`);
   }
 });
 

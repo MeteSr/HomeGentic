@@ -331,6 +331,11 @@ jobs:
           # invariant 05, licence re-check gate) without a real DBPR check in CI.
           dfx canister call agent addAdmin "(principal \"$INTEG_PRINCIPAL\")"
 
+          # Bid to List starts closed until HomeGentic's brokerage licence is set
+          # (listing.integration.test.ts enrols its agents in a brokerage itself).
+          dfx canister call listing setHomeGenticBrokerage '("HomeGentic, Inc.", "CQ0000001", "Test Broker")'
+          dfx canister call listing setBidToListOpen '(true)'
+
           # Let the integration test identity read the push-notification
           # outboxes (notifications.integration.test.ts), as the relay would.
           dfx canister call job   addNotifier "(principal \"$INTEG_PRINCIPAL\")"
