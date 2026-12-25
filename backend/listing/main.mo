@@ -216,6 +216,7 @@ actor Listing {
       #acceptProposal : Any;
       #activateFsboListing : Any;
       #addAdmin : Any;
+      #addBidStatusReader : Any;
       #addListingPhoto : Any;
       #addNotifier : Any;
       #addPanorama : Any;
@@ -250,6 +251,7 @@ actor Listing {
       #isFsboScoreHidden : Any;
       #listActiveFsboListings : Any;
       #listActiveFsboListingsPage : Any;
+      #liveAuctionCount : Any;
       #logFsboOffer : Any;
       #markListingFeePaid : Any;
       #metrics : Any;
@@ -257,8 +259,10 @@ actor Listing {
       #postMessage : Any;
       #propertyTransferred : Any;
       #rejectFsboOffer : Any;
+      #relayGetProposalStatuses : Any;
       #relayRequestShowing : Any;
       #removeAdmin : Any;
+      #removeBidStatusReader : Any;
       #removeListingPhoto : Any;
       #removeNotifier : Any;
       #removePanorama : Any;
@@ -296,7 +300,8 @@ actor Listing {
         or #getCompsMedian _ or #getPlatformFee _ or #getListingPhotos _ or #getPanoramas _
         or #listActiveFsboListings _ or #listActiveFsboListingsPage _ or #getFsboListing _
         or #getFsboPriceHistory _ or #getFsboDraft _ or #isFsboScoreHidden _
-        or #getShowingRequests _ or #getFsboOffers _ or #getNotificationEvents _ or #metrics _) { return false }
+        or #getShowingRequests _ or #getFsboOffers _ or #getNotificationEvents _ or #metrics _
+        or #relayGetProposalStatuses _ or #liveAuctionCount _) { return false }
       case _ {}
     };
     // A caller that has used its per-minute update allowance is refused before
@@ -329,6 +334,25 @@ actor Listing {
 
   private func isAdmin(caller : Principal) : Bool {
     Admin.contains(settings.adminListEntries, caller)
+  };
+
+  private func isBidStatusReader(caller : Principal) : Bool {
+    Admin.contains(settings.bidStatusReaderEntries, caller)
+  };
+
+  /// A pending bid on a request still open: an account holding one can't be
+  /// made an admin (and an admin can't bid), so the people who run HomeGentic
+  /// bid only from a separate agent account.
+  private func hasLiveBid(agent : Principal) : Bool {
+    for p in Index.records(proposalsByAgent, agent.toText(), proposals) {
+      if p.status == #Pending {
+        switch requests.get(p.requestId) {
+          case ?r { if r.status == #Open { return true } }
+          case null {}
+        }
+      }
+    };
+    false
   };
 
   private func requireActive(caller : Principal) : Result.Result<(), Error> {
@@ -687,6 +711,7 @@ actor Listing {
     isPropertyOwner,
     windowDaysToNs,
     isWinningAgent,
+    isBidStatusReader,
     MAX_FEED_PAGE,
     MAX_SHORT_TEXT,
     MAX_ADDRESS_TEXT,
@@ -717,7 +742,8 @@ actor Listing {
     toMasked,
     LETTERS,
     MAX_PROPOSALS_PER_REQUEST,
-    scrubbed
+    scrubbed,
+    isBidStatusReader
   );
   include AwardMixin(
     canisterIds,
@@ -860,7 +886,9 @@ actor Listing {
     settings,
     isAdmin,
     requests,
-    proposals
+    proposals,
+    hasLiveBid,
+    proposalsFor
   );
   syncCanisterIds<system>()
 }

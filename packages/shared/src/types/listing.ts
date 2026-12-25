@@ -240,6 +240,15 @@ export type FsboOfferInput = {
   contingencies: string[];
 };
 
+export type ProposalStatusView = {
+  id: string;
+  status: ProposalStatus;
+  requestId: string;
+  createdAt: bigint;
+  agentId: Principal;
+  letter: string;
+};
+
 export type ShowingResult = { ok: ShowingRequest } | { err: Error };
 
 export type ShowingResponse = { Accept: null } | { ProposeAlternate: string } | { Decline: null };
@@ -249,6 +258,7 @@ export interface _SERVICE {
   acceptFsboOffer: ActorMethod<[string, string], OfferResult>;
   acceptProposal: ActorMethod<[string], { ok: string } | { err: Error }>;
   activateFsboListing: ActorMethod<[PublicFsboListing], { ok: null } | { err: Error }>;
+  addBidStatusReader: ActorMethod<[Principal], { ok: null } | { err: Error }>;
   addListingPhoto: ActorMethod<[string, string], { ok: null } | { err: Error }>;
   addNotifier: ActorMethod<[Principal], { ok: null } | { err: Error }>;
   addPanorama: ActorMethod<[string, string, string], { ok: null } | { err: Error }>;
@@ -317,12 +327,15 @@ export interface _SERVICE {
   isFsboScoreHidden: ActorMethod<[string], boolean>;
   listActiveFsboListings: ActorMethod<[], PublicFsboListing[]>;
   listActiveFsboListingsPage: ActorMethod<[bigint, bigint], PublicFsboListing[]>;
+  liveAuctionCount: ActorMethod<[], bigint>;
   logFsboOffer: ActorMethod<[string, FsboOfferInput], OfferResult>;
   markListingFeePaid: ActorMethod<[string, string], { ok: null } | { err: Error }>;
   postMessage: ActorMethod<[string, string, MessageRole], { ok: Message } | { err: Error }>;
   propertyTransferred: ActorMethod<[string, [] | [Principal]], { ok: null } | { err: Error }>;
   rejectFsboOffer: ActorMethod<[string, string], OfferResult>;
+  relayGetProposalStatuses: ActorMethod<[string], { ok: ProposalStatusView[] } | { err: Error }>;
   relayRequestShowing: ActorMethod<[string, Principal, string, string, string], ShowingResult>;
+  removeBidStatusReader: ActorMethod<[Principal], { ok: null } | { err: Error }>;
   removeListingPhoto: ActorMethod<[string, string], { ok: null } | { err: Error }>;
   removeNotifier: ActorMethod<[Principal], { ok: null } | { err: Error }>;
   removePanorama: ActorMethod<[string, string], { ok: null } | { err: Error }>;

@@ -47,11 +47,12 @@ const GIFTEE_SEED = 15;
 const MANAGER_SEED = 16;
 
 /** The principal the app's dev sign-in uses for a seed (actor.ts). */
-const principalOf = (seed: number): Principal => {
+const identityOf = (seed: number): Ed25519KeyIdentity => {
   const bytes = new Uint8Array(32);
   bytes[0] = seed;
-  return Ed25519KeyIdentity.generate(bytes).getPrincipal();
+  return Ed25519KeyIdentity.generate(bytes);
 };
+const principalOf = (seed: number): Principal => identityOf(seed).getPrincipal();
 
 type R<T> = { ok: T } | { err: Record<string, unknown> };
 function ok<T>(r: R<T>): T {
@@ -314,9 +315,10 @@ describe("browser: log a job and get it countersigned", () => {
     await realtor.getByText(/1 bids? placed/i).waitFor({ timeout: 30_000 });
 
     // The listing canister holds exactly that bid. (The seller's own view
-    // stays sealed until the window closes; an admin sees it masked.)
+    // stays sealed until the window closes, and an admin sees none.)
     expect(await app.deployment.actor("listing", seller).getProposalsForRequest(request.id)).toEqual([]);
-    const list: any[] = await app.deployment.actor("listing", app.admin).getProposalsForRequest(request.id);
+    expect(await app.deployment.actor("listing", app.admin).getProposalsForRequest(request.id)).toEqual([]);
+    const list: any[] = await app.deployment.actor("listing", identityOf(REALTOR_SEED)).getProposalsForRequest(request.id);
     expect(list.map((p) => [Number(p.commissionBps), Number(p.suggestedListCents)])).toEqual([[250, 455_000_00]]);
     expect(errors).toEqual([]);
   }, 240_000);

@@ -687,6 +687,7 @@ idempotent; a failure is printed without stopping the deploy, so read the log.
 |---|---|
 | `NOTIFIER_PRINCIPAL` | `addNotifier` on `auth`, `property`, `job`, `quote`, `listing` and `contractor`, and `monitoring.addReporter`, for the notification relay (its principal is logged at startup) |
 | `VOICE_WORKER_PRINCIPAL` | `payment.addStripeRelay`, `monitoring.addReporter`, `agent.addContactReader`, `photo.addPhotoRelay`, `job.addInboxRelay`, `contractor.addLicenseRelay`, `fee.addReferralRelay`, `quote.addPaymentRelay`, `property.addIdentityRelay` and `listing.addShowingRelay` for the voice Worker (the principal of its `DFX_IDENTITY_PEM`, which must be **Ed25519**: `openssl genpkey -algorithm ed25519`) |
+| `BIDTOLIST_WORKER_PRINCIPAL` | `listing.addBidStatusReader` for the Bid to List email routes (the principal of the Worker's `BIDTOLIST_IDENTITY_SEED` key): bid ids, bidders and statuses, never the terms. It is not a listing admin |
 | `PHOTO_CRON_PRINCIPAL` | `photo.addCronRelay` for the voice Worker's photo cron (the principal of its separate `PHOTO_CRON_IDENTITY_PEM` secret). The migration and orphan sweep only run under this key, so a leaked request-path key can't empty or drop photos (security review 2026-11-11, X-1) |
 | `IOT_GATEWAY_PRINCIPAL` | `sensor.addGateway` for the IoT gateway. Without it, sensor accepts self-asserted device IDs |
 

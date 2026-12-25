@@ -33,7 +33,9 @@ jest.mock("@icp-sdk/core/agent", () => {
   const actual = jest.requireActual("@icp-sdk/core/agent") as Record<string, unknown>;
   const listing = {
     getBidRequest: jest.fn(async (id: string) => (state.request && state.request.id === id ? { ok: state.request } : { err: { NotFound: null } })),
-    getProposalsForRequest: jest.fn(async (id: string) => state.proposals.filter((p) => p.requestId === id)),
+    // The Worker reads bids through its reader role: ids, bidders and statuses, no terms.
+    relayGetProposalStatuses: jest.fn(async (id: string) => ({ ok: state.proposals.filter((p) => p.requestId === id) })),
+    getProposalsForRequest: jest.fn(async () => { throw new Error("the Worker must not read bid terms"); }),
     getListingsNearDeadline: jest.fn(async () => state.nearDeadline),
     tickCascade: jest.fn(async () => undefined),
   };
@@ -95,8 +97,7 @@ function call(path: string, body: unknown, ip = "1.1.1.1") {
 }
 
 const proposal = (id: string, agent: string, status: string) => ({
-  id, requestId: "REQ_1", agentId: Principal.fromText(agent), agentName: "body name",
-  agentEmail: "attacker@evil.test", status: { [status]: null },
+  id, requestId: "REQ_1", letter: "A", agentId: Principal.fromText(agent), status: { [status]: null }, createdAt: 0n,
 });
 const profile = (email: string, name: string, isVerified = true) => ({ email, name, isVerified });
 
@@ -268,7 +269,15 @@ describe("BTLW.8 — deadline reminders (cron)", () => {
   it("sends nothing for a listing whose proposals can't be read", async () => {
     const { Actor } = jest.requireMock("@icp-sdk/core/agent") as any;
     const listing = Actor.createActor(null, { canisterId: "listing-id" });
-    listing.getProposalsForRequest.mockRejectedValueOnce(new Error("canister unreachable"));
+    listing.relayGetProposalStatuses.mockRejectedValueOnce(new Error("canister unreachable"));
+    await scheduledBidtolist(env);
+    expect(recipients()).toEqual([]);
+  });
+
+  it("sends nothing when the Worker hasn't been given the bid reader role", async () => {
+    const { Actor } = jest.requireMock("@icp-sdk/core/agent") as any;
+    const listing = Actor.createActor(null, { canisterId: "listing-id" });
+    listing.relayGetProposalStatuses.mockResolvedValueOnce({ err: { NotAuthorized: null } });
     await scheduledBidtolist(env);
     expect(recipients()).toEqual([]);
   });

@@ -97,6 +97,7 @@ either: the workflows read `vars.X || secrets.X`.
 | Name | Req | What it does | How to make it | Without it |
 |---|---|---|---|---|
 | `VOICE_WORKER_PRINCIPAL` | Req | `deploy.sh` grants it the relay roles on payment, monitoring, agent, photo, job, contractor, fee, quote, property and listing | Principal of the Worker's `DFX_IDENTITY_PEM` | Stripe activation, photos, licence checks, invoice inbox, fees and identity results all fail |
+| `BIDTOLIST_WORKER_PRINCIPAL` | Opt | `listing.addBidStatusReader` for the Bid to List email routes: who bid and each bid's status, never the terms | Principal of the Worker's `BIDTOLIST_IDENTITY_SEED` key | Bid to List emails to sellers and bidders aren't sent |
 | `PHOTO_CRON_PRINCIPAL` | Opt | `photo.addCronRelay` for the Worker's photo cron | Principal of the Worker's `PHOTO_CRON_IDENTITY_PEM` | Photo migration and orphan sweep don't run |
 | `NOTIFIER_PRINCIPAL` | Opt | `addNotifier` on auth, property, job, quote, listing and contractor; `addReporter` on monitoring | The relay logs `relay principal: …` at startup | Relay sends nothing |
 | `IOT_GATEWAY_PRINCIPAL` | Opt | `sensor.addGateway` | The gateway logs `gatewayPrincipal` at startup | Sensor accepts self-asserted device IDs |

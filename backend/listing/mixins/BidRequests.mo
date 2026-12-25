@@ -36,6 +36,7 @@ mixin (
   isPropertyOwner : (Text, Principal) -> async* Result.Result<(), Types.Error>,
   windowDaysToNs : Types.WindowDays -> Int,
   isWinningAgent : (Text, Principal) -> Bool,
+  isBidStatusReader : Principal -> Bool,
   MAX_FEED_PAGE : Nat,
   MAX_SHORT_TEXT : Nat,
   MAX_ADDRESS_TEXT : Nat,
@@ -111,14 +112,14 @@ mixin (
 
   /// Redacts address/homeownerEmail, and also propertyId and the homeowner
   /// principal (either one resolves to the address via the property canister —
-  /// L-1/H1), for anyone but the homeowner, an admin, or (post-payment) the
-  /// winning agent — invariant 01. The redacted homeowner is the anonymous
-  /// principal.
+  /// L-1/H1), for anyone but the homeowner, an admin, the Bid to List email
+  /// Worker (it mails the seller), or (post-payment) the winning agent —
+  /// invariant 01. The redacted homeowner is the anonymous principal.
   public query (msg) func getBidRequest(id : Text) : async Result.Result<Types.ListingBidRequest, Types.Error> {
     switch requests.get(id) {
       case null { #err(#NotFound) }
       case ?r {
-        let privileged = isAdmin(msg.caller) or r.homeowner == msg.caller
+        let privileged = isAdmin(msg.caller) or isBidStatusReader(msg.caller) or r.homeowner == msg.caller
           or (r.feePaid and isWinningAgent(r.id, msg.caller));
         if privileged { #ok(r) } else {
           #ok({ r with address = ""; homeownerEmail = ""; propertyId = ""; homeowner = Principal.anonymous() })

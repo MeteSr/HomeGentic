@@ -57,15 +57,13 @@ const listingIdlFactory = ({ IDL: I }: { IDL: typeof IDL }) => {
   const ProposalStatus = I.Variant({
     Pending: I.Null, Accepted: I.Null, Rejected: I.Null, Withdrawn: I.Null, Standby: I.Null,
   });
-  const ListingProposal = I.Record({
-    id: I.Text, requestId: I.Text, agentId: I.Principal, agentName: I.Text, agentEmail: I.Text,
-    agentBrokerage: I.Text, commissionBps: I.Nat, cmaSummary: I.Text, marketingPlan: I.Text,
-    estimatedDaysOnMarket: I.Nat, estimatedSalePrice: I.Nat, includedServices: I.Vec(I.Text),
-    validUntil: I.Int, coverLetter: I.Text, status: ProposalStatus, createdAt: I.Int,
+  // A bid without its terms: the reader role's view (listing.relayGetProposalStatuses).
+  const ProposalStatusView = I.Record({
+    id: I.Text, requestId: I.Text, letter: I.Text, agentId: I.Principal, status: ProposalStatus, createdAt: I.Int,
   });
   return I.Service({
     getBidRequest:           I.Func([I.Text], [I.Variant({ ok: ListingBidRequest, err: Error })], ["query"]),
-    getProposalsForRequest:  I.Func([I.Text], [I.Vec(ListingProposal)], ["query"]),
+    relayGetProposalStatuses: I.Func([I.Text], [I.Variant({ ok: I.Vec(ProposalStatusView), err: Error })], ["query"]),
     getListingsNearDeadline: I.Func([I.Int], [I.Vec(BidRequestSummary)], ["query"]),
     tickCascade:             I.Func([], [], []),
   });
@@ -119,8 +117,8 @@ interface ListingInfo {
 }
 
 /**
- * Read a Bid to List request with the Worker's identity (an admin of the
- * listing canister, so homeownerEmail is not redacted). null when the listing
+ * Read a Bid to List request with the Worker's identity (listing's bid
+ * reader role, so homeownerEmail is not redacted). null when the listing
  * canister isn't wired; HttpError(404) when the request doesn't exist.
  */
 async function fetchListing(requestId: string, env: BidtolistEnv): Promise<ListingInfo | null> {
@@ -148,11 +146,17 @@ async function fetchListing(requestId: string, env: BidtolistEnv): Promise<Listi
 
 interface ProposalInfo { id: string; agentId: string; status: string }
 
-/** All proposals on a request (the Worker identity is an admin, so none are hidden). */
+/**
+ * Who bid on a request and where each bid stands, never the terms. The
+ * Worker's identity holds listing's bid reader role (addBidStatusReader,
+ * granted by deploy.sh from BIDTOLIST_WORKER_PRINCIPAL), not admin.
+ */
 async function fetchProposals(requestId: string, env: BidtolistEnv): Promise<ProposalInfo[] | null> {
   const actor = await createListingActor(env);
   if (!actor) return null;
-  const list = await (actor as any).getProposalsForRequest(requestId) as any[];
+  const result = await (actor as any).relayGetProposalStatuses(requestId) as any;
+  if ("err" in result) throw new Error(`relayGetProposalStatuses error: ${Object.keys(result.err ?? {})[0] ?? "unknown"}`);
+  const list = result.ok as any[];
   return (list ?? [])
     .filter((p: any) => p && p.requestId === requestId)
     .map((p: any) => ({
@@ -287,7 +291,7 @@ async function routeBidtolist(
     try {
       return (await fetchProposals(requestId, env)) ?? [];
     } catch (err) {
-      console.error("[bidtolist] getProposalsForRequest failed:", (err as Error)?.message);
+      console.error("[bidtolist] relayGetProposalStatuses failed:", (err as Error)?.message);
       throw new HttpError(502, "canister call failed");
     }
   };
@@ -561,10 +565,11 @@ export async function scheduledBidtolist(env: BidtolistEnv): Promise<void> {
     // this listing rather than nag agents who already submitted.
     let submitted: Set<string>;
     try {
-      const proposals = await (listingActor as any).getProposalsForRequest(listing.id) as any[];
-      submitted = new Set(proposals.map((p: any) => p.agentId.toText()));
+      const result = await (listingActor as any).relayGetProposalStatuses(listing.id) as any;
+      if ("err" in result) throw new Error(Object.keys(result.err ?? {})[0] ?? "unknown");
+      submitted = new Set((result.ok as any[]).map((p: any) => p.agentId.toText()));
     } catch (err) {
-      console.error(`[bidtolist:cron] getProposalsForRequest failed for "${listing.id}":`, err);
+      console.error(`[bidtolist:cron] relayGetProposalStatuses failed for "${listing.id}":`, err);
       continue;
     }
     const unsubmitted = agents.filter((a: any) => !submitted.has(a.id.toText()));

@@ -88,6 +88,16 @@ export const idlFactory = ({ IDL }: any) => {
     createdAt:             IDL.Int,
   });
 
+  /** A bid without its terms (relayGetProposalStatuses, the email Worker's view). */
+  const ProposalStatusView = IDL.Record({
+    id:        IDL.Text,
+    requestId: IDL.Text,
+    letter:    IDL.Text,
+    agentId:   IDL.Principal,
+    status:    ProposalStatus,
+    createdAt: IDL.Int,
+  });
+
   const MaskedProposal = IDL.Record({
     id:                    IDL.Text,
     requestId:             IDL.Text,
@@ -275,6 +285,12 @@ export const idlFactory = ({ IDL }: any) => {
     getProposalsForRequest: IDL.Func([IDL.Text], [IDL.Vec(MaskedProposal)], ["query"]),
     getBidProgress: IDL.Func([IDL.Text], [IDL.Variant({ ok: IDL.Record({ count: IDL.Nat, sealed: IDL.Bool }), err: Error })], ["query"]),
     getMyProposals: IDL.Func([], [IDL.Vec(ListingProposal)], ["query"]),
+    // The Bid to List email Worker's reader role only: who bid and each bid's status, no terms.
+    relayGetProposalStatuses: IDL.Func([IDL.Text], [IDL.Variant({ ok: IDL.Vec(ProposalStatusView), err: Error })], ["query"]),
+    addBidStatusReader: IDL.Func([IDL.Principal], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
+    removeBidStatusReader: IDL.Func([IDL.Principal], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
+    // Open requests with a pending bid; deploy.sh reads it before upgrading listing.
+    liveAuctionCount: IDL.Func([], [IDL.Nat], ["query"]),
 
     acceptProposal: IDL.Func([IDL.Text], [IDL.Variant({ ok: IDL.Text, err: Error })], []),
     markListingFeePaid: IDL.Func([IDL.Text, IDL.Text], [IDL.Variant({ ok: IDL.Null, err: Error })], []),

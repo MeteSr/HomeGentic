@@ -36,7 +36,9 @@ mixin (
   settings : Types.Settings,
   isAdmin : Principal -> Bool,
   requests : Map.Map<Text, Types.ListingBidRequest>,
-  proposals : Map.Map<Text, Types.ListingProposal>
+  proposals : Map.Map<Text, Types.ListingProposal>,
+  hasLiveBid : Principal -> Bool,
+  proposalsFor : Text -> [Types.ListingProposal]
 ) {
   // ─── Admin Controls ───────────────────────────────────────────────────────────
 
@@ -88,11 +90,14 @@ mixin (
   };
 
   public shared (msg) func addAdmin(newAdmin : Principal, nonce : Text) : async Result.Result<(), Types.Error> {
-    switch Admin.authorizeAdd(settings.adminInitialized, isAdmin(msg.caller), settings.bootstrapNonce, nonce) {
-      case #denied { return #err(#NotAuthorized) }
-      case #bootstrap { settings.bootstrapNonce := null } // the nonce is single use
-      case #admin {}
+    let grant = Admin.authorizeAdd(settings.adminInitialized, isAdmin(msg.caller), settings.bootstrapNonce, nonce);
+    if grant == #denied { return #err(#NotAuthorized) };
+    // An admin sees what any agent sees and can't bid, so an agent with a bid
+    // still open can't become one: the bid would outlive the rule.
+    if hasLiveBid(newAdmin) {
+      return #err(#InvalidInput("This account has a Bid to List bid still open. Make a separate account the admin."))
     };
+    if grant == #bootstrap { settings.bootstrapNonce := null }; // the nonce is single use
     settings.adminListEntries := Admin.add(settings.adminListEntries, newAdmin);
     settings.adminInitialized := true;
     #ok(())
@@ -102,6 +107,31 @@ mixin (
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     settings.adminListEntries := Admin.remove(settings.adminListEntries, target);
     #ok(())
+  };
+
+  /// The Bid to List email Worker's identity (relayGetProposalStatuses, and
+  /// the unredacted request it mails the seller about).
+  public shared (msg) func addBidStatusReader(p : Principal) : async Result.Result<(), Types.Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    settings.bidStatusReaderEntries := Admin.add(settings.bidStatusReaderEntries, p);
+    #ok(())
+  };
+
+  public shared (msg) func removeBidStatusReader(p : Principal) : async Result.Result<(), Types.Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    settings.bidStatusReaderEntries := Admin.remove(settings.bidStatusReaderEntries, p);
+    #ok(())
+  };
+
+  /// Open requests with at least one pending bid. deploy.sh reads it before
+  /// upgrading this canister: an upgrade while bids are live needs the
+  /// operator's explicit go-ahead (and is logged).
+  public query func liveAuctionCount() : async Nat {
+    var n = 0;
+    for r in requests.values() {
+      if r.status == #Open and Option.isSome(proposalsFor(r.id).find(func(p : Types.ListingProposal) : Bool { p.status == #Pending })) { n += 1 }
+    };
+    n
   };
 
   public shared (msg) func pause(durationSeconds : ?Nat) : async Result.Result<(), Types.Error> {
