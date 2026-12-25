@@ -287,6 +287,8 @@ describe("Bid to List through brokerages", () => {
       expect(await as("listing", seller).affiliateHasBid(requestId)).toBe(false);
       ok(await bid(cal, requestId));
       expect(await as("listing", seller).affiliateHasBid(requestId)).toBe(true);
+      // Agents are told before they bid, too.
+      expect(await as("listing", bea).affiliateHasBid(requestId)).toBe(true);
     });
 
     it("charges the referral fee to the winning agent's brokerage, and tells its broker", async () => {
@@ -368,6 +370,46 @@ describe("Bid to List through brokerages", () => {
     expect(await as("agent", admin).bidderBrokerage(ann.getPrincipal())).toEqual([]);
     expect(ok<any[]>(await as("agent", admin).getAllBrokerages())[0].licenseNumber).toBe("CQ1000001"); // unverified first
   });
+
+  it("keeps brokerage sign-ups to one licence each, checked by an admin", async () => {
+    // Licence numbers are matched however they are typed.
+    const realBroker = createIdentity("bb-real-broker");
+    const squatter = createIdentity("bb-squatter");
+    ok(await as("agent", squatter).registerBrokerage(brokerage(" cq5000005 ", "Not Mine", "x@squat.test")));
+    expect((await as("agent", seller).getBrokerage("CQ5000005"))[0]?.licenseNumber).toBe("CQ5000005");
+    expect(
+      errKey(await as("agent", realBroker).registerBrokerage(brokerage("CQ5000005", "Coast Realty", "b@coast.test"))),
+    ).toBe("AlreadyExists");
+    // Revoking a brokerage nobody has verified yet frees its licence number.
+    ok(await as("agent", admin).revokeBrokerage("cq5000005"));
+    expect(await as("agent", seller).getBrokerage("CQ5000005")).toEqual([]);
+    expect(await as("agent", squatter).getMyBrokerage()).toEqual([]);
+    ok(await as("agent", realBroker).registerBrokerage(brokerage("CQ5000005", "Coast Realty", "b@coast.test")));
+    ok(await as("agent", bea).joinBrokerage("cq5000005"));
+    expect((await as("agent", bea).getMyMembership())[0].brokerage).toBe("CQ5000005");
+
+    // A new billing address needs a fresh check, since fee receipts go there.
+    ok(await as("agent", admin).verifyBrokerage("CQ5000005"));
+    ok(await as("agent", realBroker).registerBrokerage(brokerage("CQ5000005", "Coast Realty", "new@coast.test")));
+    expect((await as("agent", seller).getBrokerage("CQ5000005"))[0].verified).toBe(false);
+
+    // A broker who deletes their account stops their agents bidding under it.
+    ok(await as("agent", admin).verifyBrokerage("CQ2000002"));
+    ok(await as("agent", affBroker).deleteMyData());
+    expect((await as("agent", seller).getBrokerage("CQ2000002"))[0].verified).toBe(false);
+  });
+
+  it("stops taking sign-ups while too many wait for a licence check", async () => {
+    const waiting = ok<any[]>(await as("agent", admin).getAllBrokerages()).filter((b) => !b.verified).length;
+    for (let i = waiting; i < 500; i++) {
+      const who = createIdentity(`bb-wait-${i}`);
+      ok(await as("agent", who).registerBrokerage(brokerage(`WT${100000 + i}`, `Waiting ${i}`, `w${i}@wait.test`)));
+    }
+    const late = createIdentity("bb-wait-late");
+    expect(errText(await as("agent", late).registerBrokerage(brokerage("WT999999", "Late", "l@wait.test")))).toMatch(
+      /waiting/i,
+    );
+  }, 120_000);
 
   it("closes again when an admin closes it", async () => {
     ok(await as("listing", admin).setBidToListOpen(false));

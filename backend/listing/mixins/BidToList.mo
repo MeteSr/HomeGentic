@@ -1,6 +1,7 @@
 import Map "mo:core/Map";
 import Principal "mo:core/Principal";
 import Result "mo:core/Result";
+import Array "mo:core/Array";
 import Text "mo:core/Text";
 import Types "../Types";
 
@@ -56,7 +57,11 @@ mixin (
         return #err(#InvalidInput("Each affiliated brokerage needs a licence number and a name"))
       }
     };
-    bidToList.affiliates := list;
+    // Matched against agent.registerBrokerage's licence numbers, which are
+    // trimmed and upper-cased.
+    bidToList.affiliates := list.map(func(a : Types.AffiliatedBrokerage) : Types.AffiliatedBrokerage {
+      { a with licenseNumber = a.licenseNumber.trim(#char ' ').toUpper() }
+    });
     #ok(())
   };
 
@@ -72,15 +77,13 @@ mixin (
     }
   };
 
-  /// The seller (or an admin): whether a brokerage affiliated with
-  /// HomeGentic's broker has a live or winning bid on this request. Never
-  /// says which bid. Anyone else gets false, so agents learn nothing about
-  /// who else bid.
-  public query (msg) func affiliateHasBid(requestId : Text) : async Bool {
+  /// Whether a brokerage affiliated with HomeGentic's broker has a live or
+  /// winning bid on this request, for the seller and for agents before they
+  /// bid (the disclosure the affiliation needs). Never says which bid.
+  public query func affiliateHasBid(requestId : Text) : async Bool {
     switch requests.get(requestId) {
       case null { false }
-      case ?req {
-        if req.homeowner != msg.caller and not isAdmin(msg.caller) { return false };
+      case ?_ {
         for p in proposalsFor(requestId).values() {
           if p.status == #Pending or p.status == #Accepted {
             switch proposalBrokerage.get(p.id) {

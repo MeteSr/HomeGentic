@@ -24,7 +24,7 @@ export interface FeeRecord {
   updatedAt:   number;
 }
 
-function fromRawFee(raw: FeeTypes.FeeRecord): FeeRecord {
+export function fromRawFee(raw: FeeTypes.FeeRecord): FeeRecord {
   return {
     id:          raw.id,
     requestId:   raw.requestId,

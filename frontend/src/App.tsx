@@ -109,6 +109,7 @@ const AgentListingsPage          = React.lazy(() => import("@/pages/AgentListing
 const AgentBidFormPage           = React.lazy(() => import("@/pages/AgentBidFormPage"));
 const AgentBidsPage              = React.lazy(() => import("@/pages/AgentBidsPage"));
 const AgentAwardPage             = React.lazy(() => import("@/pages/AgentAwardPage"));
+const BrokeragePage              = React.lazy(() => import("@/pages/BrokeragePage"));
 const NotFoundPage               = React.lazy(() => import("@/pages/NotFoundPage"));
 
 const PageLoader = () => (
@@ -274,6 +275,7 @@ export default function App() {
           <Route path="/agents/listings/:id/bid"   element={<RealtorRoute><AgentBidFormPage /></RealtorRoute>} />
           <Route path="/agents/bids"               element={<RealtorRoute><AgentBidsPage /></RealtorRoute>} />
           <Route path="/agents/bids/:id"           element={<RealtorRoute><AgentAwardPage /></RealtorRoute>} />
+          <Route path="/brokerage"                 element={<RealtorRoute><BrokeragePage /></RealtorRoute>} />
 
           {/* Demo — public, no auth required */}
           <Route path="/demo"          element={<DemoPage />} />

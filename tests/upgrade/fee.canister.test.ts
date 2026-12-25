@@ -100,8 +100,12 @@ describe("fee canister", () => {
     });
 
     it("an admin can waive an unpaid fee", async () => {
-      const rec = ok<any>(await as(listingC).recordFeeOwed("REQ-2", "PROP-A", agent.getPrincipal(), homeowner.getPrincipal(), 39_900n));
-      expect(status(ok<any>(await as(admin).waiveFee(rec.id)))).toBe("Waived");
+      const rec = ok<any>(await as(listingC).recordFeeOwed("REQ-W", "PROP-W", agent.getPrincipal(), homeowner.getPrincipal(), 39_900n));
+      // listing isn't wired here, so the award can't complete yet: the fee is
+      // still waived, and calling again once listing answers completes it.
+      expect(errKey(await as(admin).waiveFee(rec.id))).toBe("Unavailable");
+      expect(status(((await as(relay).relayGetPlatformFee("PROP-W")) as any[])[0])).toBe("Waived");
+      expect(errKey(await as(stranger).waiveFee(rec.id))).toBe("NotAuthorized");
     });
   });
 

@@ -4,7 +4,7 @@
  */
 
 import React, { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Check } from "lucide-react";
 import { Layout } from "@/components/Layout";
 import { Button } from "@/components/Button";
@@ -137,7 +137,7 @@ export default function AgentVerifyPage() {
                 <StepCard n={2} title="Brokerage" note={reviewed ? "Reviewed by HomeGentic." : "We review your brokerage together with your licence. You'll be able to bid once the review is done."} state={reviewed ? "passed" : "progress"}>
                   <span style={{ fontFamily: V2_FONTS.body, fontSize: "0.85rem", color: UI.ink }}>{profile.brokerage}</span>
                 </StepCard>
-                <StepCard n={3} title="Selection fee" note="You pay the fee by card only if a homeowner picks you. Nothing is charged to bid." state={cardPassed ? "passed" : "progress"} />
+                <StepCard n={3} title="Referral fee" note="If a seller picks you, your brokerage pays HomeGentic a referral fee, broker to broker. Nothing is charged to bid." state={cardPassed ? "passed" : "progress"} />
               </>
             )}
           </div>
@@ -145,7 +145,7 @@ export default function AgentVerifyPage() {
           <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
             <div style={{ background: UI.neutralSurface, borderRadius: V2_RADIUS.card, padding: 18 }}>
               <div style={{ ...labelStyle, marginBottom: 12 }}>What you pay</div>
-              {[["To browse listings", "$0", "Masked summaries, unlimited"], ["To place a bid", "$0", "Up to five open bids at once"], ["If a homeowner picks you", "Fee set by HomeGentic", "Charged on selection, refunded if no agreement is signed"]].map(([l, v, n]) => (
+              {[["To browse listings", "$0", "Masked summaries, unlimited"], ["To place a bid", "$0", "Up to five open bids at once"], ["If a seller picks you", "Fee set by HomeGentic", "Paid by your brokerage, refunded if no listing agreement is signed"]].map(([l, v, n]) => (
                 <div key={l} style={{ padding: "10px 0", borderTop: `1px solid ${UI.border}`, display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
                   <div>
                     <div style={{ fontFamily: V2_FONTS.body, fontSize: "0.85rem", color: UI.ink }}>{l}</div>
@@ -162,6 +162,11 @@ export default function AgentVerifyPage() {
             )}
             {profile && cardPassed && (
               <Button variant="outline" onClick={() => navigate("/agents/browse")}>Browse listings →</Button>
+            )}
+            {profile && (
+              <p style={{ fontFamily: V2_FONTS.body, fontSize: "0.8125rem", color: UI.muted2, margin: 0 }}>
+                You bid through your brokerage. <Link to="/brokerage" style={{ color: UI.blue, fontWeight: 600 }}>Join it on HomeGentic</Link>, or sign it up if you're its broker.
+              </p>
             )}
           </div>
         </div>

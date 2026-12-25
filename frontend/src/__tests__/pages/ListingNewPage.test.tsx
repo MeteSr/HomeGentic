@@ -6,7 +6,7 @@
  */
 
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import ListingNewPage from "@/pages/ListingNewPage";
 
@@ -141,5 +141,35 @@ describe("ListingNewPage — submit", () => {
 
     await waitFor(() => expect(mockToastError).toHaveBeenCalledWith("Property already listed"));
     expect(mockNavigate).not.toHaveBeenCalled();
+  });
+});
+
+describe("ListingNewPage — Bid to List licensing", () => {
+  afterEach(() => {
+    delete (window as any).__e2e_bidtolist_info;
+  });
+
+  it("says Bid to List opens soon while it is closed", async () => {
+    (window as any).__e2e_bidtolist_info = { open: false };
+    mockGetListingPhotos.mockResolvedValue([]);
+    renderPage();
+    await waitFor(() => expect(screen.getByRole("heading", { name: /bid to list opens soon/i })).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: /publish/i })).not.toBeInTheDocument();
+  });
+
+  it("tells the seller who holds the licence, and about the affiliated brokerage", async () => {
+    (window as any).__e2e_bidtolist_info = {
+      open: true,
+      brokerageName: "HomeGentic, Inc.",
+      brokerageLicense: "CQ1234567",
+      brokerOfRecord: "Pat Broker",
+      affiliatedBrokerages: [{ licenseNumber: "CQ2", name: "Lake Homes Realty" }],
+    };
+    mockGetListingPhotos.mockResolvedValue([]);
+    renderPage();
+    await waitFor(() =>
+      expect(screen.getByText(/also owns Lake Homes Realty, which may bid on listings here/)).toBeInTheDocument(),
+    );
+    expect(screen.getByText(/brokerage of the agent you choose pays HomeGentic a referral fee, never you/i)).toBeInTheDocument();
   });
 });

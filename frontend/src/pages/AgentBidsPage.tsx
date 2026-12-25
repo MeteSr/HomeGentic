@@ -10,6 +10,7 @@ import { Link } from "react-router-dom";
 import { Layout } from "@/components/Layout";
 import { listingService, type ListingProposal } from "@/services/listing";
 import { feeService } from "@/services/fee";
+import { brokerageService } from "@/services/brokerage";
 import { V2_COLORS, V2_FONTS, V2_RADIUS } from "@/theme";
 import { formatCents } from "@/utils/format";
 
@@ -28,12 +29,15 @@ export default function AgentBidsPage() {
   const [loading, setLoading] = useState(true);
   /** Bids the seller chose whose platform fee is still to pay. */
   const [chosen, setChosen] = useState<Set<string>>(new Set());
+  /** The agent's brokerage pays the referral fee (their broker approved them). */
+  const [brokeragePays, setBrokeragePays] = useState(false);
 
   useEffect(() => {
     listingService.getMyProposals().then((p) => { setProposals(p); setLoading(false); }).catch(() => setLoading(false));
     feeService.getMyFees()
       .then((fees) => setChosen(new Set(fees.filter((f) => f.status === "Owed" || f.status === "Invoiced").map((f) => f.proposalId))))
       .catch(() => {});
+    brokerageService.getMyMembership().then((m) => setBrokeragePays(!!m?.approved)).catch(() => {});
   }, []);
 
   const won = proposals.filter((p) => p.status === "Accepted");
@@ -62,7 +66,7 @@ export default function AgentBidsPage() {
             {proposals.map((p) => {
               const isChosen = p.status === "Pending" && chosen.has(p.id);
               const s = isChosen ? STATUS_STYLE.Chosen : STATUS_STYLE[p.status] ?? STATUS_STYLE.Pending;
-              const action = isChosen ? "Pay fee" : p.status === "Accepted" ? "View" : null;
+              const action = isChosen ? (brokeragePays ? "Fee due" : "Pay fee") : p.status === "Accepted" ? "View" : null;
               return (
                 <div key={p.id} style={{
                   display: "grid", gridTemplateColumns: "minmax(0,1.5fr) 92px 116px 118px auto", gap: 12, padding: 16,

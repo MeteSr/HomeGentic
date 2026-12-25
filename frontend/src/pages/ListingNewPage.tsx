@@ -17,6 +17,7 @@ import { useAuthStore } from "@/store/authStore";
 import toast from "react-hot-toast";
 import { V2_COLORS, V2_FONTS, V2_RADIUS } from "@/theme";
 import { errorMessage } from "@/services/candid";
+import { BidToListClosed, BidToListDisclosure, useBidToListInfo } from "@/components/bidToList/BidToListNotices";
 
 const UI = V2_COLORS;
 const CARD_SHADOW = "0 1px 3px rgba(11,13,26,0.05)";
@@ -44,6 +45,7 @@ export default function ListingNewPage() {
   const [searchParams] = useSearchParams();
   const { properties, setProperties } = usePropertyStore();
   const profile = useAuthStore((s) => s.profile);
+  const bidToList = useBidToListInfo();
 
   // Populate the property store if the user navigated here directly (bypassing Dashboard)
   useEffect(() => {
@@ -121,6 +123,14 @@ export default function ListingNewPage() {
     </div>
   );
 
+  if (bidToList && !bidToList.open) {
+    return (
+      <Layout>
+        <BidToListClosed audience="seller" />
+      </Layout>
+    );
+  }
+
   return (
     <Layout>
       <div style={{ maxWidth: 1180, margin: "0 auto", padding: "2rem 1.5rem 4rem" }}>
@@ -145,7 +155,7 @@ export default function ListingNewPage() {
                 </h1>
                 <p style={{ fontFamily: V2_FONTS.body, fontSize: "0.9375rem", color: UI.muted2, marginTop: 9 }}>
                   Up to five licensed agents bid on your home without knowing whose it is. You pay nothing, ever.
-                  The agent you choose pays the platform fee — never you.
+                  The brokerage of the agent you choose pays HomeGentic a referral fee, never you.
                 </p>
               </div>
 
@@ -278,6 +288,7 @@ export default function ListingNewPage() {
                   </p>
                 )}
               </div>
+              {bidToList && <BidToListDisclosure info={bidToList} />}
             </div>
           </div>
         </div>

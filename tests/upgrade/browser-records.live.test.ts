@@ -482,12 +482,14 @@ describe("browser: records, privacy and succession on real canisters", () => {
       .toBe(bid.id);
     const [fee] = await app.deployment.actor("fee", app.admin).getFeeForRequest(request.id);
 
-    // The agent is asked to pay, and sees nothing of the seller yet.
+    // The agent's brokerage is asked to pay; the agent sees nothing of the seller yet.
     await go(agentPage, "/agents/bids");
     await agentPage.getByText("CHOSEN").waitFor({ timeout: 30_000 });
-    await agentPage.getByRole("link", { name: "Pay fee" }).click();
-    await agentPage.getByText(/the seller chose your bid\. pay the \$399 platform fee/i).waitFor({ timeout: 30_000 });
-    await agentPage.getByRole("button", { name: "Pay $399 by card" }).waitFor();
+    await agentPage.getByRole("link", { name: "Fee due" }).click();
+    await agentPage.getByText(/waiting for your brokerage to pay the \$399 referral fee/i).waitFor({ timeout: 30_000 });
+    expect(await agentPage.getByRole("button", { name: /pay/i }).count()).toBe(0);
+    const [owed] = await app.deployment.actor("fee", identityOf(LISTING_BROKER)).getBrokerageFees();
+    expect(owed?.proposalId).toBe(bid.id);
     expect(await agentPage.getByText("12 Auction Avenue").count()).toBe(0);
     expect(ok<any>(await app.deployment.actor("listing", agentId).getBidRequest(request.id)).address).toBe("");
 
@@ -499,7 +501,7 @@ describe("browser: records, privacy and succession on real canisters", () => {
     await go(agentPage, `/agents/bids/${bid.id}?fee_paid=1`);
     await agentPage.getByText("12 Auction Avenue").waitFor({ timeout: 30_000 });
     await agentPage.getByText("seller@example.com").waitFor();
-    await agentPage.getByText(/your \$399 platform fee is paid/i).waitFor();
+    await agentPage.getByText(/your brokerage paid the \$399 referral fee/i).waitFor();
 
     // And the seller sees who they chose.
     await go(seller, "/dashboard");

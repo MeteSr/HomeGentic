@@ -261,7 +261,8 @@ actor Agent {
     // CD-26: 64 KiB for methods that take free text, records or lists, 8 KiB
     // for the rest (scripts/ci/inspect-gate.mjs sorts them by parameter type).
     let max = switch msg {
-      case #register(_) or #updateProfile(_) or #addReview(_) or #initAdmins(_) or #registerBrokerage(_) { Inspect.MAX_ARG_BYTES }
+      case (#register _ or #updateProfile _ or #addReview _ or #initAdmins _ or #registerBrokerage _
+        or #joinBrokerage _ or #verifyBrokerage _ or #revokeBrokerage _) { Inspect.MAX_ARG_BYTES }
       case _ { Inspect.MAX_SMALL_ARG_BYTES }
     };
     Inspect.accept(caller, arg, max)
@@ -607,18 +608,29 @@ actor Agent {
 
   public query func getReferralAgreementVersion() : async Text { REFERRAL_AGREEMENT_VERSION };
 
+  /// Licence numbers are stored trimmed and upper-cased, so " cq123 " and
+  /// "CQ123" are one brokerage.
+  private func licenceKey(t : Text) : Text { t.trim(#char ' ').toUpper() };
+
+  /// Brokerages an admin hasn't checked yet: sign-ups stop at this many, so
+  /// the review list and the sign-up checks stay small.
+  transient let MAX_UNVERIFIED_BROKERAGES = 500;
+
   /// Sign a brokerage up, as its broker, accepting the current referral
   /// agreement. Again by the same broker, it updates the details: a change to
   /// the licence details drops verification until an admin checks again.
-  public shared (msg) func registerBrokerage(args : BrokerageArgs) : async Result.Result<Brokerage, Error> {
+  public shared (msg) func registerBrokerage(args0 : BrokerageArgs) : async Result.Result<Brokerage, Error> {
     switch requireActive(msg.caller) { case #err(e) { return #err(e) } case _ {} };
+    let args = { args0 with licenseNumber = licenceKey(args0.licenseNumber) };
     switch validBrokerage(args) { case ?m { return #err(#InvalidInput(m)) } case null {} };
     let now = Time.now();
     let b : Brokerage = switch brokerages.get(args.licenseNumber) {
       case ?existing {
         if existing.broker != msg.caller { return #err(#AlreadyExists) };
         let changed = args.name != existing.name or args.brokerName != existing.brokerName
-          or args.brokerLicenseNumber != existing.brokerLicenseNumber;
+          or args.brokerLicenseNumber != existing.brokerLicenseNumber
+          // Fee receipts go to the billing address.
+          or args.billingEmail != existing.billingEmail;
         {
           existing with name = args.name;
           brokerName = args.brokerName;
@@ -633,6 +645,9 @@ actor Agent {
       case null {
         if Option.isSome(brokerages.values().find(func(o : Brokerage) : Bool { o.broker == msg.caller })) {
           return #err(#InvalidInput("This account is already the broker of another brokerage."))
+        };
+        if brokerages.values().filter(func(o : Brokerage) : Bool { not o.verified }).size() >= MAX_UNVERIFIED_BROKERAGES {
+          return #err(#InvalidInput("Too many brokerages are waiting for a licence check. Please try again in a few days."))
         };
         {
           licenseNumber = args.licenseNumber;
@@ -659,15 +674,16 @@ actor Agent {
   };
 
   public query func getBrokerage(licenseNumber : Text) : async ?BrokeragePublic {
-    switch brokerages.get(licenseNumber) {
+    switch brokerages.get(licenceKey(licenseNumber)) {
       case null { null }
       case ?b { ?{ licenseNumber = b.licenseNumber; name = b.name; verified = b.verified } }
     }
   };
 
   /// Ask to join a brokerage as one of its agents; its broker approves.
-  public shared (msg) func joinBrokerage(licenseNumber : Text) : async Result.Result<Membership, Error> {
+  public shared (msg) func joinBrokerage(licenseNumber0 : Text) : async Result.Result<Membership, Error> {
     switch requireActive(msg.caller) { case #err(e) { return #err(e) } case _ {} };
+    let licenseNumber = licenceKey(licenseNumber0);
     if not profiles.containsKey(msg.caller) { return #err(#NotFound) };
     if not brokerages.containsKey(licenseNumber) { return #err(#NotFound) };
     let m : Membership = { brokerage = licenseNumber; approved = false; requestedAt = Time.now() };
@@ -726,19 +742,34 @@ actor Agent {
     #ok(all.filter(func(b : Brokerage) : Bool { not b.verified }).concat(all.filter(func(b : Brokerage) : Bool { b.verified })))
   };
 
-  public shared (msg) func verifyBrokerage(licenseNumber : Text) : async Result.Result<(), Error> {
+  public shared (msg) func verifyBrokerage(licenseNumber0 : Text) : async Result.Result<(), Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    let licenseNumber = licenceKey(licenseNumber0);
     switch brokerages.get(licenseNumber) {
       case null { #err(#NotFound) }
       case ?b { brokerages.add(licenseNumber, { b with verified = true; updatedAt = Time.now() }); #ok(()) }
     }
   };
 
-  public shared (msg) func revokeBrokerage(licenseNumber : Text) : async Result.Result<(), Error> {
+  /// Admin: a verified brokerage goes back to unverified, so its agents can't
+  /// bid. One nobody has verified is removed, with its agents' requests to
+  /// join, which frees its licence number for the real broker.
+  public shared (msg) func revokeBrokerage(licenseNumber0 : Text) : async Result.Result<(), Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    let licenseNumber = licenceKey(licenseNumber0);
     switch brokerages.get(licenseNumber) {
       case null { #err(#NotFound) }
-      case ?b { brokerages.add(licenseNumber, { b with verified = false; updatedAt = Time.now() }); #ok(()) }
+      case ?b {
+        if b.verified {
+          brokerages.add(licenseNumber, { b with verified = false; updatedAt = Time.now() })
+        } else {
+          brokerages.remove(licenseNumber);
+          for (agentId, m) in memberships.entries().toArray().values() {
+            if m.brokerage == licenseNumber { memberships.remove(agentId) }
+          }
+        };
+        #ok(())
+      }
     }
   };
 
@@ -793,7 +824,11 @@ actor Agent {
     };
 
     if Option.isSome(profiles.get(caller)) { profiles.remove(caller); removed += 1 };
-    // A brokerage the caller is the broker of stays: fees it owes refer to it.
+    // A brokerage the caller is the broker of stays, since fees it owes refer
+    // to it, but unverified: its agents can't bid under it any more.
+    for (key, b) in brokerages.entries().toArray().values() {
+      if b.broker == caller and b.verified { brokerages.add(key, { b with verified = false; updatedAt = Time.now() }) }
+    };
     if Option.isSome(memberships.get(caller)) { memberships.remove(caller); removed += 1 };
 
     #ok(removed)

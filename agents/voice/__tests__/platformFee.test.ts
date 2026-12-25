@@ -13,6 +13,9 @@
  *      refunded, and the fee can then be paid again
  * PF.4 S-8: the payment is reported with its PaymentIntent; a second payment
  *      for a fee that's already paid is refunded in full
+ * PF.7 a referral fee owed by the winning agent's brokerage is paid by its
+ *      broker (only them), billed to the brokerage, and returns to the
+ *      brokerage's fees page
  */
 import { describe, it, expect, jest, beforeEach, afterEach } from "@jest/globals";
 import * as serviceErrors from "../src/serviceErrors";
@@ -353,5 +356,42 @@ describe("PF.6 money that can't be used goes back (SA-5, security audit 2026-12-
     expect(out.body).toEqual({ url: "https://checkout.stripe.test/new" });
     expect(s.checkout.sessions.expire).toHaveBeenCalledWith("cs_old");
     expect(await store.get("FEE_1")).toBe("cs_new");
+  });
+});
+
+describe("PF.7 brokerage-paid referral fee", () => {
+  const BROKER = "broker-principal";
+  const OWED: PlatformFee = {
+    ...FEE,
+    payer: {
+      broker: BROKER,
+      brokerageName: "Sunshine Realty",
+      brokerageLicense: "CQ1000001",
+      billingEmail: "billing@sunshine.test",
+    },
+  };
+
+  it("lets only the brokerage's broker pay it, billed to the brokerage", async () => {
+    const s = stripe();
+    expect((await startPlatformFeeCheckout(AGENT, "PROP_1", "https://app.test", s, ledger(OWED))).status).toBe(404);
+    expect(s.checkout.sessions.create).not.toHaveBeenCalled();
+
+    const out = await startPlatformFeeCheckout(BROKER, "PROP_1", "https://app.test", s, ledger(OWED));
+    expect(out).toEqual({ status: 200, body: { url: "https://checkout.stripe.test/s" } });
+    const args = s.checkout.sessions.create.mock.calls[0][0] as any;
+    expect(args.customer_email).toBe("billing@sunshine.test");
+    expect(args.line_items[0].price_data.product_data.name).toBe(
+      "HomeGentic Bid to List referral fee (Sunshine Realty)",
+    );
+    expect(args.metadata).toEqual({
+      type: "platform_fee",
+      feeId: "FEE_1",
+      proposalId: "PROP_1",
+      requestId: "REQ_1",
+      agentId: AGENT,
+      brokerageLicense: "CQ1000001",
+    });
+    expect(args.success_url).toBe("https://app.test/brokerage?fee_paid=1");
+    expect(args.cancel_url).toBe("https://app.test/brokerage?fee_cancelled=1");
   });
 });

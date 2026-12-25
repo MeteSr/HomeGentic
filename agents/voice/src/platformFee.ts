@@ -1,9 +1,11 @@
 /**
- * The Bid to List platform fee, paid by the winning agent.
+ * The Bid to List referral fee, paid by the winning agent's brokerage.
  *
  * When the seller chooses a bid, the listing canister records the fee as Owed
- * in the fee canister and keeps both sides' details masked. The agent pays it
- * here, through the app's own Stripe account (STRIPE_SECRET_KEY, the
+ * in the fee canister, owed by the winning agent's brokerage, and keeps both
+ * sides' details masked. The brokerage's broker pays it here, broker to broker
+ * (fees recorded before brokerages paid have no payer and are paid by the
+ * agent), through the app's own Stripe account (STRIPE_SECRET_KEY, the
  * /api/stripe/webhook endpoint). The settled payment is reported with
  * fee.relayMarkPlatformFeePaid, and the fee canister then has the listing
  * canister release the seller's address and email (and the agent's details to
@@ -37,6 +39,15 @@ export interface PlatformFee {
   agentId: string;
   amountCents: number;
   status: string;
+  /** The brokerage that owes it (fee.relayGetFeePayer); absent for an agent-paid fee. */
+  payer?: FeePayer;
+}
+
+export interface FeePayer {
+  broker: string;
+  brokerageName: string;
+  brokerageLicense: string;
+  billingEmail: string;
 }
 
 export interface PlatformFeeLedger {
@@ -66,7 +77,10 @@ const NO_SESSIONS: FeeSessions = { get: async () => null, set: async () => {} };
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
-/** POST /api/payments/platform-fee — Checkout for the agent whose bid the seller chose. */
+/**
+ * POST /api/payments/platform-fee — Checkout for the broker of the brokerage
+ * whose agent the seller chose (or, for an agent-paid fee, that agent).
+ */
 export async function startPlatformFeeCheckout(
   principal: string,
   proposalId: string,
@@ -78,7 +92,8 @@ export async function startPlatformFeeCheckout(
   if (!ID_RE.test(proposalId)) return { status: 400, body: { error: "proposalId is required" } };
   const fee = await ledger.feeFor(proposalId);
   // Someone else's fee is reported as not found, so nothing about it leaks.
-  if (!fee || fee.agentId !== principal) return { status: 404, body: { error: "No platform fee for this bid" } };
+  const payerPrincipal = fee?.payer ? fee.payer.broker : fee?.agentId;
+  if (!fee || payerPrincipal !== principal) return { status: 404, body: { error: "No platform fee for this bid" } };
   if (fee.status !== "Owed" && fee.status !== "Invoiced")
     return { status: 409, body: { error: "This fee is already settled" } };
   if (!(await ledger.requestOpen(fee.requestId)))
@@ -98,20 +113,33 @@ export async function startPlatformFeeCheckout(
     if (old?.status === "complete" && sameBid)
       return { status: 409, body: { error: "Your payment for this fee is already being processed" } };
   }
-  const back = `${origin}/agents/bids/${encodeURIComponent(proposalId)}`;
+  const payer = fee.payer;
+  const back = payer ? `${origin}/brokerage` : `${origin}/agents/bids/${encodeURIComponent(proposalId)}`;
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
+    ...(payer?.billingEmail ? { customer_email: payer.billingEmail } : {}),
     line_items: [
       {
         quantity: 1,
         price_data: {
           currency: "usd",
           unit_amount: fee.amountCents,
-          product_data: { name: "HomeGentic Bid to List platform fee" },
+          product_data: {
+            name: payer
+              ? `HomeGentic Bid to List referral fee (${payer.brokerageName})`
+              : "HomeGentic Bid to List platform fee",
+          },
         },
       },
     ],
-    metadata: { type: "platform_fee", feeId: fee.id, proposalId, requestId: fee.requestId, agentId: fee.agentId },
+    metadata: {
+      type: "platform_fee",
+      feeId: fee.id,
+      proposalId,
+      requestId: fee.requestId,
+      agentId: fee.agentId,
+      ...(payer ? { brokerageLicense: payer.brokerageLicense } : {}),
+    },
     success_url: `${back}?fee_paid=1`,
     cancel_url: `${back}?fee_cancelled=1`,
   });
@@ -182,8 +210,10 @@ export function canisterPlatformFeeLedger(): PlatformFeeLedger {
   };
   return {
     async feeFor(proposalId) {
-      const [f] = await (await actor<FeeService>(feeIdl, "FEE")).relayGetPlatformFee(proposalId);
+      const fees = await actor<FeeService>(feeIdl, "FEE");
+      const [f] = await fees.relayGetPlatformFee(proposalId);
       if (!f) return null;
+      const [p] = await fees.relayGetFeePayer(f.id);
       return {
         id: f.id,
         requestId: f.requestId,
@@ -191,6 +221,16 @@ export function canisterPlatformFeeLedger(): PlatformFeeLedger {
         agentId: (f.agentId as Principal).toText(),
         amountCents: Number(f.amountCents),
         status: Object.keys(f.status)[0] ?? "",
+        ...(p
+          ? {
+              payer: {
+                broker: (p.broker as Principal).toText(),
+                brokerageName: p.brokerageName,
+                brokerageLicense: p.brokerageLicense,
+                billingEmail: p.billingEmail,
+              },
+            }
+          : {}),
       };
     },
     async requestOpen(requestId) {

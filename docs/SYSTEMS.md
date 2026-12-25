@@ -931,8 +931,9 @@ submitProposal(requestId, agentDetails...)
 [Frontend hides proposals until deadline — enforced by UI; canister returns all proposals to owner]
 
 acceptProposal(proposalId) [homeowner]
-  → cross-calls fee.recordFeeOwed(request, proposal, agent, homeowner, platformFeeCents)
-  → identities stay masked; the winning agent is charged the platform fee via Stripe
+  → re-reads the winner's brokerage (agent.bidderBrokerage: verified, agent approved)
+  → cross-calls fee.recordBrokerageFeeOwed(request, proposal, agent, homeowner, platformFeeCents, brokerage)
+  → identities stay masked; "brokerage_fee_due" tells the broker, who pays the referral fee via Stripe
 
 markListingFeePaid(requestId, proposalId) [admin identity, from the settled Stripe webhook only]
   → winning proposal → #Accepted; all others → #Rejected
@@ -943,7 +944,7 @@ postMessage(proposalId, body, role)  → message on the proposal thread
 withdrawProposal(proposalId) [agent] → agent pulls their proposal
 ```
 
-The platform fee is `getPlatformFee()` ($399 default, admin-set with `setPlatformFeeCents`).
+The referral fee is `getPlatformFee()` ($399 default, admin-set with `setPlatformFeeCents`), owed broker to broker by the winning agent's brokerage. Bid to List is closed (`createBidRequest` and `submitProposal` refused) until an admin sets HomeGentic's brokerage licence (`setHomeGenticBrokerage`) and opens it (`setBidToListOpen`). Agents bid only through a brokerage its broker signed up (`agent.registerBrokerage`, on the current referral agreement) and an admin verified (`agent.verifyBrokerage`), once the broker approved them (`agent.approveAgent`). `affiliateHasBid(requestId)` tells sellers and agents when a brokerage affiliated with HomeGentic's broker (`setAffiliatedBrokerages`) bid, never which bid. `fee.waiveFee` completes an award like a payment.
 
 ### FSBO Listing Index
 
