@@ -41,7 +41,10 @@ mixin (
   LETTERS : [Text],
   MAX_PROPOSALS_PER_REQUEST : Nat,
   scrubbed : Text -> Text,
-  isBidStatusReader : Principal -> Bool
+  isBidStatusReader : Principal -> Bool,
+  requireBidToListOpen : () -> Result.Result<(), Types.Error>,
+  bidderBrokerageOf : Principal -> async* Result.Result<Types.BidderBrokerage, Types.Error>,
+  proposalBrokerage : Map.Map<Text, Types.BidderBrokerage>
 ) {
   // ─── Agent: Proposal Lifecycle ────────────────────────────────────────────────
 
@@ -49,6 +52,8 @@ mixin (
   /// resolved server-side from the agent canister — never trusted from the
   /// caller — so a bidder cannot spoof a display name. An admin account can't
   /// bid: admins run the marketplace, and bid from a separate agent account.
+  /// The agent must belong to a verified brokerage whose broker approved them:
+  /// the referral fee is owed broker to broker.
   public shared (msg) func submitProposal(
     requestId : Text,
     commissionBps : Nat,
@@ -65,6 +70,7 @@ mixin (
     if isAdmin(msg.caller) {
       return #err(#InvalidInput("Admin accounts can't bid. Bid from a separate agent account."))
     };
+    switch requireBidToListOpen() { case #err(e) { return #err(e) } case _ {} };
 
     // M6: bound proposal free text.
     if tooLong(cmaSummary, MAX_LONG_TEXT) { return #err(#InvalidInput("cmaSummary too long")) };
@@ -90,6 +96,10 @@ mixin (
       case ?p { p }
     };
     if not profile.isVerified { return #err(#NotAuthorized) };
+    let firm = switch (await* bidderBrokerageOf(msg.caller)) {
+      case #err(e) { return #err(e) }
+      case #ok(b) { b }
+    };
 
     switch requests.get(requestId) {
       case null { #err(#NotFound) }
@@ -136,7 +146,7 @@ mixin (
           agentId = msg.caller;
           agentName = profile.name;
           agentEmail = profile.email;
-          agentBrokerage = profile.brokerage;
+          agentBrokerage = firm.name;
           letter;
           commissionBps;
           suggestedListCents;
@@ -155,6 +165,7 @@ mixin (
           createdAt = Time.now()
         };
         Index.put(proposals, proposalsIndexes, id, proposal);
+        proposalBrokerage.add(id, firm);
         #ok(proposal)
       }
     }

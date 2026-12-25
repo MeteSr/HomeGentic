@@ -37,6 +37,7 @@ mixin (
   windowDaysToNs : Types.WindowDays -> Int,
   isWinningAgent : (Text, Principal) -> Bool,
   isBidStatusReader : Principal -> Bool,
+  requireBidToListOpen : () -> Result.Result<(), Types.Error>,
   MAX_FEED_PAGE : Nat,
   MAX_SHORT_TEXT : Nat,
   MAX_ADDRESS_TEXT : Nat,
@@ -62,6 +63,7 @@ mixin (
     windowDays : Types.WindowDays
   ) : async Result.Result<Types.ListingBidRequest, Types.Error> {
     switch requireActive(msg.caller) { case #err(e) { return #err(e) } case _ {} };
+    switch requireBidToListOpen() { case #err(e) { return #err(e) } case _ {} };
 
     if Text.size(propertyId) == 0 { return #err(#InvalidInput("propertyId cannot be empty")) };
     if Text.size(address) == 0 { return #err(#InvalidInput("address cannot be empty")) };

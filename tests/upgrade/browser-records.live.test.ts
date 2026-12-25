@@ -34,6 +34,7 @@ import type { Browser, Page } from "playwright";
 import { startLiveApp, type LiveApp } from "./__helpers__/liveApp";
 import { ALL_CANISTERS } from "./__helpers__/deployAll";
 import { go, identityOf, launchChromium, ok, people, principalOf } from "./__helpers__/liveBrowser";
+import { openBidToList, enrolInBrokerage } from "./__helpers__/bidToList";
 
 // Dev sign-in derives a fixed key from this byte (window.__e2e_local_seed).
 const REPORT_OWNER = 31;
@@ -47,6 +48,7 @@ const SUCCESSOR = 38;
 const SELLER = 39;
 const LISTING_AGENT = 40;
 const STRIPE_RELAY = 41; // the voice Worker's identity
+const LISTING_BROKER = 42; // runs the listing agent's brokerage
 
 const DAY_MS = 86_400_000;
 
@@ -406,6 +408,7 @@ describe("browser: records, privacy and succession on real canisters", () => {
     const sellerId = identityOf(SELLER);
     const agentId = identityOf(LISTING_AGENT);
     const nowNs = BigInt(await app.pic.getTime()) * 1_000_000n;
+    await openBidToList(app.deployment.actor("listing", app.admin));
     const request = ok<any>(
       await app.deployment
         .actor("listing", sellerId)
@@ -439,6 +442,7 @@ describe("browser: records, privacy and succession on real canisters", () => {
       }),
     );
     ok(await app.deployment.actor("agent", app.admin).verifyAgent(principalOf(LISTING_AGENT)));
+    await enrolInBrokerage((who) => app.deployment.actor("agent", who), app.admin, identityOf(LISTING_BROKER), [agentId]);
     const bid = ok<any>(
       await app.deployment
         .actor("listing", agentId)

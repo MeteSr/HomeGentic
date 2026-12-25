@@ -39,6 +39,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { PocketIc, SubnetStateType, createIdentity } from "@dfinity/pic";
 import type { Identity } from "@icp-sdk/core/agent";
 import { createPic } from "./__helpers__/setup";
+import { openBidToList } from "./__helpers__/bidToList";
 import { deployAll, type Deployment, type CanisterName } from "./__helpers__/deployAll";
 
 type R<T> = { ok: T } | { err: unknown };
@@ -391,6 +392,7 @@ describe("methods the inventory gate found untested", () => {
     ok(await l(owner).removePanorama(pid, "Den"));
     expect((await l(stranger).getPanoramas(pid)).map((e: any) => e.roomLabel)).toEqual(["Kitchen"]);
 
+    await openBidToList(l(admin));
     const deadline = BigInt(Date.now()) * 1_000_000n + 30n * DAY_NS;
     const req = ok<any>(
       await l(owner).createBidRequest(

@@ -12,6 +12,12 @@ export const idlFactory = ({ IDL }: any) => {
     createdAt:   IDL.Int,
     updatedAt:   IDL.Int,
   });
+  const FeePayer = IDL.Record({
+    brokerageLicense: IDL.Text,
+    brokerageName:    IDL.Text,
+    broker:           IDL.Principal,
+    billingEmail:     IDL.Text,
+  });
   const ReferralBid = IDL.Record({
     quoteId:     IDL.Text,
     requestId:   IDL.Text,
@@ -69,6 +75,13 @@ export const idlFactory = ({ IDL }: any) => {
       [IDL.Variant({ ok: FeeRecord, err: Error })],
       []
     ),
+    recordBrokerageFeeOwed: IDL.Func(
+      [IDL.Text, IDL.Text, IDL.Principal, IDL.Principal, IDL.Nat, FeePayer],
+      [IDL.Variant({ ok: FeeRecord, err: Error })],
+      []
+    ),
+    getBrokerageFees: IDL.Func([], [IDL.Vec(FeeRecord)], ["query"]),
+    relayGetFeePayer: IDL.Func([IDL.Text], [IDL.Opt(FeePayer)], ["query"]),
     getFeeForRequest: IDL.Func([IDL.Text], [IDL.Opt(FeeRecord)], ["query"]),
     getMyFees: IDL.Func([], [IDL.Vec(FeeRecord)], ["query"]),
     getAllFees: IDL.Func([], [IDL.Variant({ ok: IDL.Vec(FeeRecord), err: Error })], ["query"]),

@@ -28,6 +28,7 @@ import { PocketIc, createIdentity } from "@dfinity/pic";
 import type { Identity } from "@icp-sdk/core/agent";
 import { createPic, wasmPath, baseWasmPath } from "./__helpers__/setup";
 import { deployAll, ALL_CANISTERS, type Deployment, type CanisterName } from "./__helpers__/deployAll";
+import { openBidToList, enrolInBrokerage } from "./__helpers__/bidToList";
 
 type R<T> = { ok: T } | { err: Record<string, unknown> };
 function ok<T>(r: R<T>): T {
@@ -253,6 +254,12 @@ describe(
       );
       ok(await as("agent", admin).verifyAgent(g));
       ok(await as("agent", agent).setCardOnFile(true));
+      // A build that has brokerages (not the base until they merge): open Bid
+      // to List and put the agent in a verified brokerage.
+      if (typeof as("listing", admin).setBidToListOpen === "function") {
+        await openBidToList(as("listing", admin));
+        await enrolInBrokerage((who) => as("agent", who), admin, other, [agent]);
+      }
       bidRequestId = ok<any>(
         await as("listing", owner).createBidRequest(
           p2,

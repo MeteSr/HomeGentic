@@ -78,6 +78,62 @@ actor Agent {
     transactionId : Text
   };
 
+  /// A real-estate brokerage, signed up by its broker. Bid to List referral
+  /// fees are owed by the brokerage of the agent the seller chose, paid broker
+  /// to broker, under the referral agreement the broker accepted.
+  public type Brokerage = {
+    licenseNumber : Text; // the brokerage's licence (the key)
+    name : Text;
+    brokerName : Text;
+    brokerLicenseNumber : Text;
+    billingEmail : Text;
+    broker : Principal; // the broker's own account
+    agreementVersion : Text;
+    agreementAcceptedAt : Int;
+    verified : Bool; // an admin checked the licence (DBPR)
+    createdAt : Int;
+    updatedAt : Int
+  };
+
+  public type BrokerageArgs = {
+    licenseNumber : Text;
+    name : Text;
+    brokerName : Text;
+    brokerLicenseNumber : Text;
+    billingEmail : Text;
+    agreementVersion : Text
+  };
+
+  /// What anyone may see of a brokerage.
+  public type BrokeragePublic = {
+    licenseNumber : Text;
+    name : Text;
+    verified : Bool
+  };
+
+  /// An agent's link to their brokerage. The broker approves it.
+  public type Membership = {
+    brokerage : Text;
+    approved : Bool;
+    requestedAt : Int
+  };
+
+  public type BrokerageAgent = {
+    agentId : Principal;
+    name : Text;
+    licenseNumber : Text;
+    approved : Bool;
+    requestedAt : Int
+  };
+
+  /// Who pays a winning bid's referral fee: listing reads it on bid and award.
+  public type BidderBrokerage = {
+    licenseNumber : Text;
+    name : Text;
+    broker : Principal;
+    billingEmail : Text
+  };
+
   public type Error = Errors.Common or {
     #AlreadyExists;
     #DuplicateReview
@@ -104,6 +160,10 @@ actor Agent {
 
   private let profiles : Map.Map<Principal, AgentProfile>;
   private let reviews : Map.Map<Text, AgentReview>;
+  /// Brokerage licence number → brokerage.
+  private let brokerages : Map.Map<Text, Brokerage>;
+  /// Agent → the brokerage they joined (approved by its broker or not yet).
+  private let memberships : Map.Map<Principal, Membership>;
 
   // Secondary indexes over `reviews` (transient, rebuilt on every upgrade).
   // Writes go through Index.put / Index.delete so they stay in step.
@@ -122,6 +182,9 @@ actor Agent {
   /// owner) allowed to read agent email/phone — e.g. the Bid to List mailer.
   private var contactReaders : [Principal];
 
+  /// The referral agreement a broker accepts when signing up. Changing the
+  /// agreement changes this, and brokers accept the new one by signing up again.
+  private transient let REFERRAL_AGREEMENT_VERSION : Text = "2026-12-25";
   private transient let MAX_BIO_LEN : Nat = 2000;
   private transient let MAX_COMMENT_LEN : Nat = 1000;
   private transient let MAX_REVIEWS_PER_DAY : Nat = 10;
@@ -142,30 +205,44 @@ actor Agent {
       #addAdmin : Any;
       #addContactReader : Any;
       #addReview : Any;
+      #approveAgent : Any;
+      #bidderBrokerage : Any;
       #countVerifiedAgentsForCities : Any;
       #deleteMyData : Any;
       #getAgentsForCity : Any;
+      #getAllBrokerages : Any;
       #getAllProfiles : Any;
+      #getBrokerage : Any;
+      #getBrokerageAgents : Any;
+      #getMyBrokerage : Any;
+      #getMyMembership : Any;
       #getMyProfile : Any;
       #getProfile : Any;
       #getProfilesByCounty : Any;
+      #getReferralAgreementVersion : Any;
       #getReviews : Any;
       #initAdmins : Any;
       #isVerifiedAgent : Any;
+      #joinBrokerage : Any;
+      #leaveBrokerage : Any;
       #metrics : Any;
       #pause : Any;
       #recordListingClose : Any;
       #register : Any;
+      #registerBrokerage : Any;
       #removeAdmin : Any;
+      #removeBrokerageAgent : Any;
       #removeContactReader : Any;
       #revokeAgent : Any;
+      #revokeBrokerage : Any;
       #setBootstrapNonce : Any;
       #setCardOnFile : Any;
       #setListingCanisterId : Any;
       #setUpdateRateLimit : Any;
       #unpause : Any;
       #updateProfile : Any;
-      #verifyAgent : Any
+      #verifyAgent : Any;
+      #verifyBrokerage : Any
     }
   }) : Bool {
     // CD-19 (cycle-drain audit 2026-12-16; every plain query since 2026-12-17):
@@ -174,7 +251,8 @@ actor Agent {
     switch msg {
       case (#getMyProfile _ or #getProfile _ or #getAllProfiles _ or #getProfilesByCounty _
         or #getAgentsForCity _ or #countVerifiedAgentsForCities _ or #isVerifiedAgent _
-        or #getReviews _ or #metrics _) { return false }
+        or #getReviews _ or #metrics _ or #getBrokerage _ or #getMyBrokerage _ or #getMyMembership _ or #getAllBrokerages _
+        or #getBrokerageAgents _ or #bidderBrokerage _ or #getReferralAgreementVersion _) { return false }
       case _ {}
     };
     // A caller that has used its per-minute update allowance is refused before
@@ -183,7 +261,7 @@ actor Agent {
     // CD-26: 64 KiB for methods that take free text, records or lists, 8 KiB
     // for the rest (scripts/ci/inspect-gate.mjs sorts them by parameter type).
     let max = switch msg {
-      case #register(_) or #updateProfile(_) or #addReview(_) or #initAdmins(_) { Inspect.MAX_ARG_BYTES }
+      case #register(_) or #updateProfile(_) or #addReview(_) or #initAdmins(_) or #registerBrokerage(_) { Inspect.MAX_ARG_BYTES }
       case _ { Inspect.MAX_SMALL_ARG_BYTES }
     };
     Inspect.accept(caller, arg, max)
@@ -510,6 +588,183 @@ actor Agent {
     Index.records(reviewsByAgent, agentId.toText(), reviews).toArray()
   };
 
+  // ─── Brokerages (Bid to List referral fees, broker to broker) ─────────────────
+
+  private func validBrokerage(a : BrokerageArgs) : ?Text {
+    if a.agreementVersion != REFERRAL_AGREEMENT_VERSION {
+      return ?"Accept the current referral agreement to sign up your brokerage."
+    };
+    if Text.size(a.licenseNumber) == 0 or Text.size(a.licenseNumber) > 50 { return ?"Enter the brokerage's licence number." };
+    if Text.size(a.name) == 0 or Text.size(a.name) > 200 { return ?"Enter the brokerage's licensed name." };
+    if Text.size(a.brokerName) == 0 or Text.size(a.brokerName) > 200 { return ?"Enter the broker's name." };
+    if Text.size(a.brokerLicenseNumber) == 0 or Text.size(a.brokerLicenseNumber) > 50 { return ?"Enter the broker's licence number." };
+    let email = a.billingEmail;
+    if Text.size(email) > 254 or not email.contains(#char '@') or not email.contains(#char '.') or email.contains(#char ' ') {
+      return ?"Enter a billing email address."
+    };
+    null
+  };
+
+  public query func getReferralAgreementVersion() : async Text { REFERRAL_AGREEMENT_VERSION };
+
+  /// Sign a brokerage up, as its broker, accepting the current referral
+  /// agreement. Again by the same broker, it updates the details: a change to
+  /// the licence details drops verification until an admin checks again.
+  public shared (msg) func registerBrokerage(args : BrokerageArgs) : async Result.Result<Brokerage, Error> {
+    switch requireActive(msg.caller) { case #err(e) { return #err(e) } case _ {} };
+    switch validBrokerage(args) { case ?m { return #err(#InvalidInput(m)) } case null {} };
+    let now = Time.now();
+    let b : Brokerage = switch brokerages.get(args.licenseNumber) {
+      case ?existing {
+        if existing.broker != msg.caller { return #err(#AlreadyExists) };
+        let changed = args.name != existing.name or args.brokerName != existing.brokerName
+          or args.brokerLicenseNumber != existing.brokerLicenseNumber;
+        {
+          existing with name = args.name;
+          brokerName = args.brokerName;
+          brokerLicenseNumber = args.brokerLicenseNumber;
+          billingEmail = args.billingEmail;
+          agreementVersion = args.agreementVersion;
+          agreementAcceptedAt = now;
+          verified = existing.verified and not changed;
+          updatedAt = now
+        }
+      }
+      case null {
+        if Option.isSome(brokerages.values().find(func(o : Brokerage) : Bool { o.broker == msg.caller })) {
+          return #err(#InvalidInput("This account is already the broker of another brokerage."))
+        };
+        {
+          licenseNumber = args.licenseNumber;
+          name = args.name;
+          brokerName = args.brokerName;
+          brokerLicenseNumber = args.brokerLicenseNumber;
+          billingEmail = args.billingEmail;
+          broker = msg.caller;
+          agreementVersion = args.agreementVersion;
+          agreementAcceptedAt = now;
+          verified = false;
+          createdAt = now;
+          updatedAt = now
+        }
+      }
+    };
+    brokerages.add(b.licenseNumber, b);
+    #ok(b)
+  };
+
+  /// The brokerage the caller is the broker of.
+  public query (msg) func getMyBrokerage() : async ?Brokerage {
+    brokerages.values().find(func(b : Brokerage) : Bool { b.broker == msg.caller })
+  };
+
+  public query func getBrokerage(licenseNumber : Text) : async ?BrokeragePublic {
+    switch brokerages.get(licenseNumber) {
+      case null { null }
+      case ?b { ?{ licenseNumber = b.licenseNumber; name = b.name; verified = b.verified } }
+    }
+  };
+
+  /// Ask to join a brokerage as one of its agents; its broker approves.
+  public shared (msg) func joinBrokerage(licenseNumber : Text) : async Result.Result<Membership, Error> {
+    switch requireActive(msg.caller) { case #err(e) { return #err(e) } case _ {} };
+    if not profiles.containsKey(msg.caller) { return #err(#NotFound) };
+    if not brokerages.containsKey(licenseNumber) { return #err(#NotFound) };
+    let m : Membership = { brokerage = licenseNumber; approved = false; requestedAt = Time.now() };
+    memberships.add(msg.caller, m);
+    #ok(m)
+  };
+
+  public shared (msg) func leaveBrokerage() : async Result.Result<(), Error> {
+    switch requireActive(msg.caller) { case #err(e) { return #err(e) } case _ {} };
+    if not memberships.containsKey(msg.caller) { return #err(#NotFound) };
+    memberships.remove(msg.caller);
+    #ok(())
+  };
+
+  public query (msg) func getMyMembership() : async ?Membership { memberships.get(msg.caller) };
+
+  private func brokerOf(agentId : Principal) : ?Principal {
+    switch memberships.get(agentId) {
+      case null { null }
+      case ?m { switch brokerages.get(m.brokerage) { case null { null } case ?b { ?b.broker } } }
+    }
+  };
+
+  /// The broker approves an agent who asked to join their brokerage.
+  public shared (msg) func approveAgent(agentId : Principal) : async Result.Result<(), Error> {
+    switch requireActive(msg.caller) { case #err(e) { return #err(e) } case _ {} };
+    if brokerOf(agentId) != ?msg.caller { return #err(#NotAuthorized) };
+    switch memberships.get(agentId) {
+      case null { #err(#NotFound) }
+      case ?m { memberships.add(agentId, { m with approved = true }); #ok(()) }
+    }
+  };
+
+  /// The broker removes an agent from their brokerage (or turns down a request).
+  public shared (msg) func removeBrokerageAgent(agentId : Principal) : async Result.Result<(), Error> {
+    switch requireActive(msg.caller) { case #err(e) { return #err(e) } case _ {} };
+    if brokerOf(agentId) != ?msg.caller { return #err(#NotAuthorized) };
+    memberships.remove(agentId);
+    #ok(())
+  };
+
+  /// The agents who joined, or asked to join, the caller's brokerage.
+  public query (msg) func getBrokerageAgents() : async [BrokerageAgent] {
+    memberships.entries().filterMap(func((agentId, m) : (Principal, Membership)) : ?BrokerageAgent {
+      if brokerOf(agentId) != ?msg.caller { return null };
+      let (name, licenseNumber) = switch profiles.get(agentId) { case ?p { (p.name, p.licenseNumber) } case null { ("", "") } };
+      ?{ agentId; name; licenseNumber; approved = m.approved; requestedAt = m.requestedAt }
+    }).take(MAX_PROFILE_PAGE).toArray()
+  };
+
+  /// Admin: every brokerage, unverified first, to check against the state's
+  /// licence records before verifyBrokerage.
+  public query (msg) func getAllBrokerages() : async Result.Result<[Brokerage], Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    let all = brokerages.values().toArray();
+    #ok(all.filter(func(b : Brokerage) : Bool { not b.verified }).concat(all.filter(func(b : Brokerage) : Bool { b.verified })))
+  };
+
+  public shared (msg) func verifyBrokerage(licenseNumber : Text) : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    switch brokerages.get(licenseNumber) {
+      case null { #err(#NotFound) }
+      case ?b { brokerages.add(licenseNumber, { b with verified = true; updatedAt = Time.now() }); #ok(()) }
+    }
+  };
+
+  public shared (msg) func revokeBrokerage(licenseNumber : Text) : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    switch brokerages.get(licenseNumber) {
+      case null { #err(#NotFound) }
+      case ?b { brokerages.add(licenseNumber, { b with verified = false; updatedAt = Time.now() }); #ok(()) }
+    }
+  };
+
+  /// The brokerage that pays if this agent's bid is chosen: only once the
+  /// broker approved the agent and an admin verified the brokerage. It holds
+  /// the billing address, so only admins, the listing canister and contact
+  /// readers get an answer.
+  public query (msg) func bidderBrokerage(agentId : Principal) : async ?BidderBrokerage {
+    if not isAdmin(msg.caller) and msg.caller.toText() != listingCanisterId and not Admin.contains(contactReaders, msg.caller) {
+      return null
+    };
+    switch memberships.get(agentId) {
+      case null { null }
+      case ?m {
+        if not m.approved { return null };
+        switch brokerages.get(m.brokerage) {
+          case null { null }
+          case ?b {
+            if not b.verified { return null };
+            ?{ licenseNumber = b.licenseNumber; name = b.name; broker = b.broker; billingEmail = b.billingEmail }
+          }
+        }
+      }
+    }
+  };
+
   // ─── Account Deletion ────────────────────────────────────────────────────────
 
   /// Account deletion: removes everything this canister holds for the caller —
@@ -538,6 +793,8 @@ actor Agent {
     };
 
     if Option.isSome(profiles.get(caller)) { profiles.remove(caller); removed += 1 };
+    // A brokerage the caller is the broker of stays: fees it owes refer to it.
+    if Option.isSome(memberships.get(caller)) { memberships.remove(caller); removed += 1 };
 
     #ok(removed)
   };

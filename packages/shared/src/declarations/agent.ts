@@ -49,6 +49,56 @@ export const idlFactory = ({ IDL }: any) => {
     transactionId: IDL.Text,
   });
 
+  const Brokerage = IDL.Record({
+    licenseNumber:       IDL.Text,
+    name:                IDL.Text,
+    brokerName:          IDL.Text,
+    brokerLicenseNumber: IDL.Text,
+    billingEmail:        IDL.Text,
+    broker:              IDL.Principal,
+    agreementVersion:    IDL.Text,
+    agreementAcceptedAt: IDL.Int,
+    verified:            IDL.Bool,
+    createdAt:           IDL.Int,
+    updatedAt:           IDL.Int,
+  });
+
+  const BrokerageArgs = IDL.Record({
+    licenseNumber:       IDL.Text,
+    name:                IDL.Text,
+    brokerName:          IDL.Text,
+    brokerLicenseNumber: IDL.Text,
+    billingEmail:        IDL.Text,
+    agreementVersion:    IDL.Text,
+  });
+
+  const BrokeragePublic = IDL.Record({
+    licenseNumber: IDL.Text,
+    name:          IDL.Text,
+    verified:      IDL.Bool,
+  });
+
+  const Membership = IDL.Record({
+    brokerage:   IDL.Text,
+    approved:    IDL.Bool,
+    requestedAt: IDL.Int,
+  });
+
+  const BrokerageAgent = IDL.Record({
+    agentId:       IDL.Principal,
+    name:          IDL.Text,
+    licenseNumber: IDL.Text,
+    approved:      IDL.Bool,
+    requestedAt:   IDL.Int,
+  });
+
+  const BidderBrokerage = IDL.Record({
+    licenseNumber: IDL.Text,
+    name:          IDL.Text,
+    broker:        IDL.Principal,
+    billingEmail:  IDL.Text,
+  });
+
   const Error = IDL.Variant({
     NotFound: IDL.Null, NotAuthorized: IDL.Null, AlreadyExists: IDL.Null,
     DuplicateReview: IDL.Null, InvalidInput: IDL.Text,
@@ -74,6 +124,21 @@ export const idlFactory = ({ IDL }: any) => {
     recordListingClose: IDL.Func([IDL.Principal, IDL.Nat], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
     addReview: IDL.Func([AddReviewArgs], [IDL.Variant({ ok: AgentReview, err: Error })], []),
     getReviews: IDL.Func([IDL.Principal], [IDL.Vec(AgentReview)], ["query"]),
+    // Brokerages (Bid to List referral fees are paid broker to broker)
+    getReferralAgreementVersion: IDL.Func([], [IDL.Text], ["query"]),
+    registerBrokerage: IDL.Func([BrokerageArgs], [IDL.Variant({ ok: Brokerage, err: Error })], []),
+    getMyBrokerage: IDL.Func([], [IDL.Opt(Brokerage)], ["query"]),
+    getBrokerage: IDL.Func([IDL.Text], [IDL.Opt(BrokeragePublic)], ["query"]),
+    joinBrokerage: IDL.Func([IDL.Text], [IDL.Variant({ ok: Membership, err: Error })], []),
+    leaveBrokerage: IDL.Func([], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
+    getMyMembership: IDL.Func([], [IDL.Opt(Membership)], ["query"]),
+    approveAgent: IDL.Func([IDL.Principal], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
+    removeBrokerageAgent: IDL.Func([IDL.Principal], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
+    getBrokerageAgents: IDL.Func([], [IDL.Vec(BrokerageAgent)], ["query"]),
+    getAllBrokerages: IDL.Func([], [IDL.Variant({ ok: IDL.Vec(Brokerage), err: Error })], ["query"]),
+    verifyBrokerage: IDL.Func([IDL.Text], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
+    revokeBrokerage: IDL.Func([IDL.Text], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
+    bidderBrokerage: IDL.Func([IDL.Principal], [IDL.Opt(BidderBrokerage)], ["query"]),
     setListingCanisterId: IDL.Func([IDL.Text], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
     setUpdateRateLimit: IDL.Func([IDL.Nat], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
     initAdmins: IDL.Func([IDL.Vec(IDL.Principal), IDL.Text], [IDL.Variant({ ok: IDL.Null, err: Error })], []),

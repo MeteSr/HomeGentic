@@ -2124,6 +2124,17 @@ exports[`listing IDL factory > full signature snapshot 1`] = `
       "variant {ok; err:variant {Paused; InvalidInput:text; DeadlinePassed; SlotsFull; NotFound; NotAuthorized; AlreadyCancelled; RateLimited; Unavailable:text}}",
     ],
   },
+  "affiliateHasBid": {
+    "args": [
+      "text",
+    ],
+    "mode": [
+      "query",
+    ],
+    "rets": [
+      "bool",
+    ],
+  },
   "cancelBidRequest": {
     "args": [
       "text",
@@ -2221,6 +2232,15 @@ exports[`listing IDL factory > full signature snapshot 1`] = `
     ],
     "rets": [
       "variant {ok:record {id:text; status:variant {Open; Awarded; Cancelled}; homeownerEmail:text; targetListDate:int; desiredSalePrice:opt nat; beds:opt nat; city:text; createdAt:int; sqft:opt nat; feePaid:bool; propertyId:text; zipCode:text; address:text; notes:text; baths:opt nat; county:text; windowDays:variant {Seven; Fourteen; Three}; homeowner:principal; bidDeadline:int}; err:variant {Paused; InvalidInput:text; DeadlinePassed; SlotsFull; NotFound; NotAuthorized; AlreadyCancelled; RateLimited; Unavailable:text}}",
+    ],
+  },
+  "getBidToListInfo": {
+    "args": [],
+    "mode": [
+      "query",
+    ],
+    "rets": [
+      "record {brokerOfRecord:text; brokerageName:text; open:bool; brokerageLicense:text; affiliatedBrokerages:vec record {name:text; licenseNumber:text}}",
     ],
   },
   "getCompsMedian": {
@@ -2621,9 +2641,27 @@ exports[`listing IDL factory > full signature snapshot 1`] = `
       "variant {ok:record {startedAt:int; owner:principal; step:nat; description:opt text; listPriceCents:nat; updatedAt:int}; err:variant {Paused; InvalidInput:text; DeadlinePassed; SlotsFull; NotFound; NotAuthorized; AlreadyCancelled; RateLimited; Unavailable:text}}",
     ],
   },
+  "setAffiliatedBrokerages": {
+    "args": [
+      "vec record {name:text; licenseNumber:text}",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok; err:variant {Paused; InvalidInput:text; DeadlinePassed; SlotsFull; NotFound; NotAuthorized; AlreadyCancelled; RateLimited; Unavailable:text}}",
+    ],
+  },
   "setAgentCanisterId": {
     "args": [
       "text",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok; err:variant {Paused; InvalidInput:text; DeadlinePassed; SlotsFull; NotFound; NotAuthorized; AlreadyCancelled; RateLimited; Unavailable:text}}",
+    ],
+  },
+  "setBidToListOpen": {
+    "args": [
+      "bool",
     ],
     "mode": [],
     "rets": [
@@ -2658,6 +2696,17 @@ exports[`listing IDL factory > full signature snapshot 1`] = `
     "mode": [],
     "rets": [
       "variant {ok:record {propertyType:text; systemHighlights:vec text; bedrooms:nat; activatedAt:int; city:text; squareFeet:nat; description:opt text; photoUrl:opt text; propertyId:text; hasPublicReport:bool; listPriceCents:nat; zipCode:text; score:opt nat; state:text; address:text; verificationLevel:text; bathrooms:nat; homeowner:principal; verifiedJobCount:nat; yearBuilt:nat}; err:variant {Paused; InvalidInput:text; DeadlinePassed; SlotsFull; NotFound; NotAuthorized; AlreadyCancelled; RateLimited; Unavailable:text}}",
+    ],
+  },
+  "setHomeGenticBrokerage": {
+    "args": [
+      "text",
+      "text",
+      "text",
+    ],
+    "mode": [],
+    "rets": [
+      "variant {ok; err:variant {Paused; InvalidInput:text; DeadlinePassed; SlotsFull; NotFound; NotAuthorized; AlreadyCancelled; RateLimited; Unavailable:text}}",
     ],
   },
   "setJobCanisterId": {

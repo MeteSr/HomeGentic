@@ -18,6 +18,7 @@ import { PocketIc, createIdentity } from "@dfinity/pic";
 import { IDL } from "@icp-sdk/core/candid";
 import type { Identity } from "@icp-sdk/core/agent";
 import { createPic, wasmPath, CONTROLLER } from "./__helpers__/setup";
+import { openBidToList, enrolInBrokerage } from "./__helpers__/bidToList";
 import { serviceFromWasm } from "./__helpers__/candid";
 
 type R<T> = { ok: T } | { err: Record<string, unknown> };
@@ -47,6 +48,7 @@ describe("Bid to List roles", () => {
   const agentB = createIdentity("br-agent-b");
   const agentC = createIdentity("br-agent-c");
   const reader = createIdentity("br-email-worker");
+  const broker = createIdentity("br-broker");
 
   const as = (name: Name, who: Identity) => {
     const a = pic.createActor<any>((() => svcs[name]) as any, ids[name]);
@@ -108,6 +110,7 @@ describe("Bid to List roles", () => {
     ok(await as("fee", admin).setListingCanisterId(ids.listing.toText()));
     ok(await as("agent", admin).setListingCanisterId(ids.listing.toText()));
     ok(await as("property", admin).setListingCanisterId(ids.listing));
+    await openBidToList(as("listing", admin));
 
     const home = ok<any>(
       await as("property", seller).registerProperty({
@@ -147,6 +150,7 @@ describe("Bid to List roles", () => {
       ok(await register(who, name));
       ok(await as("agent", admin).verifyAgent(who.getPrincipal()));
     }
+    await enrolInBrokerage((who) => as("agent", who), admin, broker, [agentA, agentB, agentC]);
   }, 180_000);
 
   afterAll(async () => {

@@ -60,6 +60,13 @@ export type ReferralCard = {
   brand: string;
 };
 
+export type FeePayer = {
+  broker: Principal;
+  brokerageName: string;
+  brokerageLicense: string;
+  billingEmail: string;
+};
+
 export type ReferralBid = {
   serviceType: string;
   requestId: string;
@@ -84,6 +91,7 @@ export interface _SERVICE {
   addReferralRelay: ActorMethod<[Principal], { ok: null } | { err: Error }>;
   getAllFees: ActorMethod<[], { ok: FeeRecord[] } | { err: Error }>;
   getAllReferralFees: ActorMethod<[], { ok: ReferralFee[] } | { err: Error }>;
+  getBrokerageFees: ActorMethod<[], FeeRecord[]>;
   getFeeForRequest: ActorMethod<[string], [] | [FeeRecord]>;
   getFeesDue: ActorMethod<[], { ok: FeeRecord[] } | { err: Error }>;
   getMyFees: ActorMethod<[], FeeRecord[]>;
@@ -103,6 +111,10 @@ export interface _SERVICE {
     }
   >;
   pause: ActorMethod<[[] | [bigint]], { ok: null } | { err: Error }>;
+  recordBrokerageFeeOwed: ActorMethod<
+    [string, string, Principal, Principal, bigint, FeePayer],
+    { ok: FeeRecord } | { err: Error }
+  >;
   recordFeeOwed: ActorMethod<[string, string, Principal, Principal, bigint], { ok: FeeRecord } | { err: Error }>;
   recordReferralAccepted: ActorMethod<[string], { ok: [] | [ReferralFee] } | { err: Error }>;
   recordReferralBid: ActorMethod<[ReferralBid], { ok: null } | { err: Error }>;
@@ -111,6 +123,7 @@ export interface _SERVICE {
     { ok: [] | [ReferralFee] } | { err: Error }
   >;
   referralBidAllowed: ActorMethod<[Principal], BidCheck>;
+  relayGetFeePayer: ActorMethod<[string], [] | [FeePayer]>;
   relayGetPlatformFee: ActorMethod<[string], [] | [FeeRecord]>;
   relayMarkPlatformFeePaid: ActorMethod<[string, string], { ok: FeeRecord } | { err: Error }>;
   relayMarkPlatformFeePaidBy: ActorMethod<[string, string, string], { ok: FeeRecord } | { err: Error }>;
