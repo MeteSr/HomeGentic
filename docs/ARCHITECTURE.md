@@ -526,7 +526,7 @@ A grant never outlives its delegation: token lifetimes are capped to it, and ref
 
 Jobs a contractor booked in Jobber can join the homeowner's record. The contractor connects Jobber from
 `/contractor/jobber` (linked from the contractor dashboard); the voice Worker (`agents/voice/src/jobber.ts`)
-holds the Jobber tokens, AES-GCM encrypted in `JOBBER_KV`, and lists completed jobs through Jobber's GraphQL API.
+holds the Jobber tokens, AES-GCM encrypted, in the `RATE_LIMITER` Durable Object (`JOBBER_KV` keeps only the one-time sign-in states, and tokens from before 2026-12-27 until first use), and lists completed jobs through Jobber's GraphQL API. Jobber rotates refresh tokens, so a refresh runs under a per-account lock and only Jobber refusing the token disconnects (race-conditions audit R-2).
 Each job the contractor picks goes through the existing proposal flow (`contractorJobProposal.ts` →
 `job.createJobProposal`) from the browser, signed by the contractor, so it joins the record only when the
 homeowner approves it. The Worker never writes to a canister or to Jobber. Off until `JOBBER_CLIENT_ID` and

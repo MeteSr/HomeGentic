@@ -9,11 +9,14 @@
  *
  *  S1 a service token resolves for its own audience only, and never through
  *     resolveAgentSession; a Worker token never resolves as a service token
- *  S2 a caller holds one token per audience: a new one replaces the old one
- *     for that audience and leaves the others alone
+ *  S2 a new token for one audience leaves the caller's earlier tokens (for
+ *     that audience and the others) working, so two devices don't sign each
+ *     other out (race-conditions audit R-1, 2026-12-27); at most 5 live per
+ *     audience, the oldest dropped first
  *  S3 only registered, active users get one; anonymous callers don't
  *  S4 tokens expire after 24 hours
  *  S5 revokeAgentSession (sign-out) and deleteMyData drop every token
+ *  S6 Worker tokens: the same, at most 5 live, sign-out drops them all (R-1)
  *
  * Run: cd tests/upgrade && npx vitest run auth-service-sessions.canister.test.ts
  * (needs .dfx/local/canisters/auth/auth.wasm)
@@ -101,16 +104,23 @@ describe("auth per-service session tokens", () => {
     expect(await resolveFor("hgs_" + "0".repeat(64), NOTIFICATIONS)).toBeNull();
   });
 
-  it("S2 a new token replaces the old one for that service only", async () => {
+  it("S2 a new token leaves the earlier ones working; at most 5 per service", async () => {
     const first = ok<any>(await as(bob).issueServiceSession(NOTIFICATIONS));
     const iot = ok<any>(await as(bob).issueServiceSession(IOT_GATEWAY));
     const worker = ok<any>(await as(bob).issueAgentSession());
     const second = ok<any>(await as(bob).issueServiceSession(NOTIFICATIONS));
     expect(second.token).not.toBe(first.token);
-    expect(await resolveFor(first.token, NOTIFICATIONS)).toBeNull();
+    expect(await resolveFor(first.token, NOTIFICATIONS)).toBe(bob.getPrincipal().toText());
     expect(await resolveFor(second.token, NOTIFICATIONS)).toBe(bob.getPrincipal().toText());
     expect(await resolveFor(iot.token, IOT_GATEWAY)).toBe(bob.getPrincipal().toText());
     expect(await resolveWorker(worker.token)).toBe(bob.getPrincipal().toText());
+
+    const more = [];
+    for (let i = 0; i < 4; i++) more.push(ok<any>(await as(bob).issueServiceSession(NOTIFICATIONS)));
+    // six issued: the oldest is gone, the newest five work
+    expect(await resolveFor(first.token, NOTIFICATIONS)).toBeNull();
+    for (const t of [second, ...more]) expect(await resolveFor(t.token, NOTIFICATIONS)).toBe(bob.getPrincipal().toText());
+    expect(await resolveFor(iot.token, IOT_GATEWAY)).toBe(bob.getPrincipal().toText());
   });
 
   it("S3 only registered users get a token", async () => {
@@ -134,9 +144,27 @@ describe("auth per-service session tokens", () => {
     const b1 = ok<any>(await as(bob).issueServiceSession(NOTIFICATIONS));
     const b2 = ok<any>(await as(bob).issueServiceSession(IOT_GATEWAY));
     const b3 = ok<any>(await as(bob).issueAgentSession());
-    expect(Number(ok(await as(bob).deleteMyData()))).toBe(4); // profile + 3 tokens
+    // profile + 3 tokens (S4's day has expired bob's S2 tokens, and issuing drops expired ones)
+    expect(Number(ok(await as(bob).deleteMyData()))).toBe(4);
     expect(await resolveFor(b1.token, NOTIFICATIONS)).toBeNull();
     expect(await resolveFor(b2.token, IOT_GATEWAY)).toBeNull();
     expect(await resolveWorker(b3.token)).toBeNull();
+  });
+
+  it("S6 Worker tokens: earlier ones keep working, at most 5, sign-out drops all", async () => {
+    const carol = createIdentity("ss-carol");
+    ok(await as(carol).register({ role: { Homeowner: null }, email: "c@example.com", phone: "555-0100" }));
+    const web = ok<any>(await as(carol).issueAgentSession());
+    const phone = ok<any>(await as(carol).issueAgentSession());
+    expect(await resolveWorker(web.token)).toBe(carol.getPrincipal().toText());
+    expect(await resolveWorker(phone.token)).toBe(carol.getPrincipal().toText());
+
+    const more = [];
+    for (let i = 0; i < 4; i++) more.push(ok<any>(await as(carol).issueAgentSession()));
+    expect(await resolveWorker(web.token)).toBeNull(); // the oldest of six
+    for (const t of [phone, ...more]) expect(await resolveWorker(t.token)).toBe(carol.getPrincipal().toText());
+
+    await as(carol).revokeAgentSession();
+    for (const t of [phone, ...more]) expect(await resolveWorker(t.token)).toBeNull();
   });
 });

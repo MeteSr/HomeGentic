@@ -4,6 +4,13 @@
 const mockOpenAuthSession = jest.fn();
 jest.mock("expo-web-browser", () => ({ openAuthSessionAsync: (...a: unknown[]) => mockOpenAuthSession(...a) }));
 
+const mockGetToken = jest.fn();
+const mockClear = jest.fn();
+jest.mock("../../services/agentSession", () => ({
+  getAgentSessionToken: () => mockGetToken(),
+  clearAgentSession: () => mockClear(),
+}));
+
 import { aiFetch } from "../../services/aiFetch";
 
 const jsonRes = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -14,6 +21,8 @@ beforeEach(() => {
   fetchMock = jest.fn();
   (global as any).fetch = fetchMock;
   mockOpenAuthSession.mockReset();
+  mockGetToken.mockReset();
+  mockClear.mockReset();
 });
 
 describe("aiFetch", () => {
@@ -50,5 +59,30 @@ describe("aiFetch", () => {
     fetchMock.mockResolvedValueOnce(jsonRes(403, { error: "human_verification_required", siteKey: "s" }));
     expect((await aiFetch("https://voice.test/api/agent", { method: "POST" }, "hgs_1")).status).toBe(403);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  // Race-conditions audit R-1: a token the auth canister no longer knows (it
+  // expired early, or the account signed out elsewhere) gets a fresh one once.
+  it("on a 401 gets a new session token and retries once", async () => {
+    mockGetToken.mockResolvedValue("hgs_2");
+    fetchMock.mockResolvedValueOnce(jsonRes(401, { error: "session_required" })).mockResolvedValueOnce(jsonRes(200, { ok: true }));
+    const res = await aiFetch("https://voice.test/api/agent", { method: "POST" }, "hgs_1");
+    expect(res.status).toBe(200);
+    expect(mockClear).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[1][1].headers).toMatchObject({ "x-agent-session": "hgs_2" });
+  });
+
+  it("returns the 401 when no new token comes back, without looping", async () => {
+    mockGetToken.mockResolvedValue("hgs_1");
+    fetchMock.mockResolvedValue(jsonRes(401, { error: "session_required" }));
+    const res = await aiFetch("https://voice.test/api/agent", { method: "POST" }, "hgs_1");
+    expect(res.status).toBe(401);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't ask for a token when the call had none", async () => {
+    fetchMock.mockResolvedValueOnce(jsonRes(401, { error: "session_required" }));
+    expect((await aiFetch("https://voice.test/api/agent", { method: "POST" }, null)).status).toBe(401);
+    expect(mockGetToken).not.toHaveBeenCalled();
   });
 });

@@ -19,6 +19,14 @@
  *   { op: "extend", ttlMs }         → { count, expiresAt }  count ≥ 1 and the window ends no sooner
  *                                                           than now + ttlMs (backoff blocks)
  * A dedupe ("send at most once") is `hit` with limit 1.
+ *
+ * An instance can instead hold one stored value (never mixed with a counter on
+ * the same key), read and swapped atomically; it never expires on its own:
+ *   { op: "get" }                   → { value }            null when nothing is stored
+ *   { op: "cas", expect, value }    → { ok }               store `value` (null deletes) only if the
+ *                                                           current value is `expect`
+ * Jobber's rotating tokens use it (race-conditions audit R-2), since Workers KV
+ * can serve a copy up to a minute old.
  */
 
 export interface CounterStorage {
@@ -39,9 +47,17 @@ export type CounterOp =
   | { op: "peek" }
   | { op: "release" }
   | { op: "add"; amount: number; ttlMs: number }
-  | { op: "extend"; ttlMs: number };
+  | { op: "extend"; ttlMs: number }
+  | { op: "get" }
+  | { op: "cas"; expect: string | null; value: string | null };
 
 const MAX_TTL_MS = 400 * 86_400_000;
+
+const nullableText = (v: unknown): string | null => {
+  if (v === null || v === undefined) return null;
+  if (typeof v !== "string") throw new Error("value must be text");
+  return v;
+};
 
 export class RateLimiterDO {
   private chain: Promise<unknown> = Promise.resolve();
@@ -110,6 +126,21 @@ export class RateLimiterDO {
     });
   }
 
+  getValue(): Promise<{ value: string | null }> {
+    return this.run(async () => ({ value: (await this.state.storage.get<string>("v")) ?? null }));
+  }
+
+  /** Store `value` (null forgets it) only if the stored value is still `expect`. */
+  casValue(expect: string | null, value: string | null): Promise<{ ok: boolean }> {
+    return this.run(async () => {
+      const cur = (await this.state.storage.get<string>("v")) ?? null;
+      if (cur !== expect) return { ok: false };
+      if (value === null) await this.state.storage.deleteAll();
+      else await this.state.storage.put<string>("v", value);
+      return { ok: true };
+    });
+  }
+
   release(): Promise<{ ok: true }> {
     return this.run(async () => { await this.state.storage.deleteAll(); return { ok: true as const }; });
   }
@@ -121,6 +152,8 @@ export class RateLimiterDO {
       case "release": return this.release();
       case "add":     return this.add(Number(op.amount), Number(op.ttlMs));
       case "extend":  return this.extend(Number(op.ttlMs));
+      case "get":     return this.getValue();
+      case "cas":     return this.casValue(nullableText(op.expect), nullableText(op.value));
       default:        throw new Error("unknown op");
     }
   }
@@ -188,4 +221,13 @@ export async function doExtend(ns: CounterNamespace, key: string, ttlSeconds: nu
 
 export async function doRelease(ns: CounterNamespace, key: string): Promise<void> {
   await call(ns, key, { op: "release" });
+}
+
+export async function doGetValue(ns: CounterNamespace, key: string): Promise<string | null> {
+  return (await call<{ value: string | null }>(ns, key, { op: "get" })).value;
+}
+
+/** Atomically replace `key`'s stored value when it is still `expect` (null = nothing stored / forget). */
+export async function doCasValue(ns: CounterNamespace, key: string, expect: string | null, value: string | null): Promise<boolean> {
+  return (await call<{ ok: boolean }>(ns, key, { op: "cas", expect, value })).ok;
 }

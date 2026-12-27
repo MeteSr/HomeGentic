@@ -12,10 +12,14 @@
  * JB.5 an expired access token is refreshed (and the new refresh token kept); a refused refresh
  *      disconnects
  * JB.6 disconnect forgets the tokens
+ * JB.7 race-conditions audit R-2 (2026-12-27): Jobber rotates refresh tokens, so with the Durable
+ *      Object bound the tokens live there (never a stale KV copy) and one refresh runs at a time;
+ *      parallel requests all stay connected, and only Jobber refusing the token disconnects
  */
 import { describe, it, expect, beforeEach } from "@jest/globals";
 import { webcrypto } from "node:crypto";
 import { handleJobberRoutes, JOBBER_AUTHORIZE_URL, JOBBER_TOKEN_URL, JOBBER_GRAPHQL_URL } from "../src/jobber";
+import { RateLimiterDO, type CounterNamespace, type CounterStorage } from "../src/rateLimiterDO";
 
 if (!(globalThis as any).crypto?.subtle) (globalThis as any).crypto = webcrypto;
 
@@ -263,5 +267,144 @@ describe("JB.6 disconnect", () => {
     const r = (await route("/api/jobber", { method: "DELETE" }))!;
     expect(r.status).toBe(200);
     expect(stored()).toBe(false);
+  });
+});
+
+// ── JB.7 ─────────────────────────────────────────────────────────────────────
+
+/** DO storage whose ops yield to the event loop, so racy code would interleave. */
+function doStorage(): CounterStorage {
+  const data = new Map<string, unknown>();
+  const tick = () => new Promise((r) => setImmediate(r));
+  return {
+    async get<T>(k: string) { await tick(); return data.get(k) as T | undefined; },
+    async put<T>(k: string, v: T) { await tick(); data.set(k, v); },
+    async deleteAll() { await tick(); data.clear(); },
+    async setAlarm() {},
+  };
+}
+
+function doNamespace() {
+  const objects = new Map<string, RateLimiterDO>();
+  const ns: CounterNamespace = {
+    idFromName: (name: string) => name,
+    get: (id: string) => {
+      if (!objects.has(id)) objects.set(id, new RateLimiterDO({ storage: doStorage() }));
+      const obj = objects.get(id)!;
+      return { fetch: (_url: string, init?: RequestInit) => obj.fetch(new Request("https://do/", init)) };
+    },
+  };
+  return ns;
+}
+
+/** A Jobber that rotates refresh tokens: the old one stops working the moment a new one is issued. */
+function rotatingJobber(opts: { refreshStatus?: number } = {}) {
+  let live = "rt1";
+  let n = 1;
+  let refreshes = 0;
+  const fetchFn = async (url: RequestInfo | URL, init: RequestInit = {}) => {
+    const u = String(url);
+    await new Promise((r) => setImmediate(r));
+    if (u === JOBBER_TOKEN_URL) {
+      const body = new URLSearchParams(String(init.body));
+      if (body.get("grant_type") === "authorization_code") {
+        return new Response(JSON.stringify({ access_token: "at1", refresh_token: "rt1", expires_in: 3600 }));
+      }
+      refreshes += 1;
+      if (opts.refreshStatus) return new Response("{}", { status: opts.refreshStatus });
+      if (body.get("refresh_token") !== live) return new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 });
+      n += 1;
+      live = `rt${n}`;
+      return new Response(JSON.stringify({ access_token: `at${n}`, refresh_token: live, expires_in: 3600 }));
+    }
+    if (u === JOBBER_GRAPHQL_URL) return jobsReply([])();
+    throw new Error(`unexpected fetch ${u}`);
+  };
+  return { fetchFn: fetchFn as typeof fetch, refreshes: () => refreshes };
+}
+
+describe("JB.7 one refresh at a time (R-2)", () => {
+  const routeWith = (f: typeof fetch, path: string, init: RequestInit = {}) =>
+    handleJobberRoutes(new Request(WORKER + path, { redirect: "manual", ...init }), env, async () => ME, {
+      fetch: f,
+      now: () => NOW,
+      sleep: () => new Promise((r) => setImmediate(r)),
+    });
+
+  async function connectWith(f: typeof fetch) {
+    const s = new URL(((await (await routeWith(f, "/api/jobber/connect", { method: "POST" }))!.json()) as any).url)
+      .searchParams.get("state");
+    const r = (await routeWith(f, "/api/jobber/finish", { method: "POST", body: JSON.stringify({ code: "c1", state: s }) }))!;
+    expect(r.status).toBe(200);
+  }
+
+  beforeEach(() => {
+    env.RATE_LIMITER = doNamespace();
+  });
+
+  it("stores the tokens in the Durable Object, not KV", async () => {
+    const jobber = rotatingJobber();
+    await connectWith(jobber.fetchFn);
+    expect(stored()).toBe(false);
+    const r = (await routeWith(jobber.fetchFn, "/api/jobber/jobs"))!;
+    expect(((await r.json()) as any).connected).toBe(true);
+  });
+
+  it("parallel requests with an expired token refresh once and all stay connected", async () => {
+    const jobber = rotatingJobber();
+    await connectWith(jobber.fetchFn);
+    NOW += 2 * 3600 * 1000;
+    const results = await Promise.all([1, 2, 3, 4].map(() => routeWith(jobber.fetchFn, "/api/jobber/jobs")));
+    for (const r of results) {
+      expect(r!.status).toBe(200);
+      expect(((await r!.json()) as any).connected).toBe(true);
+    }
+    expect(jobber.refreshes()).toBe(1);
+    // and the kept refresh token is the live one
+    NOW += 2 * 3600 * 1000;
+    const again = (await routeWith(jobber.fetchFn, "/api/jobber/jobs"))!;
+    expect(((await again.json()) as any).connected).toBe(true);
+    expect(jobber.refreshes()).toBe(2);
+  });
+
+  it("a Jobber outage during a refresh keeps the connection", async () => {
+    const ok = rotatingJobber();
+    await connectWith(ok.fetchFn);
+    NOW += 2 * 3600 * 1000;
+    const down = rotatingJobber({ refreshStatus: 503 });
+    expect((await routeWith(down.fetchFn, "/api/jobber/jobs"))!.status).toBe(502);
+    const r = (await routeWith(ok.fetchFn, "/api/jobber/jobs"))!;
+    expect(((await r.json()) as any).connected).toBe(true);
+  });
+
+  it("a refused refresh still disconnects", async () => {
+    const ok = rotatingJobber();
+    await connectWith(ok.fetchFn);
+    NOW += 2 * 3600 * 1000;
+    const refused = rotatingJobber({ refreshStatus: 400 });
+    const r = (await routeWith(refused.fetchFn, "/api/jobber/jobs"))!;
+    expect(await r.json()).toEqual({ available: true, connected: false, jobs: [] });
+    const after = (await routeWith(ok.fetchFn, "/api/jobber/jobs"))!;
+    expect(((await after.json()) as any).connected).toBe(false);
+  });
+
+  it("moves tokens saved in KV before the change into the Durable Object", async () => {
+    const jobber = rotatingJobber();
+    const ns = env.RATE_LIMITER;
+    delete env.RATE_LIMITER;
+    await connectWith(jobber.fetchFn);
+    expect(stored()).toBe(true);
+    env.RATE_LIMITER = ns;
+    const r = (await routeWith(jobber.fetchFn, "/api/jobber/jobs"))!;
+    expect(((await r.json()) as any).connected).toBe(true);
+    expect(stored()).toBe(false);
+  });
+
+  it("disconnect forgets the tokens in the Durable Object", async () => {
+    const jobber = rotatingJobber();
+    await connectWith(jobber.fetchFn);
+    expect((await routeWith(jobber.fetchFn, "/api/jobber", { method: "DELETE" }))!.status).toBe(200);
+    const r = (await routeWith(jobber.fetchFn, "/api/jobber/jobs"))!;
+    expect(((await r.json()) as any).connected).toBe(false);
   });
 });

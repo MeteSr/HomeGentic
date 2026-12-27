@@ -189,7 +189,7 @@ tests only).
 | `RATE_LIMIT` | KV for rate limits | Created on first deploy |
 | `RATE_LIMITER` | Durable Object for atomic counters | Created on first deploy |
 | `OAUTH_KV` | KV for ChatGPT/Claude app grants | Created on first deploy |
-| `JOBBER_KV` | KV for Jobber tokens | Created on first deploy |
+| `JOBBER_KV` | KV for Jobber sign-in states (tokens live in the RATE_LIMITER Durable Object) | Created on first deploy |
 | `PHOTOS` | R2 bucket for photo bytes | **Not created for you.** `npx wrangler r2 bucket create homegentic-photos[-testnet]` first, then uncomment the `[[r2_buckets]]` (or `[[env.testnet.r2_buckets]]`) block in a PR: wrangler fails to deploy a binding to a missing bucket. Until then `/photos/*` is 503 and photos stay on-chain (capped at 500 MB a day); once it's bound, every deploy turns the photo canister's on-chain uploads off |
 
 ## Email relay (Cloudflare)
