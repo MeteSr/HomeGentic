@@ -511,17 +511,17 @@ actor Agent {
     switch licenceChecks.get(msg.caller) {
       case null { #err(#NotFound) }
       case ?check {
-        switch (LicenceCheck.confirm(check, code, Time.now())) {
-          case (#confirmed c) { licenceChecks.add(msg.caller, c); #ok(()) }
-          case (#wrong c) {
+        switch LicenceCheck.confirm(check, code, Time.now()) {
+          case #confirmed(c) { licenceChecks.add(msg.caller, c); #ok(()) }
+          case #wrong(c) {
             licenceChecks.add(msg.caller, c);
             #err(#InvalidInput("That code doesn't match. Check the code HomeGentic sent you."))
           }
-          case (#used_up) {
+          case #used_up {
             licenceChecks.remove(msg.caller);
             #err(#InvalidInput("Too many wrong codes. Ask HomeGentic for a new code."))
           }
-          case (#expired) {
+          case #expired {
             licenceChecks.remove(msg.caller);
             #err(#InvalidInput("This code has expired. Ask HomeGentic for a new code."))
           }
