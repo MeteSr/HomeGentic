@@ -170,18 +170,22 @@ describe.skipIf(!deployed)("voice-agent sessions", () => {
     expect(await authService.resolveAgentSession(token)).toBe(TEST_PRINCIPAL);
   });
 
-  it("issuing again invalidates the previous token", async () => {
+  // Race audit R-1: the web app and the phone each hold a token, so issuing
+  // again keeps the earlier one live (up to 5 per account).
+  it("issuing again keeps the previous token live", async () => {
     const first  = await authService.issueAgentSession();
     const second = await authService.issueAgentSession();
     expect(second.token).not.toBe(first.token);
-    expect(await authService.resolveAgentSession(first.token)).toBeNull();
+    expect(await authService.resolveAgentSession(first.token)).toBe(TEST_PRINCIPAL);
     expect(await authService.resolveAgentSession(second.token)).toBe(TEST_PRINCIPAL);
   });
 
-  it("revokeAgentSession invalidates the caller's token", async () => {
-    const { token } = await authService.issueAgentSession();
+  it("revokeAgentSession invalidates every token of the caller", async () => {
+    const first  = await authService.issueAgentSession();
+    const second = await authService.issueAgentSession();
     await authService.revokeAgentSession();
-    expect(await authService.resolveAgentSession(token)).toBeNull();
+    expect(await authService.resolveAgentSession(first.token)).toBeNull();
+    expect(await authService.resolveAgentSession(second.token)).toBeNull();
   });
 
   it("an unknown token resolves to null", async () => {
