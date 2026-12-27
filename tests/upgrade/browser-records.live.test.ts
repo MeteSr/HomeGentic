@@ -34,7 +34,7 @@ import type { Browser, Page } from "playwright";
 import { startLiveApp, type LiveApp } from "./__helpers__/liveApp";
 import { ALL_CANISTERS } from "./__helpers__/deployAll";
 import { go, identityOf, launchChromium, ok, people, principalOf } from "./__helpers__/liveBrowser";
-import { openBidToList, enrolInBrokerage } from "./__helpers__/bidToList";
+import { openBidToList, enrolInBrokerage, verifyAgentChecked } from "./__helpers__/bidToList";
 
 // Dev sign-in derives a fixed key from this byte (window.__e2e_local_seed).
 const REPORT_OWNER = 31;
@@ -441,7 +441,7 @@ describe("browser: records, privacy and succession on real canisters", () => {
         email: "lena@example.com",
       }),
     );
-    ok(await app.deployment.actor("agent", app.admin).verifyAgent(principalOf(LISTING_AGENT)));
+    await verifyAgentChecked((w) => app.deployment.actor("agent", w), app.admin, agentId);
     await enrolInBrokerage((who) => app.deployment.actor("agent", who), app.admin, identityOf(LISTING_BROKER), [agentId]);
     const bid = ok<any>(
       await app.deployment

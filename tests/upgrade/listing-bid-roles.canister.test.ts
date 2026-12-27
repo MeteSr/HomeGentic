@@ -18,7 +18,7 @@ import { PocketIc, createIdentity } from "@dfinity/pic";
 import { IDL } from "@icp-sdk/core/candid";
 import type { Identity } from "@icp-sdk/core/agent";
 import { createPic, wasmPath, CONTROLLER } from "./__helpers__/setup";
-import { openBidToList, enrolInBrokerage } from "./__helpers__/bidToList";
+import { openBidToList, enrolInBrokerage, verifyAgentChecked } from "./__helpers__/bidToList";
 import { serviceFromWasm } from "./__helpers__/candid";
 
 type R<T> = { ok: T } | { err: Record<string, unknown> };
@@ -148,7 +148,7 @@ describe("Bid to List roles", () => {
       [admin, "Ada Admin"],
     ] as const) {
       ok(await register(who, name));
-      ok(await as("agent", admin).verifyAgent(who.getPrincipal()));
+      await verifyAgentChecked((w) => as("agent", w), admin, who);
     }
     await enrolInBrokerage((who) => as("agent", who), admin, broker, [agentA, agentB, agentC]);
   }, 180_000);
@@ -213,6 +213,24 @@ describe("Bid to List roles", () => {
     ok(await as("listing", admin).removeBidStatusReader(reader.getPrincipal()));
     expect(errKey(await as("listing", reader).relayGetProposalStatuses(requestId))).toBe("NotAuthorized");
     expect(ok<any>(await as("listing", reader).getBidRequest(requestId)).homeownerEmail).toBe("");
+  });
+
+  // PT-1 (security review 2026-12-27): threads are between the seller and one
+  // agent, and talk turns to commission, so an admin neither reads nor posts.
+  it("keeps admins out of the seller's message threads with agents", async () => {
+    const [mine] = await as("listing", agentA).getMyProposals();
+    ok(await as("listing", seller).postMessage(mine.id, "What would you charge?", { seller: null }));
+    ok(await as("listing", agentA).postMessage(mine.id, "2.5%, or 2% with a 60-day term.", { agent: null }));
+
+    expect(ok<any[]>(await as("listing", seller).getThread(mine.id)).length).toBe(2);
+    expect(ok<any[]>(await as("listing", agentA).getThread(mine.id)).length).toBe(2);
+    expect(errKey(await as("listing", agentB).getThread(mine.id))).toBe("NotAuthorized");
+    expect(errKey(await as("listing", admin).getThread(mine.id))).toBe("NotAuthorized");
+    expect(errKey(await as("listing", admin).postMessage(mine.id, "Seller here: what's your floor?", { seller: null }))).toBe(
+      "NotAuthorized",
+    );
+    expect(errKey(await as("listing", admin).postMessage(mine.id, "hi", { agent: null }))).toBe("NotAuthorized");
+    expect(ok<any[]>(await as("listing", seller).getThread(mine.id)).length).toBe(2);
   });
 
   it("stops counting the auction once it is cancelled", async () => {

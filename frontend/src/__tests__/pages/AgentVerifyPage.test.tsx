@@ -26,7 +26,13 @@ const { mockGetMyProfile, mockRegister, mockSetCardOnFile } = vi.hoisted(() => (
 }));
 
 vi.mock("@/services/agent", () => ({
-  agentService: { getMyProfile: mockGetMyProfile, register: mockRegister, setCardOnFile: mockSetCardOnFile },
+  agentService: {
+    getMyProfile: mockGetMyProfile,
+    register: mockRegister,
+    setCardOnFile: mockSetCardOnFile,
+    getMyLicenceCheck: vi.fn().mockResolvedValue(null),
+    confirmLicenceCheck: vi.fn(),
+  },
 }));
 
 vi.mock("@/components/Layout", () => ({
@@ -100,6 +106,8 @@ describe("AgentVerifyPage — verification steps", () => {
     expect(screen.queryByText("PASSED")).not.toBeInTheDocument();
     expect(screen.getByText("Referral fee")).toBeInTheDocument();
     expect(screen.getByText("Accept fee terms and see listings")).toBeInTheDocument();
+    // PT-2: the code HomeGentic sends to the licence's DBPR contact goes here.
+    expect(await screen.findByRole("button", { name: /confirm code/i })).toBeInTheDocument();
   });
 
   it("marks licence and brokerage passed once the admin review sets isVerified", async () => {
@@ -107,6 +115,7 @@ describe("AgentVerifyPage — verification steps", () => {
     renderPage();
 
     await waitFor(() => expect(screen.getAllByText("PASSED").length).toBe(2));
+    expect(screen.queryByRole("button", { name: /confirm code/i })).toBeNull();
     expect(screen.getByText("IN PROGRESS")).toBeInTheDocument();
     expect(screen.getByText("Accept fee terms and see listings")).toBeInTheDocument();
   });

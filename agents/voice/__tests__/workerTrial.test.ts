@@ -10,6 +10,8 @@
  * WTRIAL.6 Stripe events: trialing records a trial, active records a paid plan
  * WTRIAL.7 trial-status says when the trial ends and whether a card is on file
  * WTRIAL.8 trial-card opens Stripe's page for adding a card
+ * WTRIAL.9 an expired or revoked invite starts nothing
+ * WTRIAL.10 two accounts using one code at once: only one gets the trial
  */
 
 const mockSessionsCreate = jest.fn();
@@ -66,6 +68,7 @@ import { describe, it, expect, beforeEach } from "@jest/globals";
 import worker from "../src/index";
 import { activateSubscriptionUntil, activateTrialUntil } from "../paymentCanister";
 import { makeTrialInvite } from "../../../packages/shared/src/trialInvite";
+import { RateLimiterDO, type CounterNamespace, type CounterStorage } from "../src/rateLimiterDO";
 
 const SECRET = "worker-test-secret-at-least-32-chars";
 
@@ -74,6 +77,56 @@ function fakeKV() {
   return {
     get: async (k: string) => store.get(k) ?? null,
     put: async (k: string, v: string) => {
+      store.set(k, v);
+    },
+    delete: async (k: string) => {
+      store.delete(k);
+    },
+  } as unknown as KVNamespace;
+}
+
+/** DO storage whose ops yield, so a non-atomic read-then-write would interleave. */
+function fakeNamespace(): CounterNamespace {
+  const objects = new Map<string, RateLimiterDO>();
+  const tick = () => new Promise((r) => setImmediate(r));
+  const storage = (): CounterStorage => {
+    const data = new Map<string, unknown>();
+    return {
+      async get<T>(k: string) {
+        await tick();
+        return data.get(k) as T | undefined;
+      },
+      async put<T>(k: string, v: T) {
+        await tick();
+        data.set(k, v);
+      },
+      async deleteAll() {
+        data.clear();
+      },
+      async setAlarm() {},
+    };
+  };
+  return {
+    idFromName: (name: string) => name,
+    get: (id: string) => {
+      if (!objects.has(id)) objects.set(id, new RateLimiterDO({ storage: storage() }));
+      const obj = objects.get(id)!;
+      return { fetch: (_u: string, init?: RequestInit) => obj.fetch(new Request("https://do/", init)) };
+    },
+  };
+}
+
+/** KV whose reads and writes yield, like the real one. */
+function slowKV() {
+  const store = new Map<string, string>();
+  const tick = () => new Promise((r) => setImmediate(r));
+  return {
+    get: async (k: string) => {
+      await tick();
+      return store.get(k) ?? null;
+    },
+    put: async (k: string, v: string) => {
+      await tick();
       store.set(k, v);
     },
     delete: async (k: string) => {
@@ -95,6 +148,7 @@ function makeEnv(over: Record<string, unknown> = {}): any {
     STRIPE_PRICE_CONTRACTOR_PRO_MONTHLY: "price_cp_m",
     TRIAL_INVITE_SECRET: SECRET,
     RATE_LIMIT: fakeKV(),
+    RATE_LIMITER: fakeNamespace(),
     ...over,
   };
 }
@@ -356,5 +410,49 @@ describe("WTRIAL.8 — trial-card", () => {
     );
     expect(res.status).toBe(404);
     expect(mockPortalCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe("WTRIAL.9 — expired and revoked invites", () => {
+  it("a code past its last day starts nothing, and says it expired", async () => {
+    const code = await makeTrialInvite("Pro", "jane2026", SECRET, undefined, Date.now() - 40 * 86_400_000);
+    const res = await checkout({ tier: "Pro", billing: "Yearly", trialInvite: code }, makeEnv());
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as any).error).toMatch(/expired/i);
+    expect(mockSessionsCreate).not.toHaveBeenCalled();
+  });
+
+  it("an id listed in TRIAL_REVOKED_IDS starts nothing", async () => {
+    const code = await makeTrialInvite("Pro", "jane2026", SECRET);
+    const env = makeEnv({ TRIAL_REVOKED_IDS: "bob00001, jane2026" });
+    const res = await checkout({ tier: "Pro", billing: "Yearly", trialInvite: code }, env);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as any).error).toMatch(/no longer valid/i);
+    const other = await makeTrialInvite("Pro", "jane2027", SECRET);
+    expect((await checkout({ tier: "Pro", billing: "Yearly", trialInvite: other }, env)).status).toBe(200);
+  });
+});
+
+describe("WTRIAL.10 — claims hold under parallel requests", () => {
+  it("two accounts using one code at the same moment: one trial", async () => {
+    const env = makeEnv({ RATE_LIMIT: slowKV() });
+    const code = await makeTrialInvite("Pro", "jane2026", SECRET);
+    const body = { tier: "Pro", billing: "Yearly", trialInvite: code };
+    const results = await Promise.all([checkout(body, env, SESSION), checkout(body, env, OTHER)]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(mockSessionsCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it("one account using two codes at the same moment: one trial, and the other code stays unused", async () => {
+    const env = makeEnv({ RATE_LIMIT: slowKV() });
+    const a = await makeTrialInvite("Pro", "jane2026", SECRET);
+    const b = await makeTrialInvite("Pro", "jane2027", SECRET);
+    const results = await Promise.all([
+      checkout({ tier: "Pro", billing: "Yearly", trialInvite: a }, env),
+      checkout({ tier: "Pro", billing: "Yearly", trialInvite: b }, env),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    const winner = results[0].status === 200 ? b : a; // the loser's code
+    expect((await checkout({ tier: "Pro", billing: "Yearly", trialInvite: winner }, env, OTHER)).status).toBe(200);
   });
 });

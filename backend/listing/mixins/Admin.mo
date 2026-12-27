@@ -38,7 +38,8 @@ mixin (
   requests : Map.Map<Text, Types.ListingBidRequest>,
   proposals : Map.Map<Text, Types.ListingProposal>,
   hasLiveBid : Principal -> Bool,
-  proposalsFor : Text -> [Types.ListingProposal]
+  proposalsFor : Text -> [Types.ListingProposal],
+  audit : (Text, ?Principal, Text) -> async ()
 ) {
   // ─── Admin Controls ───────────────────────────────────────────────────────────
 
@@ -114,12 +115,14 @@ mixin (
   public shared (msg) func addBidStatusReader(p : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     settings.bidStatusReaderEntries := Admin.add(settings.bidStatusReaderEntries, p);
+    await audit("BidStatusReaderAdded", ?p, "caller=" # msg.caller.toText());
     #ok(())
   };
 
   public shared (msg) func removeBidStatusReader(p : Principal) : async Result.Result<(), Types.Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     settings.bidStatusReaderEntries := Admin.remove(settings.bidStatusReaderEntries, p);
+    await audit("BidStatusReaderRemoved", ?p, "caller=" # msg.caller.toText());
     #ok(())
   };
 

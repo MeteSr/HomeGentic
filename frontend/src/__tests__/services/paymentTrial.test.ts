@@ -62,22 +62,22 @@ describe("paymentService.getMyFreePlan", () => {
 describe("paymentService.startTrialCheckout", () => {
   it("sends the invite code and goes to Stripe", async () => {
     const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValueOnce(okJson({ url: "https://checkout.stripe.test/t" }));
-    await paymentService.startTrialCheckout("ContractorPro", "hgt1-c-bobroof1-" + "0".repeat(32));
+    await paymentService.startTrialCheckout("ContractorPro", "hgt2-c-bobroof1-29991231-" + "0".repeat(32));
     const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
     expect(url).toMatch(/\/api\/stripe\/create-checkout$/);
     expect(JSON.parse(init.body as string)).toEqual({
       tier: "ContractorPro",
       billing: "Monthly",
-      trialInvite: "hgt1-c-bobroof1-" + "0".repeat(32),
+      trialInvite: "hgt2-c-bobroof1-29991231-" + "0".repeat(32),
       successUrl: "http://localhost:3000/payment-success?session_id={CHECKOUT_SESSION_ID}",
-      cancelUrl: "http://localhost:3000/trial?code=hgt1-c-bobroof1-" + "0".repeat(32),
+      cancelUrl: "http://localhost:3000/trial?code=hgt2-c-bobroof1-29991231-" + "0".repeat(32),
     });
     expect(window.location.href).toBe("https://checkout.stripe.test/t");
   });
 
   it("Pro trials use the yearly price", async () => {
     const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValueOnce(okJson({ url: "u" }));
-    await paymentService.startTrialCheckout("Pro", "hgt1-p-jane2026-" + "0".repeat(32));
+    await paymentService.startTrialCheckout("Pro", "hgt2-p-jane2026-29991231-" + "0".repeat(32));
     expect(JSON.parse((fetchSpy.mock.calls[0][1] as RequestInit).body as string).billing).toBe("Yearly");
   });
 

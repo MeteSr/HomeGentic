@@ -12,6 +12,7 @@ import { agentService, type AgentProfile } from "@/services/agent";
 import { V2_COLORS, V2_FONTS, V2_RADIUS } from "@/theme";
 import toast from "react-hot-toast";
 import { errorMessage } from "@/services/candid";
+import { LicenceCheckForm } from "@/components/bidToList/LicenceCheckForm";
 
 const UI = V2_COLORS;
 
@@ -95,8 +96,8 @@ export default function AgentVerifyPage() {
 
   if (loading) return <Layout><div style={{ padding: "4rem", textAlign: "center", color: UI.muted }}>Loading…</div></Layout>;
 
-  // Licence and brokerage are reviewed by HomeGentic (agent.verifyAgent, admin);
-  // nothing here checks a state register automatically.
+  // Licence and brokerage are reviewed by HomeGentic (agent.verifyAgent, admin),
+  // after the agent enters the code sent to their DBPR contact (LicenceCheckForm).
   const reviewed = !!profile?.isVerified;
   const cardPassed = !!profile?.cardOnFile;
 
@@ -133,6 +134,7 @@ export default function AgentVerifyPage() {
               <>
                 <StepCard n={1} title="License number" note="HomeGentic reviews your licence before you can bid." state={reviewed ? "passed" : "progress"}>
                   <span style={{ fontFamily: V2_FONTS.mono, fontSize: "0.85rem", color: UI.ink }}>{profile.licenseNumber}</span>
+                  {!reviewed && <div style={{ marginTop: 12 }}><LicenceCheckForm /></div>}
                 </StepCard>
                 <StepCard n={2} title="Brokerage" note={reviewed ? "Reviewed by HomeGentic." : "We review your brokerage together with your licence. You'll be able to bid once the review is done."} state={reviewed ? "passed" : "progress"}>
                   <span style={{ fontFamily: V2_FONTS.body, fontSize: "0.85rem", color: UI.ink }}>{profile.brokerage}</span>

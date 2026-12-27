@@ -551,14 +551,18 @@ Realtor profiles and performance tracking.
 | `updateProfile` | update | `(args: UpdateArgs)` | Update agent profile |
 | `addReview` | update | `(args: AddReviewArgs)` | Submit a review for an agent |
 | `getReviews` | query | `(agentId: Principal)` | All reviews for an agent |
-| `verifyAgent` | update | `(agentId: Principal)` | Admin: mark agent as verified |
+| `verifyAgent` | update | `(agentId: Principal)` | Admin: mark agent as verified. Refused until the agent has confirmed a licence check for the licence on their profile |
+| `startLicenceCheck` | update | `(agentId: Principal)` | Admin: start a 30-day licence check and get its 8-character code, to send to the email or phone the state licence record lists (not the profile's contact). A new call replaces the old code. Logged in `audit` (without the code) |
+| `confirmLicenceCheck` | update | `(code: Text)` | The agent enters the code; 5 wrong tries end the check |
+| `getMyLicenceCheck` | query | `()` | The caller's check: licence, expiry, whether confirmed (never the code) |
+| `getLicenceCheck` | query | `(agentId: Principal)` | Admin: an agent's check (never the code) |
 
 **Brokerages.** Bid to List referral fees are paid broker to broker. A broker signs the brokerage up on the current referral agreement, agents join it and the broker approves them, and an admin checks its licence.
 
 | Method | Type | Signature | Description |
 |---|---|---|---|
 | `getReferralAgreementVersion` | query | `()` | The referral agreement version `registerBrokerage` must carry |
-| `registerBrokerage` | update | `(args: BrokerageArgs)` | Sign a brokerage up as its broker (again by the same broker: update it; changed licence details or billing email drop verification). Licence numbers are trimmed and upper-cased; sign-ups pause while 500 wait for a check |
+| `registerBrokerage` | update | `(args: BrokerageArgs)` | Sign a brokerage up as its broker (again by the same broker: update it; changed licence details or billing email drop verification). Only a verified agent can, under the broker licence on their own agent profile. Licence numbers are trimmed and upper-cased; sign-ups pause while 500 wait for a check |
 | `getMyBrokerage` | query | `()` | The brokerage the caller is the broker of |
 | `getBrokerage` | query | `(licenseNumber: Text)` | Public: name and whether it is verified |
 | `joinBrokerage` | update | `(licenseNumber: Text)` | An agent asks to join; needs an agent profile |
@@ -567,7 +571,8 @@ Realtor profiles and performance tracking.
 | `approveAgent` / `removeBrokerageAgent` | update | `(agentId: Principal)` | The broker approves, or removes, an agent |
 | `getBrokerageAgents` | query | `()` | The broker's agents and requests to join |
 | `getAllBrokerages` | query | `()` | Admin: every brokerage, unverified first |
-| `verifyBrokerage` / `revokeBrokerage` | update | `(licenseNumber: Text)` | Admin: after checking the licence with the state. Revoking an unverified brokerage removes it and frees its licence number |
+| `verifyBrokerage` / `revokeBrokerage` | update | `(licenseNumber: Text)` | Admin: after checking the licence with the state (verify needs the broker still verified under that licence). Revoking an unverified brokerage removes it and frees its licence number. Both logged in `audit` |
+| `clearUnverifiedBrokerages` | update | `()` | Admin: remove every unverified brokerage (frees the 500-place queue); returns how many. Logged in `audit` |
 | `bidderBrokerage` | query | `(agentId: Principal)` | Admins, `listing` and contact readers: the brokerage that pays if the agent's bid is chosen (null unless verified and approved) |
 | `recordListingClose` | update | `(agentId: Principal, daysOnMarket: Nat)` | Admin or the listing canister: count a closed sale. Listing calls it when `property.claimTransfer` hands over a home whose Bid to List auction was awarded in the last year (once per award; days on market from the award to the transfer) |
 | `metrics` | query | `()` | Agent canister metrics |

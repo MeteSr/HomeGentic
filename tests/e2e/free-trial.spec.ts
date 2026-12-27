@@ -3,7 +3,7 @@
  *
  * FT.1 /trial?code=… — names the plan and the 90 days; signed out, asks to sign in
  * FT.2 /trial?code=… — signed in, offers to start the trial
- * FT.3 /trial with a broken code says the link is incomplete
+ * FT.3 /trial with a broken code says the link is incomplete; an expired one says so
  * FT.4 /payment-success after a trial checkout says when it ends, nothing charged
  * FT.5 /settings — a trial says when it ends (never "Renews") and offers to add a card
  *
@@ -13,7 +13,7 @@ import { test, expect } from "@playwright/test";
 import { injectTestAuth } from "./helpers/auth";
 import { injectTestProperties } from "./helpers/testData";
 
-const PRO_CODE = "hgt1-p-jane2026-" + "a".repeat(32);
+const PRO_CODE = "hgt2-p-jane2026-29991231-" + "a".repeat(32);
 
 test.describe("FT.1–3 — the invite link", () => {
   test("signed out: names the plan and asks to sign in", async ({ page }) => {
@@ -32,6 +32,12 @@ test.describe("FT.1–3 — the invite link", () => {
   test("a broken code says the link is incomplete", async ({ page }) => {
     await page.goto("/trial?code=broken");
     await expect(page.getByRole("heading", { name: /invite link incomplete/i })).toBeVisible();
+  });
+
+  test("an expired code says so and offers no trial", async ({ page }) => {
+    await page.goto("/trial?code=hgt2-p-jane2026-20200101-" + "a".repeat(32));
+    await expect(page.getByRole("heading", { name: /this invite has expired/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: /start/i })).toHaveCount(0);
   });
 });
 

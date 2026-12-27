@@ -216,7 +216,8 @@ made first.
       email before a free trial ends, and → Customer portal → allow
       customers to update payment methods (Settings' "Add a card" opens it).
       Then set `TRIAL_INVITE_SECRET` (step 7) and make each invited person's
-      link with `scripts/ops/trial-invites.mjs`.
+      link with `scripts/ops/trial-invites.mjs` (each link lasts 30 days,
+      `--days` to change; to stop one, add its id to `TRIAL_REVOKED_IDS`).
 - [ ] Turnstile widget allowing the web app's hostname and the Worker's
       hostname; put its site key in `TURNSTILE_SITE_KEY` in
       `agents/voice/wrangler.toml` (a PR).
@@ -375,7 +376,14 @@ Each is off until you turn it on; none blocks the launch.
   owns (`vec { record { licenseNumber = "<CQ>"; name = "<name>" } }`), then
   `setBidToListOpen '(true)'`. Each brokerage that signs up waits for you:
   `icp canister call agent getAllBrokerages --query -e ic` (unverified first), check
-  its licence on DBPR, then `verifyBrokerage '("<licence>")'`.
+  its licence on DBPR, then `verifyBrokerage '("<licence>")'`. A broker must
+  first be a verified agent under that broker licence.
+- **Verifying an agent (or a broker):** check the licence on DBPR, then
+  `icp canister call agent startLicenceCheck '(principal "<agent>")' -e ic`
+  and send the code it returns to the email or phone **DBPR lists** for that
+  licence (never the contact on the profile). Once the agent has entered it
+  (`getLicenceCheck` shows `confirmed = true`), `verifyAgent '(principal "<agent>")'`.
+  Codes last 30 days; a new `startLicenceCheck` replaces one.
 
 - **Forwarded invoices:** Email Routing catch-all to the Worker, `INBOX_DOMAIN`
   in `wrangler.toml` and `VITE_INBOX_DOMAIN` on `production`

@@ -507,7 +507,8 @@ that too.
 ### SELL-03 — Agent side · P1 · Web (realtor) + Stripe
 | # | Step | Expected |
 |---|---|---|
-| 1 | As R-Agent, open `/agents/verify`, fill licence details and accept the fee terms | Verified; listings become visible |
+| 1 | As R-Agent, open `/agents/verify`, fill licence details and accept the fee terms | "Awaiting review", with a box for the code from HomeGentic |
+| 1a | As an admin, `agent startLicenceCheck` for R-Agent (the code it returns goes to the contact DBPR lists for the licence); as R-Agent enter it under "Code from HomeGentic", then the admin runs `agent verifyAgent` | "Code confirmed", then Verified; listings become visible. A wrong code is refused; `verifyAgent` before the code is confirmed is refused |
 | 1b | Open `/agents/browse` before joining a brokerage | A note asks you to join your brokerage, linking to `/brokerage` (run SELL-06 first) |
 | 2 | Open `/agents/browse` | The seller's request, masked (no seller name or exact address); only the open-slot count is shown, never other bids |
 | 3 | Bid from `/agents/listings/:id/bid` | Shows how the seller will see the bid; it appears on `/agents/bids` |
@@ -527,8 +528,9 @@ that too.
 ### SELL-06 — Brokerages · P1 · Web (two realtor sessions)
 | # | Step | Expected |
 |---|---|---|
-| 1 | As a second realtor (the broker), open `/brokerage` | "Join your brokerage" and "Sign up your brokerage"; Sign up stays disabled until the referral agreement box is ticked |
-| 2 | Sign a brokerage up | "HomeGentic is checking the licence" |
+| 1 | As a second realtor (the broker), open `/brokerage` | "Join your brokerage" and "Sign up your brokerage" (which says to get verified as an agent first); Sign up stays disabled until the referral agreement box is ticked |
+| 1a | Sign up before the broker's own agent profile is verified | Refused: only a verified agent can sign up a brokerage |
+| 2 | Verify the broker as an agent (SELL-03 steps 1-1a, with their broker licence), then sign the brokerage up with that same licence number | "HomeGentic is checking the licence". Another licence number is refused |
 | 3 | As R-Agent, join it by its licence number on `/brokerage` | "Waiting for your broker to approve you" |
 | 4 | As the broker, approve R-Agent | R-Agent's `/brokerage` says the broker approved them |
 | 5 | Bid as R-Agent before an admin verifies the brokerage | Refused, asking for the brokerage to be on HomeGentic |

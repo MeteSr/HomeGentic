@@ -22,6 +22,8 @@ import Admin "../shared/Admin";
 import Inspect "../shared/Inspect";
 import Errors "../shared/Errors";
 import Canisters "../shared/Canisters";
+import Random "mo:core/Random";
+import LicenceCheck "LicenceCheck";
 
 actor Agent {
 
@@ -134,6 +136,8 @@ actor Agent {
     billingEmail : Text
   };
 
+  public type LicenceCheckView = LicenceCheck.View;
+
   public type Error = Errors.Common or {
     #AlreadyExists;
     #DuplicateReview
@@ -164,6 +168,10 @@ actor Agent {
   private let brokerages : Map.Map<Text, Brokerage>;
   /// Agent → the brokerage they joined (approved by its broker or not yet).
   private let memberships : Map.Map<Principal, Membership>;
+  /// Agent → their licence check (PT-2): verifyAgent needs it confirmed.
+  private let licenceChecks : Map.Map<Principal, LicenceCheck.Check>;
+  /// PT-4: where admin actions are logged (Canisters.auditLog).
+  private var auditCanisterId : ?Principal;
 
   // Secondary indexes over `reviews` (transient, rebuilt on every upgrade).
   // Writes go through Index.put / Index.delete so they stay in step.
@@ -207,6 +215,8 @@ actor Agent {
       #addReview : Any;
       #approveAgent : Any;
       #bidderBrokerage : Any;
+      #clearUnverifiedBrokerages : Any;
+      #confirmLicenceCheck : Any;
       #countVerifiedAgentsForCities : Any;
       #deleteMyData : Any;
       #getAgentsForCity : Any;
@@ -214,6 +224,8 @@ actor Agent {
       #getAllProfiles : Any;
       #getBrokerage : Any;
       #getBrokerageAgents : Any;
+      #getLicenceCheck : Any;
+      #getMyLicenceCheck : Any;
       #getMyBrokerage : Any;
       #getMyMembership : Any;
       #getMyProfile : Any;
@@ -235,10 +247,12 @@ actor Agent {
       #removeContactReader : Any;
       #revokeAgent : Any;
       #revokeBrokerage : Any;
+      #setAuditCanisterId : Any;
       #setBootstrapNonce : Any;
       #setCardOnFile : Any;
       #setListingCanisterId : Any;
       #setUpdateRateLimit : Any;
+      #startLicenceCheck : Any;
       #unpause : Any;
       #updateProfile : Any;
       #verifyAgent : Any;
@@ -252,7 +266,8 @@ actor Agent {
       case (#getMyProfile _ or #getProfile _ or #getAllProfiles _ or #getProfilesByCounty _
         or #getAgentsForCity _ or #countVerifiedAgentsForCities _ or #isVerifiedAgent _
         or #getReviews _ or #metrics _ or #getBrokerage _ or #getMyBrokerage _ or #getMyMembership _ or #getAllBrokerages _
-        or #getBrokerageAgents _ or #bidderBrokerage _ or #getReferralAgreementVersion _) { return false }
+        or #getBrokerageAgents _ or #bidderBrokerage _ or #getReferralAgreementVersion _
+        or #getMyLicenceCheck _ or #getLicenceCheck _) { return false }
       case _ {}
     };
     // A caller that has used its per-minute update allowance is refused before
@@ -450,16 +465,78 @@ actor Agent {
 
   // ─── Verification (invariant 05: re-checked every 90 days, admin-approved v1) ─
 
+  /// Needs the agent's licence check confirmed for the licence number now on
+  /// their profile (PT-2): startLicenceCheck, send the code to the contact
+  /// DBPR lists for that licence, and the agent enters it.
   public shared (msg) func verifyAgent(agentId : Principal) : async Result.Result<AgentProfile, Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     switch profiles.get(agentId) {
       case null { #err(#NotFound) }
       case ?existing {
+        if not LicenceCheck.confirms(licenceChecks.get(agentId), existing.licenseNumber) {
+          return #err(#InvalidInput("This agent's licence check isn't confirmed for licence " # existing.licenseNumber # ". Start one with startLicenceCheck, send the code to the email or phone DBPR lists for that licence, and have the agent enter it."))
+        };
         let updated = { existing with isVerified = true; lastVerifiedAt = Time.now(); updatedAt = Time.now() };
         profiles.add(agentId, updated);
+        await audit("AgentVerified", ?agentId, "licence=" # existing.licenseNumber # " caller=" # msg.caller.toText());
         #ok(updated)
       }
     }
+  };
+
+  /// Admin: start a licence check for an agent and get its one-time code, to
+  /// send to the email or phone DBPR lists for the licence on their profile,
+  /// never to the contact the agent typed. A new check replaces the old one.
+  public shared (msg) func startLicenceCheck(agentId : Principal) : async Result.Result<Text, Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    let licence = switch profiles.get(agentId) {
+      case null { return #err(#NotFound) }
+      case ?p { p.licenseNumber }
+    };
+    let code = LicenceCheck.codeFrom(await Random.blob());
+    // Re-read after the await: the profile may have changed meanwhile.
+    switch profiles.get(agentId) {
+      case ?p { if p.licenseNumber != licence { return #err(#InvalidInput("The agent changed their licence number meanwhile. Start the check again.")) } }
+      case null { return #err(#NotFound) }
+    };
+    licenceChecks.add(agentId, LicenceCheck.start(licence, code, Time.now()));
+    await audit("LicenceCheckStarted", ?agentId, "licence=" # licence # " caller=" # msg.caller.toText());
+    #ok(code)
+  };
+
+  /// The agent enters the code HomeGentic sent to their DBPR contact.
+  public shared (msg) func confirmLicenceCheck(code : Text) : async Result.Result<(), Error> {
+    switch requireActive(msg.caller) { case #err(e) { return #err(e) } case _ {} };
+    if Text.size(code) > 64 { return #err(#InvalidInput("That code doesn't match. Check the code HomeGentic sent you.")) };
+    switch licenceChecks.get(msg.caller) {
+      case null { #err(#NotFound) }
+      case ?check {
+        switch (LicenceCheck.confirm(check, code, Time.now())) {
+          case (#confirmed c) { licenceChecks.add(msg.caller, c); #ok(()) }
+          case (#wrong c) {
+            licenceChecks.add(msg.caller, c);
+            #err(#InvalidInput("That code doesn't match. Check the code HomeGentic sent you."))
+          }
+          case (#used_up) {
+            licenceChecks.remove(msg.caller);
+            #err(#InvalidInput("Too many wrong codes. Ask HomeGentic for a new code."))
+          }
+          case (#expired) {
+            licenceChecks.remove(msg.caller);
+            #err(#InvalidInput("This code has expired. Ask HomeGentic for a new code."))
+          }
+        }
+      }
+    }
+  };
+
+  public query (msg) func getMyLicenceCheck() : async ?LicenceCheckView {
+    licenceChecks.get(msg.caller).map(LicenceCheck.view)
+  };
+
+  public query (msg) func getLicenceCheck(agentId : Principal) : async ?LicenceCheckView {
+    if not isAdmin(msg.caller) { return null };
+    licenceChecks.get(agentId).map(LicenceCheck.view)
   };
 
   /// Withdraw a lapsed/failed licence (admin). Open bids on a revoked agent
@@ -471,6 +548,7 @@ actor Agent {
       case ?existing {
         let updated = { existing with isVerified = false; updatedAt = Time.now() };
         profiles.add(agentId, updated);
+        await audit("AgentRevoked", ?agentId, "caller=" # msg.caller.toText());
         #ok(updated)
       }
     }
@@ -610,7 +688,28 @@ actor Agent {
 
   /// Licence numbers are stored trimmed and upper-cased, so " cq123 " and
   /// "CQ123" are one brokerage.
-  private func licenceKey(t : Text) : Text { t.trim(#char ' ').toUpper() };
+  private func licenceKey(t : Text) : Text { LicenceCheck.normalise(t) };
+
+  /// PT-6 (and PT-2 for brokerages): a brokerage is signed up by a verified
+  /// agent, under the broker licence on their own profile. Throwaway accounts
+  /// can't fill the sign-up queue, and the brokerage is tied to a person
+  /// whose licence was checked.
+  private func brokerLicensed(broker : Principal, brokerLicenseNumber : Text) : ?Text {
+    switch profiles.get(broker) {
+      case ?p {
+        if not p.isVerified {
+          return ?"Only a verified agent can sign up a brokerage. Verify your own broker licence on HomeGentic first (Bid to List → Get verified)."
+        };
+        if licenceKey(p.licenseNumber) != licenceKey(brokerLicenseNumber) {
+          return ?"Sign the brokerage up under your own broker licence: the licence on your verified agent profile."
+        };
+        null
+      }
+      case null {
+        ?"Only a verified agent can sign up a brokerage. Verify your own broker licence on HomeGentic first (Bid to List → Get verified)."
+      }
+    }
+  };
 
   /// Brokerages an admin hasn't checked yet: sign-ups stop at this many, so
   /// the review list and the sign-up checks stay small.
@@ -621,12 +720,16 @@ actor Agent {
   /// the licence details drops verification until an admin checks again.
   public shared (msg) func registerBrokerage(args0 : BrokerageArgs) : async Result.Result<Brokerage, Error> {
     switch requireActive(msg.caller) { case #err(e) { return #err(e) } case _ {} };
-    let args = { args0 with licenseNumber = licenceKey(args0.licenseNumber) };
+    let args = { args0 with licenseNumber = licenceKey(args0.licenseNumber); brokerLicenseNumber = licenceKey(args0.brokerLicenseNumber) };
     switch validBrokerage(args) { case ?m { return #err(#InvalidInput(m)) } case null {} };
+    switch brokerages.get(args.licenseNumber) {
+      case ?existing { if existing.broker != msg.caller { return #err(#AlreadyExists) } }
+      case null {}
+    };
+    switch brokerLicensed(msg.caller, args.brokerLicenseNumber) { case ?m { return #err(#InvalidInput(m)) } case null {} };
     let now = Time.now();
     let b : Brokerage = switch brokerages.get(args.licenseNumber) {
       case ?existing {
-        if existing.broker != msg.caller { return #err(#AlreadyExists) };
         let changed = args.name != existing.name or args.brokerName != existing.brokerName
           or args.brokerLicenseNumber != existing.brokerLicenseNumber
           // Fee receipts go to the billing address.
@@ -747,7 +850,36 @@ actor Agent {
     let licenseNumber = licenceKey(licenseNumber0);
     switch brokerages.get(licenseNumber) {
       case null { #err(#NotFound) }
-      case ?b { brokerages.add(licenseNumber, { b with verified = true; updatedAt = Time.now() }); #ok(()) }
+      case ?b {
+        switch brokerLicensed(b.broker, b.brokerLicenseNumber) {
+          case ?_ {
+            return #err(#InvalidInput("This brokerage's broker isn't a verified agent under the broker licence it was signed up with (" # b.brokerLicenseNumber # ")."))
+          }
+          case null {}
+        };
+        brokerages.add(licenseNumber, { b with verified = true; updatedAt = Time.now() });
+        await audit("BrokerageVerified", ?b.broker, "brokerage=" # licenseNumber # " caller=" # msg.caller.toText());
+        #ok(())
+      }
+    }
+  };
+
+  /// Admin: remove every brokerage nobody has verified yet, with its agents'
+  /// requests to join. Returns how many were removed.
+  public shared (msg) func clearUnverifiedBrokerages() : async Result.Result<Nat, Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    var removed = 0;
+    for (key, b) in brokerages.entries().toArray().values() {
+      if not b.verified { removeBrokerage(key); removed += 1 }
+    };
+    await audit("UnverifiedBrokeragesCleared", null, "count=" # removed.toText() # " caller=" # msg.caller.toText());
+    #ok(removed)
+  };
+
+  private func removeBrokerage(licenseNumber : Text) {
+    brokerages.remove(licenseNumber);
+    for (agentId, m) in memberships.entries().toArray().values() {
+      if m.brokerage == licenseNumber { memberships.remove(agentId) }
     }
   };
 
@@ -763,11 +895,9 @@ actor Agent {
         if b.verified {
           brokerages.add(licenseNumber, { b with verified = false; updatedAt = Time.now() })
         } else {
-          brokerages.remove(licenseNumber);
-          for (agentId, m) in memberships.entries().toArray().values() {
-            if m.brokerage == licenseNumber { memberships.remove(agentId) }
-          }
+          removeBrokerage(licenseNumber)
         };
+        await audit("BrokerageRevoked", ?b.broker, "brokerage=" # licenseNumber # " wasVerified=" # debug_show (b.verified) # " caller=" # msg.caller.toText());
         #ok(())
       }
     }
@@ -830,11 +960,25 @@ actor Agent {
       if b.broker == caller and b.verified { brokerages.add(key, { b with verified = false; updatedAt = Time.now() }) }
     };
     if Option.isSome(memberships.get(caller)) { memberships.remove(caller); removed += 1 };
+    if Option.isSome(licenceChecks.get(caller)) { licenceChecks.remove(caller); removed += 1 };
 
     #ok(removed)
   };
 
   // ─── Admin ───────────────────────────────────────────────────────────────────
+
+  /// PT-4: the audit canister, where verifications, revocations and licence
+  /// checks are logged. Re-read from PUBLIC_CANISTER_ID:audit on upgrade.
+  public shared (msg) func setAuditCanisterId(id : Principal) : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    auditCanisterId := ?id;
+    await audit("AuditCanisterSet", ?id, "caller=" # msg.caller.toText());
+    #ok(())
+  };
+
+  private func audit(action : Text, subject : ?Principal, detail : Text) : async () {
+    await* Canisters.auditLog(auditCanisterId, "agent", action, subject, detail)
+  };
 
   public shared (msg) func setListingCanisterId(id : Text) : async Result.Result<(), Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
@@ -921,7 +1065,8 @@ actor Agent {
   /// Re-read sibling IDs from icp-cli's PUBLIC_CANISTER_ID:<name> variables;
   /// see Canisters.envId. Runs on install and on every upgrade.
   func syncCanisterIds<system>() {
-    listingCanisterId := Canisters.envId<system>("listing", listingCanisterId)
+    listingCanisterId := Canisters.envId<system>("listing", listingCanisterId);
+    auditCanisterId := Canisters.envPrincipal<system>("audit", auditCanisterId)
   };
   syncCanisterIds<system>()
 }

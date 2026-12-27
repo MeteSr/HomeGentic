@@ -112,6 +112,11 @@ async function setUpCoBidder(seed: number, label: string): Promise<string> {
     // registration is a one-time setup step, not part of what this suite asserts.
   }
   await switchToTestPrincipal(); // admin, per ci.yml's `agent addAdmin $INTEG_PRINCIPAL`
+  // PT-2: the code goes to the licence's DBPR contact; the agent enters it.
+  const code = await agentService.startLicenceCheck(principal);
+  await switchToSeed(seed);
+  await agentService.confirmLicenceCheck(code);
+  await switchToTestPrincipal();
   await agentService.verifyAgent(principal);
   return principal;
 }
@@ -184,21 +189,24 @@ beforeAll(async () => {
   } catch {
     // Already registered from a prior run against a non-clean replica — fine.
   }
-  await agentService.verifyAgent(TEST_PRINCIPAL); // TEST_PRINCIPAL is its own admin here
+  // TEST_PRINCIPAL is its own admin here, so it both starts and confirms its check.
+  await agentService.confirmLicenceCheck(await agentService.startLicenceCheck(TEST_PRINCIPAL));
+  await agentService.verifyAgent(TEST_PRINCIPAL);
   coBidderPrincipals = [];
   for (let i = 0; i < COBIDDER_SEEDS.length; i++) {
     coBidderPrincipals.push(await setUpCoBidder(COBIDDER_SEEDS[i], String.fromCharCode(65 + i)));
   }
 
   // Agents bid through a verified brokerage whose broker approved them.
-  // TEST_PRINCIPAL is the broker here, and an admin on agent (ci.yml), so it
-  // also verifies the brokerage. ci.yml opens Bid to List on listing.
+  // TEST_PRINCIPAL is the broker here, signing up under the licence on its
+  // verified agent profile (PT-6), and an admin on agent (ci.yml), so it also
+  // verifies the brokerage. ci.yml opens Bid to List on listing.
   const broker = await agentCanisterAs(testIdentity);
   const licence = "CQ9100001";
   const agreementVersion = await broker.getReferralAgreementVersion();
   expectOk(await broker.registerBrokerage({
     licenseNumber: licence, name: "Integration Test Realty", brokerName: "Test Principal Agent",
-    brokerLicenseNumber: "BK9100001", billingEmail: "billing@integration.test", agreementVersion,
+    brokerLicenseNumber: "SL-INTEG-SELF", billingEmail: "billing@integration.test", agreementVersion,
   }), "registerBrokerage");
   expectOk(await broker.verifyBrokerage(licence), "verifyBrokerage");
   const members = [TEST_PRINCIPAL, ...coBidderPrincipals];

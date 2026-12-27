@@ -7,16 +7,32 @@
  * on at the normal price.
  *
  * Each code starts a trial for one account, and each account gets one trial.
- * Both are recorded in KV with no expiry when the checkout is created, so a
- * person can come back to their own unfinished checkout but nobody else can
- * use their code.
+ * The first claim of each is taken in the RateLimiterDO (atomic, so two
+ * requests at the same moment can't both win), then recorded in KV with no
+ * expiry when the checkout is created, so a person can come back to their
+ * own unfinished checkout but nobody else can use their code. A code past
+ * its last day, or whose id is in TRIAL_REVOKED_IDS, starts nothing.
  */
-import { TRIAL_DAYS, verifyTrialInvite, type TrialInvite } from "../../../packages/shared/src/trialInvite";
+import {
+  TRIAL_DAYS,
+  revokedTrialIds,
+  trialInviteExpired,
+  verifyTrialInvite,
+  type TrialInvite,
+} from "../../../packages/shared/src/trialInvite";
+import { claimOnce, releaseClaim } from "./rateLimiter";
 
 interface TrialEnv {
   TRIAL_INVITE_SECRET?: string;
+  TRIAL_REVOKED_IDS?: string;
   RATE_LIMIT: KVNamespace;
+  RATE_LIMITER?: DurableObjectNamespace;
 }
+
+// Longer than any code lasts (the script caps it at a year); KV keeps the record after.
+const CLAIM_TTL_S = 400 * 86_400;
+const USED = { status: 409, error: "That invite has already been used" };
+const HAD = { status: 409, error: "This account has already had a free trial" };
 
 export type TrialCheck = { invite: TrialInvite } | { status: number; error: string };
 
@@ -37,14 +53,29 @@ export async function claimTrialInvite(
   if (!env.TRIAL_INVITE_SECRET) return { status: 400, error: "Free trials aren't open" };
   const invite = await verifyTrialInvite(code, env.TRIAL_INVITE_SECRET);
   if (!invite) return { status: 400, error: "That invite code isn't valid" };
+  if (revokedTrialIds(env.TRIAL_REVOKED_IDS).has(invite.id)) {
+    return { status: 400, error: "That invite is no longer valid. Ask HomeGentic for a new one." };
+  }
+  if (trialInviteExpired(invite)) {
+    return { status: 400, error: "That invite has expired. Ask HomeGentic for a new one." };
+  }
   if (invite.tier !== tier) return { status: 400, error: `That invite is for ${invite.tier}` };
   if (currentTier === "Pro" || currentTier === "ContractorPro") {
     return { status: 409, error: "You already have a paid plan" };
   }
+  // Coming back to one's own checkout: both records already name this pair.
   const usedBy = await env.RATE_LIMIT.get(codeKey(invite.id));
-  if (usedBy && usedBy !== principal) return { status: 409, error: "That invite has already been used" };
   const hadTrial = await env.RATE_LIMIT.get(whoKey(principal));
-  if (hadTrial && hadTrial !== invite.id) return { status: 409, error: "This account has already had a free trial" };
+  if (usedBy === principal && hadTrial === invite.id) return { invite };
+  if (usedBy) return USED;
+  if (hadTrial) return HAD;
+  // First use: only one request ever wins each claim. A request that loses
+  // to one still writing its KV record is refused like a used code.
+  if (!(await claimOnce(env, `${codeKey(invite.id)}:claim`, CLAIM_TTL_S))) return USED;
+  if (!(await claimOnce(env, `${whoKey(principal)}:claim`, CLAIM_TTL_S))) {
+    await releaseClaim(env, `${codeKey(invite.id)}:claim`);
+    return HAD;
+  }
   await env.RATE_LIMIT.put(codeKey(invite.id), principal);
   await env.RATE_LIMIT.put(whoKey(principal), invite.id);
   return { invite };

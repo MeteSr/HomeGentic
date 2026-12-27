@@ -11,6 +11,7 @@ import Types "../Types";
 mixin (
   bidToList : Types.BidToListConfig,
   isAdmin : Principal -> Bool,
+  audit : (Text, ?Principal, Text) -> async (),
   requests : Map.Map<Text, Types.ListingBidRequest>,
   proposalsFor : Text -> [Types.ListingProposal],
   proposalBrokerage : Map.Map<Text, Types.BidderBrokerage>,
@@ -33,6 +34,7 @@ mixin (
     bidToList.brokerageName := name_;
     bidToList.brokerageLicense := licence;
     bidToList.brokerOfRecord := broker;
+    await audit("HomeGenticBrokerageSet", null, "licence=" # licence # " broker=" # broker # " caller=" # msg.caller.toText());
     #ok(())
   };
 
@@ -44,6 +46,7 @@ mixin (
       return #err(#InvalidInput("Set HomeGentic's brokerage licence first (setHomeGenticBrokerage)"))
     };
     bidToList.open := open;
+    await audit(if open { "BidToListOpened" } else { "BidToListClosed" }, null, "caller=" # msg.caller.toText());
     #ok(())
   };
 
@@ -62,6 +65,8 @@ mixin (
     bidToList.affiliates := list.map(func(a : Types.AffiliatedBrokerage) : Types.AffiliatedBrokerage {
       { a with licenseNumber = a.licenseNumber.trim(#char ' ').toUpper() }
     });
+    let listed = bidToList.affiliates.map(func(a : Types.AffiliatedBrokerage) : Text { a.licenseNumber }).values().join(", ");
+    await audit("AffiliatedBrokeragesSet", null, "affiliates=[" # listed # "] caller=" # msg.caller.toText());
     #ok(())
   };
 

@@ -19,7 +19,7 @@ import { PocketIc, createIdentity } from "@dfinity/pic";
 import { IDL } from "@icp-sdk/core/candid";
 import type { Identity } from "@icp-sdk/core/agent";
 import { createPic, wasmPath, CONTROLLER } from "./__helpers__/setup";
-import { openBidToList, enrolInBrokerage } from "./__helpers__/bidToList";
+import { openBidToList, enrolInBrokerage, verifyAgentChecked } from "./__helpers__/bidToList";
 import { serviceFromWasm } from "./__helpers__/candid";
 
 type R<T> = { ok: T } | { err: Record<string, unknown> };
@@ -159,7 +159,7 @@ describe("listing photos and Bid to List on real canisters", () => {
 
     it("takes bids only from verified agents", async () => {
       expect(errKey(await proposal(agentA, 250n))).toBe("NotAuthorized");
-      for (const a of [agentA, agentB, agentC]) ok(await as("agent", admin).verifyAgent(a.getPrincipal()));
+      for (const a of [agentA, agentB, agentC]) await verifyAgentChecked((w) => as("agent", w), admin, a);
       expect(errKey(await as("agent", agentA).verifyAgent(agentA.getPrincipal()))).toBe("NotAuthorized");
       ok(await proposal(agentA, 250n));
       ok(await proposal(agentB, 275n));
@@ -282,7 +282,7 @@ describe("listing photos and Bid to List on real canisters", () => {
       });
 
       it("lets the seller choose another bid after the chosen agent withdrew", async () => {
-        ok(await as("agent", admin).verifyAgent(agentB.getPrincipal()));
+        await verifyAgentChecked((w) => as("agent", w), admin, agentB);
         const req = await request("7 Bay Street, Unit 2");
         const [first, second] = [await bid(agentA, req), await bid(agentB, req)];
         const feeId = ok<string>(await as("listing", mallory).acceptProposal(first));

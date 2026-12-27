@@ -22,6 +22,7 @@ import { IDL } from "@icp-sdk/core/candid";
 import type { Identity } from "@icp-sdk/core/agent";
 import { createPic, wasmPath, CONTROLLER } from "./__helpers__/setup";
 import { serviceFromWasm } from "./__helpers__/candid";
+import { verifyAgentChecked } from "./__helpers__/bidToList";
 
 type R<T> = { ok: T } | { err: Record<string, unknown> };
 function ok<T>(r: R<T>): T {
@@ -73,14 +74,37 @@ describe("Bid to List through brokerages", () => {
       phone: "+14075550100",
       email: `${name.split(" ")[0].toLowerCase()}@example.com`,
     });
-  const brokerage = (licenseNumber: string, name: string, billingEmail: string, agreementVersion = agreement) => ({
+  const brokerage = (
+    licenseNumber: string,
+    name: string,
+    billingEmail: string,
+    agreementVersion = agreement,
+    brokerLicenseNumber = `BK-${licenseNumber}`,
+  ) => ({
     licenseNumber,
     name,
     brokerName: `${name} Broker`,
-    brokerLicenseNumber: `BK-${licenseNumber}`,
+    brokerLicenseNumber,
     billingEmail,
     agreementVersion,
   });
+  /** PT-6: a broker is a verified agent under the broker licence they sign up with. */
+  const verifiedBroker = async (who: Identity, brokerLicence: string) => {
+    ok(
+      await as("agent", who).register({
+        name: `Broker ${brokerLicence}`,
+        brokerage: "Own firm",
+        licenseNumber: brokerLicence,
+        licenseState: "FL",
+        county: "Orange",
+        serviceCities: ["orlando"],
+        bio: "",
+        phone: "",
+        email: "broker@example.com",
+      }),
+    );
+    await verifyAgentChecked((w) => as("agent", w), admin, who);
+  };
   const request = (who: Identity, propertyId: string, address: string) =>
     as("listing", who).createBidRequest(
       propertyId,
@@ -164,8 +188,10 @@ describe("Bid to List through brokerages", () => {
       [cal, "Cal Closer", "Lake Homes"],
     ] as const) {
       ok(await registerAgent(who, name, firm));
-      ok(await as("agent", admin).verifyAgent(who.getPrincipal()));
+      await verifyAgentChecked((w) => as("agent", w), admin, who);
     }
+    await verifiedBroker(broker, "BK-CQ1000001");
+    await verifiedBroker(affBroker, "BK-CQ2000002");
   }, 180_000);
 
   afterAll(async () => {
@@ -350,7 +376,11 @@ describe("Bid to List through brokerages", () => {
   it("lets a broker remove an agent, an agent leave, and an admin list and revoke brokerages", async () => {
     // One account is the broker of one brokerage.
     expect(
-      errText(await as("agent", broker).registerBrokerage(brokerage("CQ3000003", "Second Firm", "b@second.test"))),
+      errText(
+        await as("agent", broker).registerBrokerage(
+          brokerage("CQ3000003", "Second Firm", "b@second.test", agreement, "BK-CQ1000001"),
+        ),
+      ),
     ).toMatch(/already the broker/i);
     ok(await as("agent", bea).leaveBrokerage());
     expect(await as("agent", bea).getMyMembership()).toEqual([]);
@@ -375,7 +405,15 @@ describe("Bid to List through brokerages", () => {
     // Licence numbers are matched however they are typed.
     const realBroker = createIdentity("bb-real-broker");
     const squatter = createIdentity("bb-squatter");
-    ok(await as("agent", squatter).registerBrokerage(brokerage(" cq5000005 ", "Not Mine", "x@squat.test")));
+    await verifiedBroker(realBroker, "BK-CQ5000005");
+    // A verified agent can sign up a firm that isn't theirs under their own
+    // licence; the admin's DBPR check (broker of record) catches it.
+    await verifiedBroker(squatter, "BK-SQUAT1");
+    ok(
+      await as("agent", squatter).registerBrokerage(
+        brokerage(" cq5000005 ", "Not Mine", "x@squat.test", agreement, "BK-SQUAT1"),
+      ),
+    );
     expect((await as("agent", seller).getBrokerage("CQ5000005"))[0]?.licenseNumber).toBe("CQ5000005");
     expect(
       errKey(await as("agent", realBroker).registerBrokerage(brokerage("CQ5000005", "Coast Realty", "b@coast.test"))),
@@ -399,17 +437,15 @@ describe("Bid to List through brokerages", () => {
     expect((await as("agent", seller).getBrokerage("CQ2000002"))[0].verified).toBe(false);
   });
 
-  it("stops taking sign-ups while too many wait for a licence check", async () => {
-    const waiting = ok<any[]>(await as("agent", admin).getAllBrokerages()).filter((b) => !b.verified).length;
-    for (let i = waiting; i < 500; i++) {
-      const who = createIdentity(`bb-wait-${i}`);
-      ok(await as("agent", who).registerBrokerage(brokerage(`WT${100000 + i}`, `Waiting ${i}`, `w${i}@wait.test`)));
-    }
-    const late = createIdentity("bb-wait-late");
-    expect(errText(await as("agent", late).registerBrokerage(brokerage("WT999999", "Late", "l@wait.test")))).toMatch(
-      /waiting/i,
-    );
-  }, 120_000);
+  // PT-6 (security review 2026-12-27): free accounts can't fill the sign-up
+  // queue, since a broker must first be a verified agent.
+  it("takes no sign-up from an account that isn't a verified agent", async () => {
+    const throwaway = createIdentity("bb-throwaway");
+    expect(
+      errText(await as("agent", throwaway).registerBrokerage(brokerage("WT100000", "Waiting", "w@wait.test"))),
+    ).toMatch(/verified agent/i);
+    expect(await as("agent", seller).getBrokerage("WT100000")).toEqual([]);
+  });
 
   it("closes again when an admin closes it", async () => {
     ok(await as("listing", admin).setBidToListOpen(false));

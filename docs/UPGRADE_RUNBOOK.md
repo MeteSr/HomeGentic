@@ -69,6 +69,8 @@ bash scripts/deploy.sh ic      # everything, in dependency order (preferred)
 
 For each canister that already exists, `deploy.sh` stops it, takes a snapshot (replacing the previous pre-deploy snapshot, so there is one per canister), installs the new Wasm and starts it again. If the snapshot can't be taken, that canister is not upgraded and the deploy fails at the end. The snapshot IDs are printed under "Pre-upgrade snapshots".
 
+On mainnet, while Bid to List auctions are live (`listing.liveAuctionCount() > 0`), the listing canister is handled differently, because a snapshot holds every sealed bid and a controller can download it. If listing's code is unchanged, `deploy.sh` leaves it alone: no stop, no snapshot. If its code changes, the deploy stops unless the operator allows it (`allow_live_auction_upgrade`, `ALLOW_LIVE_AUCTION_UPGRADE=1`), and the log records it. `make deploy-one CANISTER=listing NETWORK=ic` goes through the same check (`scripts/deploy-one.sh`).
+
 To upgrade one canister by hand, do the same steps:
 
 ```bash

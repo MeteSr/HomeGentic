@@ -560,6 +560,9 @@ print(sum(1 for v in d.values() if isinstance(v,dict) and v.get(os.environ['ENV'
     for _c in "${CANISTERS_TO_CREATE[@]+"${CANISTERS_TO_CREATE[@]}"}"; do
       [ "$_c" = "$canister" ] && _existed=0
     done
+    if [ "$canister" = "listing" ] && [ "$_existed" = 1 ] && listing_untouched_while_sealed "$ENV"; then
+      continue
+    fi
     if [ "$_existed" = 1 ]; then
       : >"$LOG_DIR/$canister.snapshot.log"
       _old_snap=$(icp canister snapshot list "$canister" -q -e "$ENV" 2>>"$LOG_DIR/$canister.snapshot.log" | head -1 || true)
@@ -1206,12 +1209,19 @@ if [ -n "$AUDIT_ID" ]; then
   [ -n "$PROPERTY_ID" ] && bg_call audit addTrustedCanister "(principal \"$PROPERTY_ID\")" -e "$ENV" || true
   [ -n "$REPORT_ID" ]   && bg_call audit addTrustedCanister "(principal \"$REPORT_ID\")"   -e "$ENV" || true
   [ -n "$PHOTO_ID" ]    && bg_call audit addTrustedCanister "(principal \"$PHOTO_ID\")"    -e "$ENV" || true
+  # PT-4 (security review 2026-12-27): Bid to List admin actions.
+  [ -n "$LISTING_ID" ]  && bg_call audit addTrustedCanister "(principal \"$LISTING_ID\")"  -e "$ENV" || true
+  [ -n "$AGENT_ID" ]    && bg_call audit addTrustedCanister "(principal \"$AGENT_ID\")"    -e "$ENV" || true
+  [ -n "$FEE_ID" ]      && bg_call audit addTrustedCanister "(principal \"$FEE_ID\")"      -e "$ENV" || true
 
   [ -n "$AUTH_ID" ]     && bg_call auth     setAuditCanisterId "(principal \"$AUDIT_ID\")" -e "$ENV" || true
   [ -n "$PAYMENT_ID" ]  && bg_call payment  setAuditCanisterId "(principal \"$AUDIT_ID\")" -e "$ENV" || true
   [ -n "$PROPERTY_ID" ] && bg_call property setAuditCanisterId "(principal \"$AUDIT_ID\")" -e "$ENV" || true
   [ -n "$REPORT_ID" ]   && bg_call report   setAuditCanisterId "(principal \"$AUDIT_ID\")" -e "$ENV" || true
   [ -n "$PHOTO_ID" ]    && bg_call photo    setAuditCanisterId "(principal \"$AUDIT_ID\")" -e "$ENV" || true
+  [ -n "$LISTING_ID" ]  && bg_call listing  setAuditCanisterId "(principal \"$AUDIT_ID\")" -e "$ENV" || true
+  [ -n "$AGENT_ID" ]    && bg_call agent    setAuditCanisterId "(principal \"$AUDIT_ID\")" -e "$ENV" || true
+  [ -n "$FEE_ID" ]      && bg_call fee      setAuditCanisterId "(principal \"$AUDIT_ID\")" -e "$ENV" || true
 fi
 
 wait_for_background "Trusted canister lists"
@@ -1219,7 +1229,8 @@ wait_for_background "Trusted canister lists"
 # The audit log names each writer from this registry, not from what the caller
 # claims; it must run after the addTrustedCanister calls above have landed.
 if [ -n "$AUDIT_ID" ]; then
-  for pair in "auth:$AUTH_ID" "payment:$PAYMENT_ID" "property:$PROPERTY_ID" "report:$REPORT_ID" "photo:$PHOTO_ID"; do
+  for pair in "auth:$AUTH_ID" "payment:$PAYMENT_ID" "property:$PROPERTY_ID" "report:$REPORT_ID" "photo:$PHOTO_ID" \
+              "listing:$LISTING_ID" "agent:$AGENT_ID" "fee:$FEE_ID"; do
     name="${pair%%:*}"; id="${pair#*:}"
     [ -n "$id" ] && bg_call audit setTrustedCanisterName "(principal \"$id\", \"$name\")" -e "$ENV" || true
   done

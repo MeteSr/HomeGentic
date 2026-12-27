@@ -25,7 +25,6 @@ import AwardMixin "../mixins/Award";
 import Types "../Types";
 
 mixin (
-  isAdmin : Principal -> Bool,
   requests : Map.Map<Text, Types.ListingBidRequest>,
   requireActive : Principal -> Result.Result<(), Types.Error>,
   proposals : Map.Map<Text, Types.ListingProposal>,
@@ -35,9 +34,11 @@ mixin (
   MAX_THREAD_MESSAGES : Nat
 ) {
   // ─── Anonymous message thread (H4) — scrub before persistence, always ──────
+  // A thread is between the seller and one bidding agent. Admins neither read
+  // nor post (PT-1, security review 2026-12-27): sellers and agents talk terms
+  // here, and the people who run HomeGentic may also bid.
 
-  private func canAccessThread(requestId : Text, caller : Principal) : Bool {
-    if isAdmin(caller) { return true };
+  private func isSellerOf(requestId : Text, caller : Principal) : Bool {
     switch requests.get(requestId) {
       case null { false }
       case ?req { req.homeowner == caller }
@@ -53,7 +54,7 @@ mixin (
       case ?p {
         let authorized = switch authorRole {
           case #agent { p.agentId == msg.caller }
-          case #seller { canAccessThread(p.requestId, msg.caller) }
+          case #seller { isSellerOf(p.requestId, msg.caller) }
         };
         if not authorized { return #err(#NotAuthorized) };
 
@@ -78,7 +79,7 @@ mixin (
     switch proposals.get(proposalId) {
       case null { #err(#NotFound) }
       case ?p {
-        let authorized = isAdmin(msg.caller) or p.agentId == msg.caller or canAccessThread(p.requestId, msg.caller);
+        let authorized = p.agentId == msg.caller or isSellerOf(p.requestId, msg.caller);
         if not authorized { return #err(#NotAuthorized) };
         #ok(switch threads.get(proposalId) { case null { [] } case ?ms { ms } })
       }

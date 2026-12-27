@@ -140,6 +140,7 @@ export interface Env {
   STRIPE_PRICE_CREDITS_100?: string;
   /** Signs the pilot's free-trial invite codes (src/trial.ts); no trials without it. */
   TRIAL_INVITE_SECRET?: string;
+  TRIAL_REVOKED_IDS?: string;
   // ICP
   DFX_IDENTITY_PEM?:     string;
   /** X-1: the photo migration/sweep cron's own key (photo.addCronRelay). Unset = cron off. */
