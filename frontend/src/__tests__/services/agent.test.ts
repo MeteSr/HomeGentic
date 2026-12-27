@@ -18,6 +18,7 @@ const mockActor = {
   register: vi.fn(), getMyProfile: vi.fn(), getProfile: vi.fn(),
   updateProfile: vi.fn(), setCardOnFile: vi.fn(), verifyAgent: vi.fn(),
   isVerifiedAgent: vi.fn(), addReview: vi.fn(), getReviews: vi.fn(), countVerifiedAgentsForCities: vi.fn(),
+  startLicenceCheck: vi.fn(), confirmLicenceCheck: vi.fn(), getMyLicenceCheck: vi.fn(),
 };
 const { mockCreateActor } = vi.hoisted(() => ({ mockCreateActor: vi.fn() }));
 vi.mock("@icp-sdk/core/agent", () => ({
@@ -173,5 +174,36 @@ describe("agentService.countVerifiedAgents", () => {
       delete (window as any).__e2e_agent_counts;
     }
     expect(mockActor.countVerifiedAgentsForCities).not.toHaveBeenCalled();
+  });
+});
+
+// PT-2 (security review 2026-12-27): an admin's licence check sends a code to
+// the contact DBPR lists for the licence; the agent enters it before verifyAgent.
+describe("agentService licence checks", () => {
+  it("returns the code an admin's check makes, and throws on Err", async () => {
+    mockActor.startLicenceCheck.mockResolvedValue({ ok: "ABCD2345" });
+    expect(await agentService.startLicenceCheck("agent-1")).toBe("ABCD2345");
+    expect(mockActor.startLicenceCheck.mock.calls[0][0].toText()).toBe("agent-1");
+    mockActor.startLicenceCheck.mockResolvedValue({ err: { NotAuthorized: null } });
+    await expect(agentService.startLicenceCheck("agent-1")).rejects.toSatisfy((e: unknown) => hasErrorCode(e, "NotAuthorized"));
+  });
+
+  it("sends the code the agent typed, trimmed, and shows the canister's message when it's wrong", async () => {
+    mockActor.confirmLicenceCheck.mockResolvedValue({ ok: null });
+    await agentService.confirmLicenceCheck("  abcd2345 ");
+    expect(mockActor.confirmLicenceCheck).toHaveBeenCalledWith("abcd2345");
+    mockActor.confirmLicenceCheck.mockResolvedValue({ err: { InvalidInput: "That code doesn't match." } });
+    await expect(agentService.confirmLicenceCheck("x")).rejects.toSatisfy(
+      (e: unknown) => errorMessage(e, "") === "That code doesn't match.",
+    );
+  });
+
+  it("reads the caller's own check: null when there is none, dates in ms otherwise", async () => {
+    mockActor.getMyLicenceCheck.mockResolvedValue([]);
+    expect(await agentService.getMyLicenceCheck()).toBeNull();
+    mockActor.getMyLicenceCheck.mockResolvedValue([
+      { licenseNumber: "SL100", expiresAt: BigInt(1_700_000_000_000) * BigInt(1_000_000), confirmed: false },
+    ]);
+    expect(await agentService.getMyLicenceCheck()).toEqual({ licenseNumber: "SL100", expiresAt: 1_700_000_000_000, confirmed: false });
   });
 });

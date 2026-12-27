@@ -36,7 +36,7 @@ deploy:
 
 deploy-one:
 	@test -n "$(CANISTER)" || (echo "Usage: make deploy-one CANISTER=<canister_name>  e.g. make deploy-one CANISTER=payment" && exit 1)
-	icp deploy $(CANISTER) -e $(NETWORK)
+	bash scripts/deploy-one.sh $(CANISTER) $(NETWORK)
 
 test:
 	bash scripts/test-backend.sh

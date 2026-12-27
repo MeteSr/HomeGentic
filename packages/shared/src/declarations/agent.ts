@@ -99,6 +99,13 @@ export const idlFactory = ({ IDL }: any) => {
     billingEmail:  IDL.Text,
   });
 
+  // PT-2: an agent's licence check, without its code.
+  const LicenceCheckView = IDL.Record({
+    licenseNumber: IDL.Text,
+    expiresAt:     IDL.Int,
+    confirmed:     IDL.Bool,
+  });
+
   const Error = IDL.Variant({
     NotFound: IDL.Null, NotAuthorized: IDL.Null, AlreadyExists: IDL.Null,
     DuplicateReview: IDL.Null, InvalidInput: IDL.Text,
@@ -119,6 +126,11 @@ export const idlFactory = ({ IDL }: any) => {
     setCardOnFile: IDL.Func([IDL.Bool], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
     verifyAgent: IDL.Func([IDL.Principal], [IDL.Variant({ ok: AgentProfile, err: Error })], []),
     revokeAgent: IDL.Func([IDL.Principal], [IDL.Variant({ ok: AgentProfile, err: Error })], []),
+    // Licence checks before verifyAgent (PT-2)
+    startLicenceCheck: IDL.Func([IDL.Principal], [IDL.Variant({ ok: IDL.Text, err: Error })], []),
+    confirmLicenceCheck: IDL.Func([IDL.Text], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
+    getMyLicenceCheck: IDL.Func([], [IDL.Opt(LicenceCheckView)], ["query"]),
+    getLicenceCheck: IDL.Func([IDL.Principal], [IDL.Opt(LicenceCheckView)], ["query"]),
     countVerifiedAgentsForCities: IDL.Func([IDL.Vec(IDL.Text)], [IDL.Vec(IDL.Nat)], ["query"]),
     isVerifiedAgent: IDL.Func([IDL.Principal], [IDL.Bool], ["query"]),
     recordListingClose: IDL.Func([IDL.Principal, IDL.Nat], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
@@ -138,6 +150,7 @@ export const idlFactory = ({ IDL }: any) => {
     getAllBrokerages: IDL.Func([], [IDL.Variant({ ok: IDL.Vec(Brokerage), err: Error })], ["query"]),
     verifyBrokerage: IDL.Func([IDL.Text], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
     revokeBrokerage: IDL.Func([IDL.Text], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
+    clearUnverifiedBrokerages: IDL.Func([], [IDL.Variant({ ok: IDL.Nat, err: Error })], []),
     bidderBrokerage: IDL.Func([IDL.Principal], [IDL.Opt(BidderBrokerage)], ["query"]),
     setListingCanisterId: IDL.Func([IDL.Text], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
     setUpdateRateLimit: IDL.Func([IDL.Nat], [IDL.Variant({ ok: IDL.Null, err: Error })], []),

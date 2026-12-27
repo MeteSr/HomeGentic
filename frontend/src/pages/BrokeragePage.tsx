@@ -168,7 +168,12 @@ function SignUpCard({ onSignedUp }: { onSignedUp: (b: Brokerage) => void }) {
     <form onSubmit={submit} style={card}>
       <h2 style={h2}>Sign up your brokerage</h2>
       <p style={body}>
-        For brokers. Your agents can join once it's signed up, and HomeGentic checks its licence with the state.
+        For brokers. First{" "}
+        <Link to="/agents/verify" style={{ color: UI.blue, fontWeight: 600 }}>
+          get verified as an agent
+        </Link>{" "}
+        under your own broker licence, then sign up here with that licence number. Your agents can join once it's
+        signed up, and HomeGentic checks its licence with the state.
       </p>
       <Field label="Brokerage name" value={form.name} onChange={set("name")} />
       <Field label="Brokerage licence (CQ or BK number)" value={form.licenseNumber} onChange={set("licenseNumber")} />

@@ -99,6 +99,8 @@ describe("BP.1 no brokerage yet", () => {
     m.registerBrokerage.mockResolvedValue({ ...BROKERAGE, verified: false });
     renderPage();
     await waitFor(() => screen.getByRole("heading", { name: /sign up your brokerage/i }));
+    // PT-6: a broker signs up as a verified agent under their own broker licence.
+    expect(screen.getByRole("link", { name: /get verified as an agent/i })).toHaveAttribute("href", "/agents/verify");
     fireEvent.change(screen.getByLabelText(/^brokerage name/i), { target: { value: "Sunshine Realty" } });
     fireEvent.change(screen.getByLabelText(/^brokerage licence \(CQ/i), { target: { value: "CQ1000001" } });
     fireEvent.change(screen.getByLabelText(/^broker's name/i), { target: { value: "Pat Broker" } });

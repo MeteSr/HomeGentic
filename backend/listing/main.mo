@@ -111,6 +111,8 @@ actor Listing {
   /// proposalId → the bidder's brokerage when the bid went in, so a listing
   /// can say an affiliated brokerage bid without saying which bid.
   private let proposalBrokerage : Map.Map<Text, Types.BidderBrokerage>;
+  /// PT-4 (security review 2026-12-27): where Bid to List admin actions are logged.
+  private var auditCanisterId : ?Principal;
   /// H-20: Bootstrap nonce — must be set via setBootstrapNonce() before the
   /// first addAdmin() call. Consumed on first successful use.
   /// Canister IDs for cross-canister resolution — set post-deploy via setXxxCanisterId().
@@ -286,6 +288,7 @@ actor Listing {
       #saveFsboDraft : Any;
       #setAffiliatedBrokerages : Any;
       #setAgentCanisterId : Any;
+      #setAuditCanisterId : Any;
       #setBidToListOpen : Any;
       #setBootstrapNonce : Any;
       #setCompsMedian : Any;
@@ -661,6 +664,7 @@ actor Listing {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     if cents == 0 { return #err(#InvalidInput("platform fee must be positive")) };
     settings.platformFeeCents := cents;
+    await audit("PlatformFeeSet", null, "cents=" # cents.toText() # " caller=" # msg.caller.toText());
     #ok(())
   };
 
@@ -716,6 +720,18 @@ actor Listing {
 
   /// Outbox events with seq > afterSeq, oldest first (at most 200 per call).
   /// Notifiers and admins only.
+  /// PT-4: the audit canister. Re-read from PUBLIC_CANISTER_ID:audit on upgrade.
+  public shared (msg) func setAuditCanisterId(id : Principal) : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    auditCanisterId := ?id;
+    await audit("AuditCanisterSet", ?id, "caller=" # msg.caller.toText());
+    #ok(())
+  };
+
+  private func audit(action : Text, subject : ?Principal, detail : Text) : async () {
+    await* Canisters.auditLog(auditCanisterId, "listing", action, subject, detail)
+  };
+
   public query (msg) func getNotificationEvents(afterSeq : Nat, limit : Nat) : async Result.Result<Notify.Page, Error> {
     if not isNotifier(msg.caller) and not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     #ok(Notify.page(notifyLog, counters.notifyLatestSeq, afterSeq, limit))
@@ -732,7 +748,8 @@ actor Listing {
     canisterIds.marketCanisterId := Canisters.envId<system>("market", canisterIds.marketCanisterId);
     canisterIds.agentCanisterId := Canisters.envId<system>("agent", canisterIds.agentCanisterId);
     canisterIds.feeCanisterId := Canisters.envId<system>("fee", canisterIds.feeCanisterId);
-    canisterIds.photoCanisterId := Canisters.envId<system>("photo", canisterIds.photoCanisterId)
+    canisterIds.photoCanisterId := Canisters.envId<system>("photo", canisterIds.photoCanisterId);
+    auditCanisterId := Canisters.envPrincipal<system>("audit", auditCanisterId)
   };
   include BidRequestsMixin(
     nextBidId,
@@ -806,6 +823,7 @@ actor Listing {
   include BidToListMixin(
     bidToList,
     isAdmin,
+    audit,
     requests,
     proposalsFor,
     proposalBrokerage,
@@ -813,7 +831,6 @@ actor Listing {
     MAX_SHORT_TEXT
   );
   include ThreadsMixin(
-    isAdmin,
     requests,
     requireActive,
     proposals,
@@ -942,7 +959,8 @@ actor Listing {
     requests,
     proposals,
     hasLiveBid,
-    proposalsFor
+    proposalsFor,
+    audit
   );
   syncCanisterIds<system>()
 }

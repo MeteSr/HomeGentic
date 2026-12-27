@@ -36,3 +36,23 @@ live_auction_guard() {
   echo "    (ALLOW_LIVE_AUCTION_UPGRADE=1) to upgrade anyway; the log will record it."
   return 1
 }
+
+# listing_untouched_while_sealed <env> — returns 0 when deploy.sh should leave
+# listing alone: on mainnet, its code is unchanged, and auctions are live (or
+# the count can't be read). A pre-upgrade snapshot holds every sealed bid in
+# plain form and a controller can download it, so none is taken while bids
+# are sealed unless the code really changes (which live_auction_guard has
+# already stopped unless the operator allowed it).
+listing_untouched_while_sealed() {
+  local env="$1" built running out live
+  [ "$env" = "ic" ] || return 1
+  built=$(built_hash listing)
+  running=$(running_hash listing -e "$env")
+  [ -n "$running" ] && [ "$built" = "$running" ] || return 1
+  if out=$(icp canister call listing liveAuctionCount '()' --query -e "$env" 2>&1); then
+    live=$(tr -dc '0-9' <<<"${out%%:*}")
+    [ "${live:-0}" -gt 0 ] || return 1
+  fi
+  echo "unchanged, and Bid to List bids are sealed: not stopped, no snapshot taken."
+  return 0
+}

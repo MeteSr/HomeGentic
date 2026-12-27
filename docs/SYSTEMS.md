@@ -944,7 +944,7 @@ postMessage(proposalId, body, role)  → message on the proposal thread
 withdrawProposal(proposalId) [agent] → agent pulls their proposal
 ```
 
-The referral fee is `getPlatformFee()` ($399 default, admin-set with `setPlatformFeeCents`), owed broker to broker by the winning agent's brokerage. Bid to List is closed (`createBidRequest` and `submitProposal` refused) until an admin sets HomeGentic's brokerage licence (`setHomeGenticBrokerage`) and opens it (`setBidToListOpen`). Agents bid only through a brokerage its broker signed up (`agent.registerBrokerage`, on the current referral agreement) and an admin verified (`agent.verifyBrokerage`), once the broker approved them (`agent.approveAgent`). `affiliateHasBid(requestId)` tells sellers and agents when a brokerage affiliated with HomeGentic's broker (`setAffiliatedBrokerages`) bid, never which bid. `fee.waiveFee` completes an award like a payment.
+The referral fee is `getPlatformFee()` ($399 default, admin-set with `setPlatformFeeCents`), owed broker to broker by the winning agent's brokerage. Bid to List is closed (`createBidRequest` and `submitProposal` refused) until an admin sets HomeGentic's brokerage licence (`setHomeGenticBrokerage`) and opens it (`setBidToListOpen`). An agent is verified only after confirming a code an admin sent to the contact on the state licence record (`agent.startLicenceCheck` → `confirmLicenceCheck` → `verifyAgent`). Agents bid only through a brokerage its broker signed up (`agent.registerBrokerage`, on the current referral agreement, by a verified agent under their own broker licence) and an admin verified (`agent.verifyBrokerage`), once the broker approved them (`agent.approveAgent`). `affiliateHasBid(requestId)` tells sellers and agents when a brokerage affiliated with HomeGentic's broker (`setAffiliatedBrokerages`) bid, never which bid. `fee.waiveFee` completes an award like a payment.
 
 ### FSBO Listing Index
 
@@ -1282,7 +1282,7 @@ Response headers: `X-Agent-Calls-Used`, `X-Agent-Calls-Limit` — used by the UI
 **`POST /api/stripe/trial-status`** — When the caller's free trial ends and whether a card is on file (Settings)
 **`POST /api/stripe/trial-card`** — Stripe customer-portal link for adding a card to the caller's free trial
 
-**Pilot free trial** (`src/trial.ts`, `packages/shared/src/trialInvite.ts`): `create-checkout` with a `trialInvite` code the owner signed (`TRIAL_INVITE_SECRET`, codes from `scripts/ops/trial-invites.mjs`) starts a 90-day Stripe trial on the normal price with `payment_method_collection: if_required` and `trial_settings.end_behavior.missing_payment_method: cancel`. One account per code and one trial per account (KV). A `trialing` subscription is recorded with `payment.stripeActivateTrial` (shown as a trial, not counted as paying); the first paid invoice goes through `stripeActivateSubscription`; a trial that ends with no card is cancelled by Stripe and `customer.subscription.deleted` drops the account to Free.
+**Pilot free trial** (`src/trial.ts`, `packages/shared/src/trialInvite.ts`): `create-checkout` with a `trialInvite` code the owner signed (`TRIAL_INVITE_SECRET`, codes from `scripts/ops/trial-invites.mjs`) starts a 90-day Stripe trial on the normal price with `payment_method_collection: if_required` and `trial_settings.end_behavior.missing_payment_method: cancel`. Codes last 30 days by default (the date is signed into the code), ids in `TRIAL_REVOKED_IDS` are refused, and each code starts one trial for one account, one trial per account (claimed atomically in the `RateLimiterDO`, then recorded in KV). A `trialing` subscription is recorded with `payment.stripeActivateTrial` (shown as a trial, not counted as paying); the first paid invoice goes through `stripeActivateSubscription`; a trial that ends with no card is cancelled by Stripe and `customer.subscription.deleted` drops the account to Free.
 
 **`POST /api/stripe/webhook`** — Stripe lifecycle events (raw body; HMAC signature required)
 
@@ -1378,6 +1378,8 @@ admin, 30-day "we did not sign"   → waiveFee(feeId)          → #Waived
 **File:** `backend/audit/main.mo`
 
 Append-only log of privileged actions. Source canisters (wired with `setAuditCanisterId` and registered here with `addTrustedCanister`) call `log(canister, action, subject, detail)` fire-and-forget after admin operations. Entries can't be edited or deleted. Reads — `getEntries(from, limit)` and `getEntriesByCallerAndAction(caller, action)` — are admin-only. Anonymous callers are rejected.
+
+Sources: auth, payment, property, report, photo, and for Bid to List listing (`PlatformFeeSet`, `HomeGenticBrokerageSet`, `BidToListOpened`/`Closed`, `AffiliatedBrokeragesSet`, `BidStatusReaderAdded`/`Removed`), agent (`AgentVerified`, `AgentRevoked`, `LicenceCheckStarted`, `BrokerageVerified`, `BrokerageRevoked`, `UnverifiedBrokeragesCleared`) and fee (`FeeMarkedPaid`, `FeeWaived`).
 
 ---
 

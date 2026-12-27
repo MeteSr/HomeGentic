@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, mkdirSync, writeFileSync, copyFileSync, chmodSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, copyFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,6 +33,7 @@ function scratch({ built = "new-listing", running = "old-listing", live = "2 : n
     join(bin, "icp"),
     `#!/usr/bin/env bash
 echo "$*" >> "${dir}/icp.log"
+if [ "$1" = build ]; then exit 0; fi
 if [ "$2" = status ]; then echo "Status: Running"; echo "Module hash: 0x${hex(running)}"; exit 0; fi
 if [ "$2" = call ] && [ "$4" = liveAuctionCount ]; then ${callFails ? 'echo "rejected" >&2; exit 1' : `echo "(${live})"; exit 0`}; fi
 exit 1
@@ -85,4 +86,53 @@ test("fails closed when the live count can't be read", () => {
 test("doesn't apply on testnet or locally", () => {
   assert.equal(run(scratch(), "testnet").status, 0);
   assert.equal(run(scratch(), "local").status, 0);
+});
+
+// A snapshot of listing holds every sealed bid in plain form, and controllers
+// can download one. So while auctions are live on mainnet, a deploy that
+// doesn't change listing leaves it alone: no stop, no snapshot.
+const skip = ({ dir, bin }, env) =>
+  spawnSync(
+    "bash",
+    ["-c", `source scripts/lib/module-hash.sh; source scripts/lib/live-auctions.sh; listing_untouched_while_sealed ${env}`],
+    { cwd: dir, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, encoding: "utf8" },
+  );
+
+test("leaves an unchanged listing unsnapshotted while auctions are live", () => {
+  const r = skip(scratch({ built: "same", running: "same" }), "ic");
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /no snapshot/i);
+});
+
+test("leaves an unchanged listing alone when the live count can't be read", () => {
+  assert.equal(skip(scratch({ built: "same", running: "same", callFails: true }), "ic").status, 0);
+});
+
+test("snapshots listing as usual when no auction is live, its code changes, or off mainnet", () => {
+  assert.equal(skip(scratch({ built: "same", running: "same", live: "0 : nat" }), "ic").status, 1);
+  assert.equal(skip(scratch(), "ic").status, 1);
+  assert.equal(skip(scratch({ built: "same", running: "same" }), "testnet").status, 1);
+});
+
+test("deploy.sh skips listing's stop and snapshot when it is untouched while sealed", () => {
+  const src = readFileSync(join(ROOT, "scripts/deploy.sh"), "utf8");
+  const loop = src.slice(src.indexOf("SNAPSHOTS=()"), src.indexOf("icp canister snapshot create"));
+  assert.match(loop, /listing_untouched_while_sealed "\$ENV"/);
+});
+
+// `make deploy-one CANISTER=listing NETWORK=ic` used to call `icp deploy`
+// straight, past the guard.
+test("make deploy-one goes through the live-auction guard", () => {
+  const mk = readFileSync(join(ROOT, "Makefile"), "utf8");
+  assert.match(mk, /deploy-one:[\s\S]*?bash scripts\/deploy-one\.sh \$\(CANISTER\) \$\(NETWORK\)/);
+  const s = scratch();
+  for (const f of ["scripts/deploy-one.sh"]) copyFileSync(join(ROOT, f), join(s.dir, f));
+  const r = spawnSync("bash", ["scripts/deploy-one.sh", "listing", "ic"], {
+    cwd: s.dir,
+    env: { ...process.env, PATH: `${s.bin}:${process.env.PATH}`, ALLOW_LIVE_AUCTION_UPGRADE: "" },
+    encoding: "utf8",
+  });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /2 Bid to List auctions/);
+  assert.doesNotMatch(readFileSync(join(s.dir, "icp.log"), "utf8"), /^deploy /m);
 });

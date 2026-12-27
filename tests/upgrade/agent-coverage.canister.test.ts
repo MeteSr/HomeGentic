@@ -17,6 +17,7 @@ import { IDL } from "@icp-sdk/core/candid";
 import { AnonymousIdentity, type Identity } from "@icp-sdk/core/agent";
 import { createPic, wasmPath, CONTROLLER } from "./__helpers__/setup";
 import { serviceFromWasm } from "./__helpers__/candid";
+import { verifyAgentChecked } from "./__helpers__/bidToList";
 
 type R<T> = { ok: T } | { err: Record<string, unknown> };
 function ok<T>(r: R<T>): T {
@@ -72,8 +73,8 @@ describe("agent: verified agents per city", () => {
 
   it("AC.1 counts only verified agents, matching cities case-insensitively", async () => {
     expect(await as(anon).countVerifiedAgentsForCities(["Orlando", "DeLand"])).toEqual([0n, 0n]);
-    ok(await as(admin).verifyAgent(a1.getPrincipal()));
-    ok(await as(admin).verifyAgent(a2.getPrincipal()));
+    await verifyAgentChecked(as, admin, a1);
+    await verifyAgentChecked(as, admin, a2);
     expect(
       await as(anon).countVerifiedAgentsForCities(["Orlando", " orlando ", "Winter Park", "DeLand", "Tampa"]),
     ).toEqual([2n, 2n, 1n, 0n, 0n]);

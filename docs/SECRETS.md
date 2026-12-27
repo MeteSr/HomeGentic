@@ -134,7 +134,8 @@ canister IDs). Vars live in `wrangler.toml` `[vars]` (and `[env.testnet.vars]`).
 | `STRIPE_CONNECT_WEBHOOK_SECRET` | Opt | Second endpoint (same URL, "events on connected accounts") for contractors' payout accounts | As above, Connect endpoint | Contractor payout status never updates |
 | `STRIPE_PRICE_PRO_YEARLY` | Req | $59/year Pro price | Stripe → Products | Pro checkout fails |
 | `STRIPE_PRICE_CONTRACTOR_PRO_MONTHLY`, `STRIPE_PRICE_CONTRACTOR_PRO_YEARLY` | Req | ContractorPro prices | Stripe → Products | ContractorPro checkout fails |
-| `TRIAL_INVITE_SECRET` | Opt | Signs the pilot's 90-day free-trial invite codes; make codes with `node --experimental-strip-types scripts/ops/trial-invites.mjs` and the same value | `openssl rand -hex 32` (at least 32 characters) | `/trial` invite links say free trials aren't open |
+| `TRIAL_INVITE_SECRET` | Opt | Signs the pilot's 90-day free-trial invite codes (each lasts 30 days unless made with `--days`); make codes with `node --experimental-strip-types scripts/ops/trial-invites.mjs` and the same value | `openssl rand -hex 32` (at least 32 characters) | `/trial` invite links say free trials aren't open |
+| `TRIAL_REVOKED_IDS` | Opt | Free-trial invite ids that may no longer start a trial, comma separated (a code sent to the wrong person, or one not yet used that should stop working). Set it as a secret so the ids stay out of the repo; rotating `TRIAL_INVITE_SECRET` stops every code at once | Your list of invite ids | Every unexpired, unused code still works |
 | `STRIPE_PRICE_PRO_MONTHLY` | Opt | Accepted but unused (Pro is yearly only) | | Nothing |
 | `STRIPE_PRICE_CREDITS_25`, `STRIPE_PRICE_CREDITS_100` | Opt | Agent-credit packs | Stripe → Products | Credit packs can't be bought |
 | `CANISTER_ID_JOB` | Req | Contractor invites, forwarded invoices, MCP tools | `canister_ids.json` | Those features fail |

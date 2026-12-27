@@ -16,6 +16,7 @@ import { readFileSync } from "fs";
 import { PocketIc, createIdentity } from "@dfinity/pic";
 import type { Identity } from "@icp-sdk/core/agent";
 import { createPic, wasmPath, baseWasmPath, CONTROLLER } from "./__helpers__/setup";
+import { verifyAgentChecked } from "./__helpers__/bidToList";
 import { deployAll, type Deployment, type CanisterName } from "./__helpers__/deployAll";
 
 type R<T> = { ok: T } | { err: Record<string, unknown> };
@@ -64,7 +65,7 @@ describe("hand-seeded upgrades from the base build", () => {
         email: "pat@example.com",
       }),
     );
-    ok(await as("agent", admin).verifyAgent(agentId.getPrincipal()));
+    await verifyAgentChecked((w) => as("agent", w), admin, agentId);
     const read = async () =>
       norm({
         mine: await as("agent", agentId).getMyProfile(),

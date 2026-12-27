@@ -196,3 +196,24 @@ dfx canister call payment  setAuditCanisterId "(principal \"$AUDIT_ID\")"
 dfx canister call property setAuditCanisterId "(principal \"$AUDIT_ID\")"
 dfx canister call report   setAuditCanisterId "(principal \"$AUDIT_ID\")"
 dfx canister call photo    setAuditCanisterId "(principal \"$AUDIT_ID\")"
+# Bid to List admin actions (fee) are audited; base builds of the perf
+# benchmark predate the setter, so wire it only where it exists.
+if has_method fee setAuditCanisterId; then
+  dfx canister call audit addTrustedCanister "(principal \"$FEE_ID\")"
+  dfx canister call audit setTrustedCanisterName "(principal \"$FEE_ID\", \"fee\")"
+  dfx canister call fee      setAuditCanisterId "(principal \"$AUDIT_ID\")"
+fi
+# Bid to List admin actions (agent) are audited; base builds of the perf
+# benchmark predate the setter, so wire it only where it exists.
+if has_method agent setAuditCanisterId; then
+  dfx canister call audit addTrustedCanister "(principal \"$AGENT_ID\")"
+  dfx canister call audit setTrustedCanisterName "(principal \"$AGENT_ID\", \"agent\")"
+  dfx canister call agent    setAuditCanisterId "(principal \"$AUDIT_ID\")"
+fi
+# Bid to List admin actions (listing) are audited; base builds of the perf
+# benchmark predate the setter, so wire it only where it exists.
+if has_method listing setAuditCanisterId; then
+  dfx canister call audit addTrustedCanister "(principal \"$LISTING_ID\")"
+  dfx canister call audit setTrustedCanisterName "(principal \"$LISTING_ID\", \"listing\")"
+  dfx canister call listing  setAuditCanisterId "(principal \"$AUDIT_ID\")"
+fi

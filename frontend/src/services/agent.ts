@@ -28,6 +28,13 @@ export interface AgentProfile {
   updatedAt:            number;
 }
 
+/** An agent's licence check (PT-2): expiresAt in ms. */
+export interface LicenceCheck {
+  licenseNumber: string;
+  expiresAt: number;
+  confirmed: boolean;
+}
+
 export interface RegisterAgentInput {
   name:          string;
   brokerage:     string;
@@ -133,6 +140,32 @@ function createAgentService() {
       const result = await actor.verifyAgent(Principal.fromText(agentId));
       if ("err" in result) throw canisterError(result.err);
       return fromRawProfile(result.ok);
+    },
+
+    /**
+     * Admin only (PT-2): start a licence check and get its one-time code, to
+     * send to the email or phone DBPR lists for the agent's licence.
+     */
+    async startLicenceCheck(agentId: string): Promise<string> {
+      const { Principal } = await import("@icp-sdk/core/principal");
+      const actor = await getActor();
+      const result = await actor.startLicenceCheck(Principal.fromText(agentId));
+      if ("err" in result) throw canisterError(result.err);
+      return result.ok;
+    },
+
+    /** The agent enters the code HomeGentic sent to their DBPR contact. */
+    async confirmLicenceCheck(code: string): Promise<void> {
+      const actor = await getActor();
+      const result = await actor.confirmLicenceCheck(code.trim());
+      if ("err" in result) throw canisterError(result.err);
+    },
+
+    /** The caller's licence check, if one was started: never the code itself. */
+    async getMyLicenceCheck(): Promise<LicenceCheck | null> {
+      const actor = await getActor();
+      const [c] = await actor.getMyLicenceCheck();
+      return c ? { licenseNumber: c.licenseNumber, expiresAt: Number(c.expiresAt / 1_000_000n), confirmed: c.confirmed } : null;
     },
 
     /**

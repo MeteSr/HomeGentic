@@ -135,6 +135,8 @@ actor Fee {
   /// first initAdmins() call. Consumed on first successful use.
   private var bootstrapNonce : ?Text;
   private var listingCanisterId : Text;
+  /// PT-4 (security review 2026-12-27): where waived and hand-marked fees are logged.
+  private var auditCanisterId : ?Principal;
 
   private let fees : Map.Map<Text, FeeRecord>;
   /// S-8 (security audit 2026-11-30): feeId → the Stripe payment that paid
@@ -242,6 +244,7 @@ actor Fee {
       #removeReferralRelay : Any;
       #setBootstrapNonce : Any;
       #setJobCanisterId : Any;
+      #setAuditCanisterId : Any;
       #setListingCanisterId : Any;
       #setQuoteCanisterId : Any;
       #setUpdateRateLimit : Any;
@@ -472,6 +475,7 @@ actor Fee {
         if f.status == #Paid { return #ok(f) }; // idempotent on webhook retry
         let updated = { f with status = #Paid; updatedAt = Time.now() };
         Index.put(fees, feesIndexes, feeId, updated);
+        await audit("FeeMarkedPaid", ?f.agentId, "fee=" # feeId # " request=" # f.requestId # " caller=" # msg.caller.toText());
         #ok(updated)
       }
     }
@@ -491,6 +495,8 @@ actor Fee {
         updated
       }
     };
+    // PT-4: a waived fee completes the award, so it is on record.
+    await audit("FeeWaived", ?waived.agentId, "fee=" # feeId # " request=" # waived.requestId # " caller=" # msg.caller.toText());
     if Text.size(listingCanisterId) == 0 { return #err(#Unavailable(Canisters.unavailable("listing"))) };
     let listing = actor (listingCanisterId) : actor {
       markListingFeePaid : (Text, Text) -> async { #ok : (); #err : Errors.Common or { #AlreadyCancelled; #DeadlinePassed; #SlotsFull } }
@@ -884,6 +890,18 @@ actor Fee {
 
   // ─── Admin ───────────────────────────────────────────────────────────────────
 
+  /// PT-4: the audit canister. Re-read from PUBLIC_CANISTER_ID:audit on upgrade.
+  public shared (msg) func setAuditCanisterId(id : Principal) : async Result.Result<(), Error> {
+    if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
+    auditCanisterId := ?id;
+    await audit("AuditCanisterSet", ?id, "caller=" # msg.caller.toText());
+    #ok(())
+  };
+
+  private func audit(action : Text, subject : ?Principal, detail : Text) : async () {
+    await* Canisters.auditLog(auditCanisterId, "fee", action, subject, detail)
+  };
+
   public shared (msg) func setListingCanisterId(id : Text) : async Result.Result<(), Error> {
     if not isAdmin(msg.caller) { return #err(#NotAuthorized) };
     listingCanisterId := id;
@@ -956,7 +974,8 @@ actor Fee {
   func syncCanisterIds<system>() {
     listingCanisterId := Canisters.envId<system>("listing", listingCanisterId);
     quoteCanisterId := Canisters.envId<system>("quote", quoteCanisterId);
-    jobCanisterId := Canisters.envId<system>("job", jobCanisterId)
+    jobCanisterId := Canisters.envId<system>("job", jobCanisterId);
+    auditCanisterId := Canisters.envPrincipal<system>("audit", auditCanisterId)
   };
   syncCanisterIds<system>()
 }

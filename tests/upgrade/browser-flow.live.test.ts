@@ -31,7 +31,7 @@ import { createIdentity } from "@dfinity/pic";
 import type { Principal } from "@icp-sdk/core/principal";
 import { startLiveApp, type LiveApp } from "./__helpers__/liveApp";
 import { ALL_CANISTERS } from "./__helpers__/deployAll";
-import { openBidToList, enrolInBrokerage } from "./__helpers__/bidToList";
+import { openBidToList, enrolInBrokerage, verifyAgentChecked } from "./__helpers__/bidToList";
 
 const require_ = createRequire(resolve(__dirname, "../../package.json"));
 const { chromium } = require_("playwright") as typeof import("playwright");
@@ -294,7 +294,7 @@ describe("browser: log a job and get it countersigned", () => {
     await realtor.waitForURL(/agents\/browse/, { timeout: 30_000 });
 
     // HomeGentic reviews the licence (agent.verifyAgent, admin only).
-    ok(await app.deployment.actor("agent", app.admin).verifyAgent(principalOf(REALTOR_SEED)));
+    await verifyAgentChecked((w) => app.deployment.actor("agent", w), app.admin, identityOf(REALTOR_SEED));
     // Their broker signs the brokerage up and approves them; HomeGentic checks
     // the brokerage's licence.
     await enrolInBrokerage(

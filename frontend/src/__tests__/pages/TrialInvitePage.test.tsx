@@ -21,8 +21,9 @@ vi.mock("@/utils/returnPath", () => ({ setReturnPath: m.setReturnPath }));
 
 import TrialInvitePage from "@/pages/TrialInvitePage";
 
-const PRO = "hgt1-p-jane2026-" + "a".repeat(32);
-const CON = "hgt1-c-bobroof1-" + "b".repeat(32);
+const PRO = "hgt2-p-jane2026-29991231-" + "a".repeat(32);
+const CON = "hgt2-c-bobroof1-29991231-" + "b".repeat(32);
+const OLD = "hgt2-p-jane2026-20200101-" + "a".repeat(32);
 
 function renderAt(path: string) {
   return render(
@@ -41,6 +42,13 @@ describe("TrialInvitePage", () => {
   it("a missing or broken code says the link is incomplete", () => {
     renderAt("/trial?code=nope");
     expect(screen.getByRole("heading", { name: /invite link incomplete/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /start/i })).not.toBeInTheDocument();
+  });
+
+  it("an expired code says so, and offers no trial", () => {
+    renderAt(`/trial?code=${OLD}`);
+    expect(screen.getByRole("heading", { name: /this invite has expired/i })).toBeInTheDocument();
+    expect(screen.getByText(/ask the person who invited you for a new link/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /start/i })).not.toBeInTheDocument();
   });
 

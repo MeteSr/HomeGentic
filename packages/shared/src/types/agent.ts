@@ -85,6 +85,12 @@ export type BrokerageAgent = {
   requestedAt: bigint;
 };
 
+export type LicenceCheckView = {
+  expiresAt: bigint;
+  licenseNumber: string;
+  confirmed: boolean;
+};
+
 export type Membership = {
   brokerage: string;
   approved: boolean;
@@ -118,6 +124,8 @@ export interface _SERVICE {
   addReview: ActorMethod<[AddReviewArgs], { ok: AgentReview } | { err: Error }>;
   approveAgent: ActorMethod<[Principal], { ok: null } | { err: Error }>;
   bidderBrokerage: ActorMethod<[Principal], [] | [BidderBrokerage]>;
+  clearUnverifiedBrokerages: ActorMethod<[], { ok: bigint } | { err: Error }>;
+  confirmLicenceCheck: ActorMethod<[string], { ok: null } | { err: Error }>;
   countVerifiedAgentsForCities: ActorMethod<[string[]], bigint[]>;
   deleteMyData: ActorMethod<[], { ok: bigint } | { err: Error }>;
   getAgentsForCity: ActorMethod<[string, bigint], AgentProfile[]>;
@@ -125,7 +133,9 @@ export interface _SERVICE {
   getAllProfiles: ActorMethod<[], AgentProfile[]>;
   getBrokerage: ActorMethod<[string], [] | [BrokeragePublic]>;
   getBrokerageAgents: ActorMethod<[], BrokerageAgent[]>;
+  getLicenceCheck: ActorMethod<[Principal], [] | [LicenceCheckView]>;
   getMyBrokerage: ActorMethod<[], [] | [Brokerage]>;
+  getMyLicenceCheck: ActorMethod<[], [] | [LicenceCheckView]>;
   getMyMembership: ActorMethod<[], [] | [Membership]>;
   getMyProfile: ActorMethod<[], [] | [AgentProfile]>;
   getProfile: ActorMethod<[Principal], [] | [AgentProfile]>;
@@ -157,6 +167,7 @@ export interface _SERVICE {
   setCardOnFile: ActorMethod<[boolean], { ok: null } | { err: Error }>;
   setListingCanisterId: ActorMethod<[string], { ok: null } | { err: Error }>;
   setUpdateRateLimit: ActorMethod<[bigint], { ok: null } | { err: Error }>;
+  startLicenceCheck: ActorMethod<[Principal], { ok: string } | { err: Error }>;
   unpause: ActorMethod<[], { ok: null } | { err: Error }>;
   updateProfile: ActorMethod<[RegisterArgs], { ok: AgentProfile } | { err: Error }>;
   verifyAgent: ActorMethod<[Principal], { ok: AgentProfile } | { err: Error }>;

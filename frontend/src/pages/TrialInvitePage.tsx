@@ -3,8 +3,8 @@
  *
  * 90 days of Pro (homeowners) or ContractorPro (contractors) free, as a
  * Stripe trial on the normal price with no card up front. The page reads the
- * plan out of the code; the voice Worker checks the code's signature and that
- * it hasn't been used by another account. Signed-out visitors sign in first
+ * plan and last day out of the code; the voice Worker checks the code's
+ * signature, its date, and that it hasn't been used by another account. Signed-out visitors sign in first
  * and are sent back here.
  */
 import React, { useState } from "react";
@@ -17,7 +17,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { paymentService } from "@/services/payment";
 import { PLANS } from "@/services/planConstants";
 import { setReturnPath } from "@/utils/returnPath";
-import { TRIAL_DAYS, parseTrialInvite } from "@homegentic/shared/trialInvite";
+import { TRIAL_DAYS, parseTrialInvite, trialInviteExpired } from "@homegentic/shared/trialInvite";
 
 export default function TrialInvitePage() {
   const [params] = useSearchParams();
@@ -93,6 +93,16 @@ export default function TrialInvitePage() {
       <>
         <h1 style={UI.h1}>Invite link incomplete</h1>
         <p style={UI.body}>This link is missing its invite code. Open the full link from your invitation.</p>
+        <Link to="/support" style={UI.cta}>
+          Contact support
+        </Link>
+      </>
+    );
+  } else if (trialInviteExpired(invite)) {
+    content = (
+      <>
+        <h1 style={UI.h1}>This invite has expired</h1>
+        <p style={UI.body}>Invite links last a few weeks. Ask the person who invited you for a new link.</p>
         <Link to="/support" style={UI.cta}>
           Contact support
         </Link>
