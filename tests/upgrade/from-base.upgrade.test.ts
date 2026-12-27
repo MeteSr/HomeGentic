@@ -147,16 +147,21 @@ describe(haveBase ? "upgrade from base branch" : "upgrade (no base build: this b
     expect(await who(tokB)).toBe(B.getPrincipal().toText());
     expect(await who("hgs_" + "0".repeat(64))).toBeNull();
 
-    // The owner index moved too: revoking or reissuing drops the old token.
+    // The owner index moved too: revoking drops the old token, and a new one
+    // (another device) leaves it working (race-conditions audit R-1).
     await a.revokeAgentSession();
     expect(await who(tokA)).toBeNull();
     const tokB2 = (await b.issueAgentSession()).ok.token;
-    expect(await who(tokB)).toBeNull();
+    expect(await who(tokB)).toBe(B.getPrincipal().toText());
     expect(await who(tokB2)).toBe(B.getPrincipal().toText());
+    await b.revokeAgentSession();
+    expect(await who(tokB)).toBeNull();
+    expect(await who(tokB2)).toBeNull();
+    const tokB3 = (await b.issueAgentSession()).ok.token;
 
     // A second upgrade finds nothing left to move and keeps the hashed sessions.
     await t.upgrade();
-    expect(await who(tokB2)).toBe(B.getPrincipal().toText());
+    expect(await who(tokB3)).toBe(B.getPrincipal().toText());
     await t.done();
   }, TIMEOUT);
 

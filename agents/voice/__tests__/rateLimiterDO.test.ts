@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect } from "@jest/globals";
-import { RateLimiterDO, type CounterNamespace, type CounterStorage } from "../src/rateLimiterDO";
+import { RateLimiterDO, doGetValue, doCasValue, type CounterNamespace, type CounterStorage } from "../src/rateLimiterDO";
 import {
   checkGlobalRateLimit, checkChatRateLimit, checkAgentRateLimit, checkAuxAiRateLimit,
   getAgentUsage, claimOnce, releaseClaim,
@@ -172,5 +172,26 @@ describe("RLDO.5 — KV fallback without the binding", () => {
     for (let i = 0; i < 3; i++) expect((await checkChatRateLimit("p5", "Free", env)).allowed).toBe(true);
     expect((await checkChatRateLimit("p5", "Free", env)).allowed).toBe(false);
     expect(gets()).toBeGreaterThan(0);
+  });
+});
+
+describe("RLDO.6 — stored value with compare-and-set (Jobber tokens, R-2)", () => {
+  it("reads null until set, and sets only when the expected value matches", async () => {
+    const { ns } = fakeNamespace();
+    expect(await doGetValue(ns, "v1")).toBeNull();
+    expect(await doCasValue(ns, "v1", null, "a")).toBe(true);
+    expect(await doGetValue(ns, "v1")).toBe("a");
+    expect(await doCasValue(ns, "v1", null, "b")).toBe(false);
+    expect(await doCasValue(ns, "v1", "a", "b")).toBe(true);
+    expect(await doGetValue(ns, "v1")).toBe("b");
+    expect(await doCasValue(ns, "v1", "b", null)).toBe(true);
+    expect(await doGetValue(ns, "v1")).toBeNull();
+  });
+
+  it("only one of many concurrent swaps from the same value wins", async () => {
+    const { ns } = fakeNamespace();
+    await doCasValue(ns, "v2", null, "start");
+    const wins = await Promise.all(Array.from({ length: 20 }, (_, i) => doCasValue(ns, "v2", "start", `n${i}`)));
+    expect(wins.filter(Boolean)).toHaveLength(1);
   });
 });

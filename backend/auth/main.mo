@@ -5,8 +5,10 @@
  */
 
 import Char "mo:core/Char";
+import Array "mo:core/Array";
 import Blob "mo:core/Blob";
 import Debug "mo:core/Debug";
+import Int "mo:core/Int";
 import Iter "mo:core/Iter";
 import List "mo:core/List";
 import Map "mo:core/Map";
@@ -111,13 +113,18 @@ actor class Auth(initDeployer : Principal) {
   /// Voice-agent sessions: bearer token → owner. Lets the off-chain voice
   /// Worker learn which principal a request really comes from — the IC
   /// authenticates the issueAgentSession call, so only the owner can mint a
-  /// token for itself. At most one live token per principal.
+  /// token for itself. Up to MAX_LIVE_SESSIONS live tokens per principal (one
+  /// per device; race-conditions audit R-1), the oldest dropped first.
   public type AgentSession = { owner : Principal; expiresAt : Int };
   /// Sessions keyed by the hex SHA-256 of the token, so canister state (which
   /// node operators can read) never holds a usable bearer token.
   private let agentSessionsByHash : Map.Map<Text, AgentSession>;
-  private let agentSessionHashByOwner : Map.Map<Principal, Text>;
+  /// Owner → hashes of their live tokens, oldest first.
+  private let agentSessionHashesByOwner : Map.Map<Principal, [Text]>;
   private transient let AGENT_SESSION_TTL_NS : Int = 24 * 60 * 60 * 1_000_000_000;
+  /// Live tokens one account may hold for each service (the Worker, and each
+  /// ServiceAudience): enough for a phone, a tablet and a few browsers.
+  private transient let MAX_LIVE_SESSIONS = 5;
 
   /// The off-chain services other than the voice Worker that accept a sign-in
   /// token. Each gets its own token (issueServiceSession), so a token taken
@@ -125,10 +132,10 @@ actor class Auth(initDeployer : Principal) {
   /// 2026-11-11, X-7). Worker tokens stay in agentSessionsByHash above.
   public type ServiceAudience = { #notifications; #iotGateway };
   public type ServiceSession = { owner : Principal; expiresAt : Int; audience : ServiceAudience };
-  /// Token hash → session, and "<principal>|<audience>" → token hash (one live
-  /// token per principal and audience).
+  /// Token hash → session, and "<principal>|<audience>" → hashes of the live
+  /// tokens for that audience, oldest first (at most MAX_LIVE_SESSIONS).
   private let serviceSessionsByHash : Map.Map<Text, ServiceSession>;
-  private let serviceSessionHashByOwner : Map.Map<Text, Text>;
+  private let serviceSessionHashesByOwner : Map.Map<Text, [Text]>;
 
   /// Principals allowed to look up a user's email for notifications — the
   /// notification relay's identity (agents/notifications). Admin-managed.
@@ -462,12 +469,26 @@ actor class Auth(initDeployer : Principal) {
     out
   };
 
-  private func dropAgentSession(owner : Principal) {
-    switch agentSessionHashByOwner.get(owner) {
-      case ?old { agentSessionsByHash.remove(old) }
-      case null {}
+  /// `hashes` (oldest first) with `fresh` added: tokens no longer live are
+  /// dropped through `drop`, then the oldest beyond MAX_LIVE_SESSIONS.
+  private func withSession(hashes : [Text], fresh : Text, isLive : Text -> Bool, drop : Text -> ()) : [Text] {
+    let live = hashes.filter(func(h : Text) : Bool { if isLive(h) { true } else { drop(h); false } });
+    let excess : Int = live.size() + 1 - MAX_LIVE_SESSIONS;
+    if excess > 0 {
+      let cut = Int.abs(excess);
+      for h in live.sliceToArray(0, cut).values() { drop(h) };
+      live.sliceToArray(cut, live.size()).concat([fresh])
+    } else { live.concat([fresh]) }
+  };
+
+  /// Drop every Worker token `owner` holds; returns how many were live entries.
+  private func dropAgentSession(owner : Principal) : Nat {
+    var removed = 0;
+    for h in (agentSessionHashesByOwner.get(owner) ?? []).values() {
+      if agentSessionsByHash.get(h) != null { agentSessionsByHash.remove(h); removed += 1 }
     };
-    agentSessionHashByOwner.remove(owner)
+    agentSessionHashesByOwner.remove(owner);
+    removed
   };
 
   private func audienceText(a : ServiceAudience) : Text {
@@ -485,19 +506,17 @@ actor class Auth(initDeployer : Principal) {
     var removed = 0;
     for a in ALL_AUDIENCES.values() {
       let key = serviceOwnerKey(owner, a);
-      switch serviceSessionHashByOwner.get(key) {
-        case ?h {
-          if serviceSessionsByHash.get(h) != null { serviceSessionsByHash.remove(h); removed += 1 };
-          serviceSessionHashByOwner.remove(key)
-        }
-        case null {}
-      }
+      for h in (serviceSessionHashesByOwner.get(key) ?? []).values() {
+        if serviceSessionsByHash.get(h) != null { serviceSessionsByHash.remove(h); removed += 1 }
+      };
+      serviceSessionHashesByOwner.remove(key)
     };
     removed
   };
 
   /// Issue a 24-hour voice-agent session token for the caller (registered
-  /// users only), replacing any earlier one. The frontend sends it to the
+  /// users only). Earlier tokens keep working (each device holds its own), up
+  /// to MAX_LIVE_SESSIONS; past that the oldest is dropped. The frontend sends it to the
   /// voice Worker, which resolves it back to the caller with
   /// resolveAgentSession — so the Worker never has to trust a principal the
   /// client merely asserts.
@@ -506,32 +525,41 @@ actor class Auth(initDeployer : Principal) {
     if users.get(msg.caller) == null { return #err(#NotFound) };
 
     let token = "hgs_" # blobToHex(await Random.blob()); // 256 bits of IC randomness
-    let expiresAt = Time.now() + AGENT_SESSION_TTL_NS;
-    dropAgentSession(msg.caller);
+    let now = Time.now();
+    let expiresAt = now + AGENT_SESSION_TTL_NS;
     let tokenHash = Sha256.hexOfText(token);
+    let hashes = withSession(
+      agentSessionHashesByOwner.get(msg.caller) ?? [],
+      tokenHash,
+      func(h) { switch agentSessionsByHash.get(h) { case ?s { s.expiresAt > now } case null { false } } },
+      func(h) { agentSessionsByHash.remove(h) }
+    );
     agentSessionsByHash.add(tokenHash, { owner = msg.caller; expiresAt });
-    agentSessionHashByOwner.add(msg.caller, tokenHash);
+    agentSessionHashesByOwner.add(msg.caller, hashes);
     #ok({ token; expiresAt })
   };
 
   /// Issue a 24-hour token for one off-chain service (the notification relay
-  /// or the IoT gateway), replacing the caller's earlier token for that
-  /// service only. The service resolves it with resolveServiceSession; it is
+  /// or the IoT gateway). Like issueAgentSession, earlier tokens for that
+  /// service keep working up to MAX_LIVE_SESSIONS, oldest dropped first. The service resolves it with resolveServiceSession; it is
   /// refused by every other service, the voice Worker included.
   public shared (msg) func issueServiceSession(audience : ServiceAudience) : async Result.Result<{ token : Text; expiresAt : Int }, Error> {
     switch requireActive(msg.caller) { case #err(e) { return #err(e) } case _ {} };
     if users.get(msg.caller) == null { return #err(#NotFound) };
 
     let token = "hgs_" # blobToHex(await Random.blob()); // 256 bits of IC randomness
-    let expiresAt = Time.now() + AGENT_SESSION_TTL_NS;
+    let now = Time.now();
+    let expiresAt = now + AGENT_SESSION_TTL_NS;
     let key = serviceOwnerKey(msg.caller, audience);
-    switch serviceSessionHashByOwner.get(key) {
-      case ?old { serviceSessionsByHash.remove(old) }
-      case null {}
-    };
     let tokenHash = Sha256.hexOfText(token);
+    let hashes = withSession(
+      serviceSessionHashesByOwner.get(key) ?? [],
+      tokenHash,
+      func(h) { switch serviceSessionsByHash.get(h) { case ?s { s.expiresAt > now } case null { false } } },
+      func(h) { serviceSessionsByHash.remove(h) }
+    );
     serviceSessionsByHash.add(tokenHash, { owner = msg.caller; expiresAt; audience });
-    serviceSessionHashByOwner.add(key, tokenHash);
+    serviceSessionHashesByOwner.add(key, hashes);
     #ok({ token; expiresAt })
   };
 
@@ -539,7 +567,7 @@ actor class Auth(initDeployer : Principal) {
   /// and every service token.
   public shared (msg) func revokeAgentSession() : async () {
     if msg.caller.isAnonymous() { return };
-    dropAgentSession(msg.caller);
+    ignore dropAgentSession(msg.caller);
     ignore dropServiceSessions(msg.caller)
   };
 
@@ -561,11 +589,11 @@ actor class Auth(initDeployer : Principal) {
       removed += 1
     };
 
-    // The owner index holds at most one token, but sweep the token map too in
+    // The owner index lists the live tokens, but sweep the token map too in
     // case an older token for this owner was ever left behind. Sessions are
     // only issued to registered profiles, so a caller with neither a profile
     // nor a session skips the sweep (CD-6: anyone can call this).
-    let tokens = if not hadProfile and agentSessionHashByOwner.get(caller) == null { [] } else { agentSessionsByHash.entries()
+    let tokens = if not hadProfile and agentSessionHashesByOwner.get(caller) == null { [] } else { agentSessionsByHash.entries()
       .filter(func((_, s) : (Text, AgentSession)) : Bool { Principal.equal(s.owner, caller) })
       .map(func((t, _) : (Text, AgentSession)) : Text { t })
       .toArray() };
@@ -573,13 +601,7 @@ actor class Auth(initDeployer : Principal) {
       agentSessionsByHash.remove(t);
       removed += 1
     };
-    switch agentSessionHashByOwner.get(caller) {
-      case ?t {
-        if agentSessionsByHash.get(t) != null { agentSessionsByHash.remove(t); removed += 1 };
-        agentSessionHashByOwner.remove(caller)
-      }
-      case null {}
-    };
+    removed += dropAgentSession(caller);
     removed += dropServiceSessions(caller);
 
     updateCallLimits.remove(caller.toText());

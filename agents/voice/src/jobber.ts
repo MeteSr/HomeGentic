@@ -11,9 +11,17 @@
  *   GET    /api/jobber/jobs     (session) completed jobs, newest first
  *   DELETE /api/jobber          (session) forget the tokens
  *
- * Tokens are stored AES-GCM encrypted under a key derived from JOBBER_CLIENT_SECRET, so the KV store alone
+ * Tokens are stored AES-GCM encrypted under a key derived from JOBBER_CLIENT_SECRET, so the store alone
  * can't read anyone's Jobber. Off until JOBBER_CLIENT_ID, JOBBER_CLIENT_SECRET and JOBBER_KV are set.
+ *
+ * Jobber rotates refresh tokens: the old one stops working the moment a new one is issued. So when the
+ * RATE_LIMITER Durable Object is bound (always in production) the tokens live there, never in KV, whose
+ * copies can be a minute old, and a refresh runs under a per-account lock; a request that finds the lock
+ * taken waits for the new tokens. Only Jobber refusing the refresh disconnects; an outage doesn't
+ * (race-conditions audit R-2, 2026-12-27).
  */
+
+import { doGetValue, doCasValue, doHit, doRelease, type CounterNamespace } from "./rateLimiterDO";
 
 export const JOBBER_AUTHORIZE_URL = "https://api.getjobber.com/api/oauth/authorize";
 export const JOBBER_TOKEN_URL = "https://api.getjobber.com/api/oauth/token";
@@ -30,12 +38,16 @@ export interface JobberEnv {
   JOBBER_CLIENT_ID?: string;
   JOBBER_CLIENT_SECRET?: string;
   JOBBER_KV?: Pick<KVNamespace, "get" | "put" | "delete">;
+  /** Holds the tokens and the refresh lock when bound (see the header). */
+  RATE_LIMITER?: CounterNamespace | DurableObjectNamespace;
   FRONTEND_ORIGIN: string;
 }
 
 export interface JobberDeps {
   fetch?: typeof fetch;
   now?: () => number;
+  /** How a request waiting on another's refresh pauses between looks. */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 export interface JobberJob {
@@ -60,6 +72,11 @@ const json = (data: unknown, status = 200) =>
 
 const redirectUri = (env: JobberEnv) => `${env.FRONTEND_ORIGIN}/contractor/jobber`;
 const tokenKey = (principal: string) => `jobber:tok:${principal}`;
+const refreshLockKey = (principal: string) => `jobber:refresh:${principal}`;
+/** Longer than a token call takes; a lock left by a Worker that died lapses after this. */
+const REFRESH_LOCK_S = 30;
+const WAIT_STEP_MS = 250;
+const WAIT_STEPS = 20;
 const stateKey = (state: string) => `jobber:state:${state}`;
 
 function randomState(): string {
@@ -91,18 +108,17 @@ async function aesKey(secret: string): Promise<CryptoKey> {
 const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
-async function saveTokens(env: On, principal: string, t: Tokens): Promise<void> {
+async function sealTokens(env: On, principal: string, t: Tokens): Promise<string> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const data = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv, additionalData: new TextEncoder().encode(principal) },
     await aesKey(env.JOBBER_CLIENT_SECRET),
     new TextEncoder().encode(JSON.stringify(t)),
   );
-  await env.JOBBER_KV.put(tokenKey(principal), `${b64(iv)}.${b64(new Uint8Array(data))}`);
+  return `${b64(iv)}.${b64(new Uint8Array(data))}`;
 }
 
-async function loadTokens(env: On, principal: string): Promise<Tokens | null> {
-  const row = await env.JOBBER_KV.get(tokenKey(principal));
+async function openTokens(env: On, principal: string, row: string | null): Promise<Tokens | null> {
   if (!row) return null;
   try {
     const [iv, data] = row.split(".");
@@ -115,6 +131,59 @@ async function loadTokens(env: On, principal: string): Promise<Tokens | null> {
   } catch {
     return null; // a rotated client secret: they connect again
   }
+}
+
+/** Where one account's sealed tokens live: the Durable Object when bound, else KV (local runs, tests). */
+interface TokenStore {
+  read(): Promise<string | null>;
+  /** Replace the row if it is still `expect`; null forgets it. KV can't compare, so it always writes. */
+  swap(expect: string | null, next: string | null): Promise<boolean>;
+  /** Replace the row whatever it is (a new connection, a disconnect). */
+  set(next: string | null): Promise<void>;
+  /** Take the per-account refresh lock; false when another request holds it. */
+  lock(): Promise<boolean>;
+  unlock(): Promise<void>;
+}
+
+function tokenStore(env: On, principal: string): TokenStore {
+  const kv = env.JOBBER_KV;
+  const key = tokenKey(principal);
+  const ns = env.RATE_LIMITER as CounterNamespace | undefined;
+  if (!ns) {
+    return {
+      read: () => kv.get(key),
+      swap: async (_expect, next) => {
+        if (next === null) await kv.delete(key);
+        else await kv.put(key, next);
+        return true;
+      },
+      set: async (next) => { if (next === null) await kv.delete(key); else await kv.put(key, next); },
+      lock: async () => true,
+      unlock: async () => {},
+    };
+  }
+  const set = async (next: string | null) => {
+    for (;;) {
+      const cur = await doGetValue(ns, key);
+      if (await doCasValue(ns, key, cur, next)) return;
+    }
+  };
+  return {
+    read: async () => {
+      const row = await doGetValue(ns, key);
+      if (row) return row;
+      // Saved before the tokens moved off KV: move them once.
+      const legacy = await kv.get(key);
+      if (!legacy) return null;
+      await doCasValue(ns, key, null, legacy);
+      await kv.delete(key);
+      return doGetValue(ns, key);
+    },
+    swap: (expect, next) => doCasValue(ns, key, expect, next),
+    set: async (next) => { await set(next); await kv.delete(key); },
+    lock: async () => (await doHit(ns, refreshLockKey(principal), 1, REFRESH_LOCK_S)).allowed,
+    unlock: () => doRelease(ns, refreshLockKey(principal)),
+  };
 }
 
 // ── Jobber calls ─────────────────────────────────────────────────────────────
@@ -130,30 +199,87 @@ function expiresAt(access: string, expiresIn: unknown, now: number): number {
   return now + DEFAULT_TOKEN_MS;
 }
 
-/** Swaps a code or refresh token; null when Jobber refuses. */
+type TokenAnswer = { ok: Tokens } | { refused: true } | { down: true };
+
+/** Swaps a code or refresh token. Jobber answering 400/401 is a refusal; anything else failing is an outage. */
 async function tokenCall(
   env: On,
   f: typeof fetch,
   now: number,
   params: Record<string, string>,
-): Promise<Tokens | null> {
-  const r = await f(JOBBER_TOKEN_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      client_id: env.JOBBER_CLIENT_ID,
-      client_secret: env.JOBBER_CLIENT_SECRET,
-      ...params,
-    }).toString(),
-  });
-  if (!r.ok) return null;
+): Promise<TokenAnswer> {
+  let r: Response;
+  try {
+    r = await f(JOBBER_TOKEN_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: env.JOBBER_CLIENT_ID,
+        client_secret: env.JOBBER_CLIENT_SECRET,
+        ...params,
+      }).toString(),
+    });
+  } catch {
+    return { down: true };
+  }
+  if (r.status === 400 || r.status === 401) return { refused: true };
+  if (!r.ok) return { down: true };
   const body = (await r.json().catch(() => ({}))) as Record<string, unknown>;
-  if (typeof body.access_token !== "string" || typeof body.refresh_token !== "string") return null;
+  if (typeof body.access_token !== "string" || typeof body.refresh_token !== "string") return { down: true };
   return {
-    access: body.access_token,
-    refresh: body.refresh_token,
-    expiresAt: expiresAt(body.access_token, body.expires_in, now),
+    ok: {
+      access: body.access_token,
+      refresh: body.refresh_token,
+      expiresAt: expiresAt(body.access_token, body.expires_in, now),
+    },
   };
+}
+
+type Fresh = { tokens: Tokens; row: string } | { gone: true } | { down: true };
+
+/**
+ * New tokens for the account whose stored row was `seen` when its access token stopped working.
+ * One refresh at a time: the lock holder re-reads the row (someone may have just refreshed), swaps the
+ * refresh token, and stores the answer; a request that finds the lock taken waits for the row to change.
+ */
+async function refreshTokens(
+  env: On,
+  store: TokenStore,
+  principal: string,
+  seen: string,
+  f: typeof fetch,
+  now: number,
+  sleep: (ms: number) => Promise<void>,
+): Promise<Fresh> {
+  const fromRow = async (row: string | null): Promise<Fresh> => {
+    const tokens = await openTokens(env, principal, row);
+    return tokens && row ? { tokens, row } : { gone: true };
+  };
+  if (!(await store.lock())) {
+    for (let i = 0; i < WAIT_STEPS; i++) {
+      await sleep(WAIT_STEP_MS);
+      const row = await store.read();
+      if (row !== seen) return fromRow(row);
+    }
+    return { down: true };
+  }
+  try {
+    const row = await store.read();
+    if (row !== seen) return fromRow(row);
+    const old = await openTokens(env, principal, row);
+    if (!old) return { gone: true };
+    const answer = await tokenCall(env, f, now, { grant_type: "refresh_token", refresh_token: old.refresh });
+    if ("down" in answer) return { down: true };
+    if ("refused" in answer) {
+      await store.swap(row, null);
+      return { gone: true };
+    }
+    const next = await sealTokens(env, principal, answer.ok);
+    if (!(await store.swap(row, next))) return fromRow(await store.read());
+    return { tokens: answer.ok, row: next };
+  } finally {
+    await store.unlock();
+  }
 }
 
 const JOBS_QUERY = `query HomeGenticCompletedJobs($first: Int!) {
@@ -222,28 +348,34 @@ export async function handleJobberRoutes(
 
   if (path === "/api/jobber/jobs" && method === "GET") {
     if (!on) return json({ available: false, connected: false, jobs: [] });
-    let t = await loadTokens(on, principal);
+    const store = tokenStore(on, principal);
+    const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
     const notConnected = json({ available: true, connected: false, jobs: [] });
-    if (!t) return notConnected;
-    const refresh = async (): Promise<Tokens | null> => {
-      const next = await tokenCall(on, f, now, { grant_type: "refresh_token", refresh_token: t!.refresh });
-      if (next) await saveTokens(on, principal, next);
-      else await on.JOBBER_KV.delete(tokenKey(principal));
-      return next;
+    const unavailable = json({ error: "jobber_unavailable" }, 502);
+    let row = await store.read();
+    let t = await openTokens(on, principal, row);
+    if (!t || !row) return notConnected;
+    const refresh = async (): Promise<Response | null> => {
+      const fresh = await refreshTokens(on, store, principal, row!, f, now, sleep);
+      if ("gone" in fresh) return notConnected;
+      if ("down" in fresh) return unavailable;
+      t = fresh.tokens;
+      row = fresh.row;
+      return null;
     };
     if (t.expiresAt <= now + 30_000) {
-      t = await refresh();
-      if (!t) return notConnected;
+      const stop = await refresh();
+      if (stop) return stop;
     }
     let r = await graphql(f, t.access);
     if (r.status === 401) {
-      t = await refresh();
-      if (!t) return notConnected;
+      const stop = await refresh();
+      if (stop) return stop;
       r = await graphql(f, t.access);
     }
-    if (!r.ok) return json({ error: "jobber_unavailable" }, 502);
+    if (!r.ok) return unavailable;
     const body = await r.json().catch(() => null);
-    if (!body || (body as any).errors) return json({ error: "jobber_unavailable" }, 502);
+    if (!body || (body as any).errors) return unavailable;
     return json({ available: true, connected: true, jobs: completedJobs(body) });
   }
 
@@ -269,14 +401,14 @@ export async function handleJobberRoutes(
     const owner = await on.JOBBER_KV.get(stateKey(state));
     if (owner !== principal) return json({ error: "start_again" }, 400);
     await on.JOBBER_KV.delete(stateKey(state));
-    const t = await tokenCall(on, f, now, { grant_type: "authorization_code", code, redirect_uri: redirectUri(on) });
-    if (!t) return json({ error: "jobber_refused" }, 502);
-    await saveTokens(on, principal, t);
+    const answer = await tokenCall(on, f, now, { grant_type: "authorization_code", code, redirect_uri: redirectUri(on) });
+    if (!("ok" in answer)) return json({ error: "jobber_refused" }, 502);
+    await tokenStore(on, principal).set(await sealTokens(on, principal, answer.ok));
     return json({ connected: true });
   }
 
   if (path === "/api/jobber" && method === "DELETE") {
-    await on.JOBBER_KV.delete(tokenKey(principal));
+    await tokenStore(on, principal).set(null);
     return json({ ok: true });
   }
 

@@ -34,8 +34,8 @@ Signatures and query/update types in this file are generated from the Motoko sou
 | `recordLogin` | update | `()` | Record a login timestamp |
 | `getUserStats` | query | `()` | Aggregate user stats (counts by tier/role) |
 | `completeOnboarding` | update | `()` | Mark the caller's onboarding as complete so they are not redirected to the wizard on subsequent logins. |
-| `issueAgentSession` | update | `()` | Issue a 24-hour voice-agent session token (`hgs_…`) for the caller, replacing any earlier one. Registered users only (`#NotFound` otherwise). |
-| `issueServiceSession` | update | `(audience: ServiceAudience)` | Issue a 24-hour token for one off-chain service (`#notifications` = notification relay, `#iotGateway` = IoT gateway), replacing the caller's earlier token for that service only. Registered users only (`#NotFound` otherwise). Every other service, the voice Worker included, refuses it. |
+| `issueAgentSession` | update | `()` | Issue a 24-hour voice-agent session token (`hgs_…`) for the caller. Earlier tokens keep working (one per device), up to 5 live; past that the oldest is dropped. Registered users only (`#NotFound` otherwise). |
+| `issueServiceSession` | update | `(audience: ServiceAudience)` | Issue a 24-hour token for one off-chain service (`#notifications` = notification relay, `#iotGateway` = IoT gateway), keeping the caller's earlier tokens for that service (up to 5 live, oldest dropped first). Registered users only (`#NotFound` otherwise). Every other service, the voice Worker included, refuses it. |
 | `revokeAgentSession` | update | `()` | Revoke all of the caller's tokens (voice Worker and every service), e.g. on sign-out. |
 | `resolveAgentSession` | query | `(token: Text)` | Principal owning a live voice Worker token, or null. Called by the voice Worker; service tokens resolve to null. |
 | `resolveServiceSession` | query | `(token: Text, audience: ServiceAudience)` | Principal owning a live token issued for `audience`, or null (also null for a token issued for another service or for the voice Worker). Called by the notification relay and IoT gateway. |

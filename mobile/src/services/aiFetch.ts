@@ -6,10 +6,14 @@
  *    back through homegentic://human-check; we post it to /api/human/verify
  *    with the session and retry once. Needed once per account.
  *  - 429 `slow_down` with a short Retry-After: retry with exponential backoff.
+ *  - 401: the session token is no longer known (it expired early, or the
+ *    account signed out elsewhere): get a new one and retry once, as the web
+ *    app does (race-conditions audit R-1).
  */
 import * as WebBrowser from "expo-web-browser";
 import { SESSION_HEADER } from "@homegentic/shared/agentSession";
 import { withAiChecks, HUMAN_CHECK_PAGE_PATH, HUMAN_VERIFY_PATH } from "@homegentic/shared/aiChecks";
+import { clearAgentSession, getAgentSessionToken } from "./agentSession";
 
 const RETURN_URL = "homegentic://human-check";
 
@@ -48,13 +52,26 @@ function originOf(url: string): string {
 }
 
 export async function aiFetch(url: string, init: RequestInit, sessionToken: string | null): Promise<Response> {
-  const headers = {
-    ...(init.headers as Record<string, string> | undefined),
-    ...(sessionToken ? { [SESSION_HEADER]: sessionToken } : {}),
-  };
-  const send = () => fetch(url, { ...init, headers });
-  return withAiChecks(await send(), {
+  let token = sessionToken;
+  const send = () =>
+    fetch(url, {
+      ...init,
+      headers: {
+        ...(init.headers as Record<string, string> | undefined),
+        ...(token ? { [SESSION_HEADER]: token } : {}),
+      },
+    });
+  let res = await send();
+  if (res.status === 401 && token) {
+    clearAgentSession();
+    const fresh = await getAgentSessionToken();
+    if (fresh && fresh !== token) {
+      token = fresh;
+      res = await send();
+    }
+  }
+  return withAiChecks(res, {
     send,
-    humanCheck: () => humanCheck(originOf(url), sessionToken),
+    humanCheck: () => humanCheck(originOf(url), token),
   });
 }
