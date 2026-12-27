@@ -1932,7 +1932,13 @@ Rules:
                        ?? inv.metadata?.icp_principal ?? "") as string;
           const subId = (typeof inv.subscription === "string" ? inv.subscription : inv.subscription?.id)
                         ?? inv.parent?.subscription_details?.subscription;
-          if (p && typeof subId === "string" && subId) await stripeDowngradeInCanister(p, subId);
+          if (!p || typeof subId !== "string" || !subId) break;
+          // R-5 (race-conditions audit 2026-12-27): Stripe retries a webhook
+          // for days, so act on the subscription as it is now. If the owner
+          // has paid since, it's active again and nothing ends.
+          const current = await stripe.subscriptions.retrieve(subId);
+          if (current?.status === "active" || current?.status === "trialing") break;
+          await stripeDowngradeInCanister(p, subId);
           break;
         }
         case "invoice.payment_succeeded":
