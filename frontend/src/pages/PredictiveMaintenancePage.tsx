@@ -369,7 +369,7 @@ export default function PredictiveMaintenancePage() {
       if (cancelled) return;
       setRecurring(svcs);
       const entries = await Promise.all(
-        svcs.map(async (s) => [s.id, await recurringService.getVisitLogs(s.id).catch(() => [])] as [string, VisitLog[]])
+        svcs.map(async (s) => [s.id, await recurringService.getVisitLogs(s.id, s.propertyId).catch(() => [])] as [string, VisitLog[]])
       );
       if (!cancelled) setVisitLogMap(Object.fromEntries(entries));
     }).catch(() => { if (!cancelled) { setRecurring([]); setVisitLogMap({}); setRecurringFailed(true); } });

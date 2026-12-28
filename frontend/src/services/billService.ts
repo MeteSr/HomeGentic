@@ -7,6 +7,7 @@
  * endpoint to OCR a utility bill image/PDF via Claude Vision.
  */
 
+import { fastRead } from "./fastRead";
 import { lazyActor } from "./lazyActor";
 import { idlFactory } from "@homegentic/shared/declarations/bills";
 import { voiceAgentFetch } from "./voiceAgentHeaders";
@@ -193,9 +194,10 @@ export const billService = {
   /** Fetch all bill records for a property. */
   async getBillsForProperty(propertyId: string): Promise<BillRecord[]> {
     const actor = await getBillsActor();
-    const raw = await actor.getBillsForProperty(propertyId);
-    const records: any[] = fromVariant(raw);
-    return records.map(toRecord);
+    return fastRead(
+      async () => ((await actor.getBillsForProperties([propertyId])) as any[]).map(toRecord),
+      async () => (fromVariant(await actor.getBillsForProperty(propertyId)) as any[]).map(toRecord),
+    );
   },
 
   /**
@@ -229,8 +231,10 @@ export const billService = {
 
   async getRecurringExpensesForProperty(propertyId: string): Promise<RecurringExpense[]> {
     const actor = await getBillsActor();
-    const records: any[] = fromVariant(await actor.getRecurringExpensesForProperty(propertyId));
-    return records.map(toRecurring);
+    return fastRead(
+      async () => ((await actor.getRecurringExpensesForProperties([propertyId])) as any[]).map(toRecurring),
+      async () => (fromVariant(await actor.getRecurringExpensesForProperty(propertyId)) as any[]).map(toRecurring),
+    );
   },
 
   async updateRecurringExpense(id: string, fields: RecurringExpenseFields): Promise<RecurringExpense> {

@@ -56,7 +56,9 @@ import Types "../Types";
 mixin (
   ownedBy : Principal -> Iter.Iter<Types.Property>,
   managersMap : Map.Map<Text, [Types.PropertyManager]>,
+  setManagers : (Text, [Types.PropertyManager]) -> (),
   transfers : Map.Map<Nat, Types.TransferRecord>,
+  transfersByProperty : Index.Index,
   requireActive : Principal -> Result.Result<(), Types.Error>,
   inFlightRegistrations : Map.Map<Text, Bool>,
   addressKey : (Text, Text, Text, Text) -> Text,
@@ -158,11 +160,10 @@ mixin (
       };
 
       // Transfer history for this property.
-      let histKeys = transfers.entries()
-        .filter(func((_, r) : (Nat, Types.TransferRecord)) : Bool { r.propertyId == pid })
-        .map(func((k, _) : (Nat, Types.TransferRecord)) : Nat { k })
-        .toArray();
-      for k in histKeys.values() { transfers.remove(k); removed += 1 };
+      for k in Index.ids(transfersByProperty, pid).toArray().values() {
+        switch Nat.fromText(k) { case ?n { transfers.remove(n); removed += 1 } case null {} }
+      };
+      transfersByProperty.remove(pid);
 
       // The property itself (also unfiles it from propertiesByOwner).
       Index.delete(properties, propertyIndexes, pid);
@@ -224,7 +225,7 @@ mixin (
     for pid in managedIds.values() {
       switch managersMap.get(pid) {
         case ?ms {
-          managersMap.add(pid, ms.filter(func(m : Types.PropertyManager) : Bool { m.principal != caller }));
+          setManagers(pid, ms.filter(func(m : Types.PropertyManager) : Bool { m.principal != caller }));
           owe(pid, Time.now(), #JobAccess({ who = caller; allowed = false })); // SA-8, sent by the timer
           removed += 1
         }

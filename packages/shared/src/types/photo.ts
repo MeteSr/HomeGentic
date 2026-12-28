@@ -92,6 +92,8 @@ export interface _SERVICE {
   getPhotosByJob: ActorMethod<[string], Photo[]>;
   getPhotosByProperty: ActorMethod<[string], Photo[]>;
   getPhotosByRoom: ActorMethod<[string], Photo[]>;
+  getPhotosForJobs: ActorMethod<[string[]], Photo[]>;
+  getPhotosForProperties: ActorMethod<[string[]], Photo[]>;
   getPublicListingPhotos: ActorMethod<[string], Photo[]>;
   guidePhotoAccess: ActorMethod<[string, string], [] | [PhotoAccess]>;
   knownPhotoIds: ActorMethod<[string[]], { ok: string[] } | { err: Error }>;

@@ -37,6 +37,7 @@ import { usePropertyRooms } from "@/hooks/usePropertyRooms";
 import { useSubscription } from "@/hooks/useSubscription";
 import { useVoiceAgent } from "@/hooks/useVoiceAgent";
 import { useActivityFeed } from "@/hooks/useActivityFeed";
+import { journeyTimings } from "@/services/journeyTimings";
 import {
   computeScoreWithDecay, computeBreakdown, getScoreGrade, premiumEstimate, isCertified,
 } from "@/services/scoreService";
@@ -196,6 +197,9 @@ export function DashboardV3() {
   const { quoteRequests, bidCountMap, reload: reloadQuotes } = useQuoteSummary();
   const { recurringServices, visitLogMap, systemAges } = useMaintenanceSchedule(properties, propLoading, activePropertyId);
   const loading = propLoading || jobSummary.loading;
+  // How long the dashboard takes to show the home (journeyTimings.ts).
+  const [endLoadTiming] = useState(() => journeyTimings.start("dashboard"));
+  useEffect(() => { if (!loading) endLoadTiming(true); }, [loading, endLoadTiming]);
   const { allJobs, pendingProposals } = jobSummary;
   const jobs = activePropertyId ? allJobs.filter((j) => j.propertyId === activePropertyId) : allJobs;
 

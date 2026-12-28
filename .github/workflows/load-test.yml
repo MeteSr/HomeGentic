@@ -10,6 +10,40 @@ permissions:
   contents: read
 
 jobs:
+  canister-journeys:
+    # Many homeowners at once against real canisters on PocketIC: sign in, add
+    # a home, open the dashboard, log a job, sign it (tests/upgrade/
+    # canister-journeys.canister.test.ts). Fails if any flow doesn't finish
+    # for every user; the timing table goes to the job summary. PocketIC's
+    # numbers compare runs with each other, not with mainnet.
+    name: Canister journeys (PocketIC)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Install mops and moc
+        run: |
+          npm install -g ic-mops@3.8.2
+          mops install --locked
+          mops toolchain use moc 2.3.1
+
+      - name: Build canister Wasm
+        run: bash scripts/ci/build-upgrade-wasms.sh "" auth property job bills recurring maintenance sensor photo payment
+
+      - name: Install test dependencies (downloads the PocketIC server)
+        run: cd tests/upgrade && npm ci
+
+      - name: Run the journeys
+        env:
+          LOAD_USERS: "60"
+          LOAD_REPORT: ${{ github.step_summary }}
+        run: cd tests/upgrade && npx vitest run canister-journeys.canister.test.ts
+
   load-test:
     name: k6 load tests
     runs-on: ubuntu-latest

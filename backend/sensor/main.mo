@@ -192,8 +192,10 @@ actor Sensor {
       #getDevicesForProperty : Any;
       #getDevicesForReader : Any;
       #getEventsForProperty : Any;
+      #getEventsForProperties : Any;
       #getMetrics : Any;
       #getPendingAlerts : Any;
+      #getPendingAlertsForProperties : Any;
       #getVerifiedOnlySources : Any;
       #pause : Any;
       #recordEvent : Any;
@@ -1199,6 +1201,61 @@ actor Sensor {
         isAlertworthy(e.severity)
       })
     )
+  };
+
+  /// Most properties one batch read covers (property answers up to 100).
+  private transient let MAX_PROPERTY_BATCH : Nat = 100;
+
+  /// Which of `ids` the caller may read, in order, given what property said
+  /// about them (`roles`): the rule getEventsForProperty and getPendingAlerts
+  /// check one home at a time.
+  private func readableHomes(ids : [Text], caller : Principal, roles : [?Canisters.AccessRole]) : [Bool] {
+    if isAdmin(caller) or isGateway(caller) { return ids.map(func(_) { true }) };
+    if Text.size(propCanisterId) == 0 { return ids.map(func(id) { ownsDeviceOn(id, caller) }) };
+    Array.tabulate(ids.size(), func(i) { i < roles.size() and Canisters.hasRole(roles[i]) })
+  };
+
+  /// One property call for the roles a batch read needs; none when it
+  /// isn't needed (admins, gateways, property not wired).
+  private func needsRoles(caller : Principal) : Bool {
+    not isAdmin(caller) and not isGateway(caller) and Text.size(propCanisterId) > 0
+  };
+
+  /// getEventsForProperty for several homes in one composite query (no
+  /// consensus round): the latest `limit` events of each home the caller has
+  /// a role on (all when limit = 0), oldest first within each home.
+  public composite query (msg) func getEventsForProperties(propertyIds : [Text], limit : Nat) : async [SensorEvent] {
+    if msg.caller.isAnonymous() { return [] };
+    let ids = propertyIds.sliceToArray(0, Nat.min(propertyIds.size(), MAX_PROPERTY_BATCH));
+    let roles = if needsRoles(msg.caller) { await Canisters.property(propCanisterId).getAccessRoles(ids, msg.caller) } else { [] };
+    let readable = readableHomes(ids, msg.caller, roles);
+    let out = List.empty<SensorEvent>();
+    for i in ids.keys() {
+      if readable[i] { switch eventsByProperty.get(ids[i]) {
+        case ?seqs {
+          let newest = seqs.reverseValues().filterMap(func(seq) { eventLog.get(seq) });
+          let picked = if limit == 0 { newest.toArray() } else { newest.take(limit).toArray() };
+          for e in picked.reverse().values() { out.add(e) }
+        }
+        case null {}
+      } }
+    };
+    out.toArray()
+  };
+
+  /// getPendingAlerts for several homes in one composite query.
+  public composite query (msg) func getPendingAlertsForProperties(propertyIds : [Text]) : async [SensorEvent] {
+    if msg.caller.isAnonymous() { return [] };
+    let ids = propertyIds.sliceToArray(0, Nat.min(propertyIds.size(), MAX_PROPERTY_BATCH));
+    let roles = if needsRoles(msg.caller) { await Canisters.property(propCanisterId).getAccessRoles(ids, msg.caller) } else { [] };
+    let readable = readableHomes(ids, msg.caller, roles);
+    let out = List.empty<SensorEvent>();
+    for i in ids.keys() {
+      if readable[i] {
+        for e in propertyEvents(ids[i]) { if isAlertworthy(e.severity) { out.add(e) } }
+      }
+    };
+    out.toArray()
   };
 
   // ─── Admin & Config ──────────────────────────────────────────────────────

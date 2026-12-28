@@ -93,8 +93,10 @@ export interface _SERVICE {
   execute: ActorMethod<[string], OqlResult>;
   getApiDoc: ActorMethod<[], string>;
   getDevicesForProperty: ActorMethod<[string], SensorDevice[]>;
+  getEventsForProperties: ActorMethod<[string[], bigint], SensorEvent[]>;
   getEventsForProperty: ActorMethod<[string, bigint], SensorEvent[]>;
   getPendingAlerts: ActorMethod<[string], SensorEvent[]>;
+  getPendingAlertsForProperties: ActorMethod<[string[]], SensorEvent[]>;
   getVerifiedOnlySources: ActorMethod<[], DeviceSource[]>;
   recordEvent: ActorMethod<[string, SensorEventType, number, string, string], { ok: SensorEvent } | { err: Error }>;
   recordEventFor: ActorMethod<

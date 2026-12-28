@@ -113,6 +113,9 @@ export const idlFactory = ({ IDL }: any) => {
     setCronDailyLimits: IDL.Func([IDL.Nat, IDL.Nat], [IDL.Variant({ ok: IDL.Null, err: Error })], []),
     getPhotosByJob:          IDL.Func([IDL.Text], [IDL.Vec(Photo)], []),
     getPhotosByProperty:     IDL.Func([IDL.Text], [IDL.Vec(Photo)], []),
+    // Several homes or jobs in one composite query (no consensus round).
+    getPhotosForProperties:  IDL.Func([IDL.Vec(IDL.Text)], [IDL.Vec(Photo)], ["composite_query"]),
+    getPhotosForJobs:        IDL.Func([IDL.Vec(IDL.Text)], [IDL.Vec(Photo)], ["composite_query"]),
     getPhotosByRoom:         IDL.Func([IDL.Text], [IDL.Vec(Photo)], []),
     getPublicListingPhotos:  IDL.Func([IDL.Text], [IDL.Vec(Photo)], ["query"]),
     getPhotoDataBatch:        IDL.Func([IDL.Vec(IDL.Text)], [IDL.Vec(IDL.Tuple(IDL.Text, IDL.Vec(IDL.Nat8)))], []),

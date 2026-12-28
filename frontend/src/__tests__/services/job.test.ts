@@ -1031,6 +1031,43 @@ describe("jobService.getByProperties", () => {
   });
 });
 
+describe("jobService times logging and signing a job", () => {
+  beforeEach(() => jobService.reset());
+
+  it("records log_job and sign_job samples", async () => {
+    const { journeyTimings } = await import("@/services/journeyTimings");
+    const spy = vi.spyOn(journeyTimings, "time");
+    const job = await jobService.create({ propertyId: "timed-A", serviceType: "HVAC", amount: 100_000, date: "2024-01-01", description: "d", isDiy: true });
+    expect(spy).toHaveBeenCalledWith("log_job", expect.any(Function));
+    await jobService.verifyJob(job.id).catch(() => {});
+    expect(spy).toHaveBeenCalledWith("sign_job", expect.any(Function));
+    spy.mockRestore();
+  });
+});
+
+describe("jobService.getByProperty reads through the fast query", () => {
+  beforeEach(() => jobService.reset());
+
+  it("asks getJobsForProperties (a composite query), not the update call", async () => {
+    await jobService.create({ propertyId: "fast-A", serviceType: "HVAC", amount: 100_000, date: "2024-01-01", description: "d", isDiy: false });
+    mockJobActor.getJobsForProperties.mockClear();
+    mockJobActor.getJobsForProperty.mockClear();
+    const jobs = await jobService.getByProperty("fast-A");
+    expect(jobs.map((j) => j.propertyId)).toEqual(["fast-A"]);
+    expect(mockJobActor.getJobsForProperties).toHaveBeenCalledWith(["fast-A"]);
+    expect(mockJobActor.getJobsForProperty).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the update call when the query is rejected, and keeps its errors", async () => {
+    await jobService.create({ propertyId: "fast-B", serviceType: "HVAC", amount: 100_000, date: "2024-01-01", description: "d", isDiy: false });
+    mockJobActor.getJobsForProperties.mockRejectedValueOnce(new Error("composite query unavailable"));
+    expect(await jobService.getByProperty("fast-B")).toHaveLength(1);
+    mockJobActor.getJobsForProperties.mockRejectedValueOnce(new Error("composite query unavailable"));
+    mockJobActor.getJobsForProperty.mockResolvedValueOnce({ err: { NotAuthorized: null } } as any);
+    await expect(jobService.getByProperty("fast-B")).rejects.toThrow();
+  });
+});
+
 describe("jobService cost categories (#713)", () => {
   beforeEach(() => { jobService.reset(); mockJobActor._costCategories.clear(); delete (window as any).__e2e_job_cost_categories; });
 

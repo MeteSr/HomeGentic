@@ -59,6 +59,7 @@ execute(1) -> (1) [composite_query]
 getApiDoc(0) -> (1) [query]
 getBillsForProperties(1) -> (1) [composite_query]
 getBillsForProperty(1) -> (1)
+getRecurringExpensesForProperties(1) -> (1) [composite_query]
 getRecurringExpensesForProperty(1) -> (1)
 getUsageTrend(3) -> (1)
 metrics(0) -> (1) [query]
@@ -335,6 +336,8 @@ getPhotoDataBatch(1) -> (1)
 getPhotosByJob(1) -> (1)
 getPhotosByProperty(1) -> (1)
 getPhotosByRoom(1) -> (1)
+getPhotosForJobs(1) -> (1) [composite_query]
+getPhotosForProperties(1) -> (1) [composite_query]
 getPublicListingPhotos(1) -> (1) [query]
 guidePhotoAccess(2) -> (1) [composite_query]
 knownPhotoIds(1) -> (1) [query]
@@ -582,8 +585,10 @@ deleteMyData(0) -> (1)
 execute(1) -> (1) [composite_query]
 getApiDoc(0) -> (1) [query]
 getDevicesForProperty(1) -> (1) [composite_query]
+getEventsForProperties(2) -> (1) [composite_query]
 getEventsForProperty(2) -> (1)
 getPendingAlerts(1) -> (1)
+getPendingAlertsForProperties(1) -> (1) [composite_query]
 getVerifiedOnlySources(0) -> (1) [query]
 recordEvent(5) -> (1)
 recordEventFor(7) -> (1)

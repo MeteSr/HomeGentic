@@ -1,3 +1,4 @@
+import { journeyTimings } from "@/services/journeyTimings";
 import { createContext, useContext, useEffect, ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "@/store/authStore";
@@ -116,7 +117,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAuthenticated(principal);
     paymentService.getMySubscription().then((sub) => setTier(sub.tier)).catch((e) => console.error("[AuthContext] subscription fetch failed:", e));
     try {
+      // Internet Identity's own screens are the user's time; this is ours.
+      // Only a profile that loads counts: a new account has none yet.
+      const endSignIn = journeyTimings.start("sign_in");
       const profile = await authService.getProfile();
+      endSignIn(true);
       setLastLoginAt(profile.lastLoggedIn);
       setProfile(profile);
       authService.recordLogin().catch((err) => console.error("[AuthContext] recordLogin failed:", err));

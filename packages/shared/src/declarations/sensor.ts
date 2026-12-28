@@ -115,5 +115,8 @@ export const idlFactory = ({ IDL }: any) => {
     // M-07: both require msg.caller for ownership check → update calls
     getEventsForProperty:  IDL.Func([IDL.Text, IDL.Nat], [IDL.Vec(SensorEvent)], []),
     getPendingAlerts:      IDL.Func([IDL.Text], [IDL.Vec(SensorEvent)], []),
+    // Several homes in one composite query (no consensus round).
+    getEventsForProperties:        IDL.Func([IDL.Vec(IDL.Text), IDL.Nat], [IDL.Vec(SensorEvent)], ["composite_query"]),
+    getPendingAlertsForProperties: IDL.Func([IDL.Vec(IDL.Text)], [IDL.Vec(SensorEvent)], ["composite_query"]),
   });
 };

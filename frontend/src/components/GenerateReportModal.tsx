@@ -109,7 +109,7 @@ export function GenerateReportModal({ property, onClose }: GenerateReportModalPr
       // Build recurring summaries with visit logs
       const recurringSummaries = await Promise.all(
         recurringList.map(async (svc) => {
-          const visits = await recurringService.getVisitLogs(svc.id);
+          const visits = await recurringService.getVisitLogs(svc.id, svc.propertyId);
           return recurringService.toSummary(svc, visits);
         })
       );

@@ -7,6 +7,7 @@ module {
     "Utility bills (electric, gas, water, internet and so on) and other recurring home expenses for a property. It flags a bill as an anomaly when it is more than 20% above the average of the previous three months for the same utility.\n\n" #
     "## Reading\n" #
     "- `getBillsForProperties(propertyIds)` (composite query): bills for several properties. Works in read-only sessions.\n" #
+    "- `getRecurringExpensesForProperties(propertyIds)` (composite query): recurring expenses (mortgage, tax, HOA, insurance) for several properties, oldest start first within each; mortgage entries only for owner and co-owners. Works in read-only sessions.\n" #
     "- `getBillsForProperty(propertyId)`, `getUsageTrend(propertyId, billType, months)`, `getRecurringExpensesForProperty(propertyId)`: per-property detail. These are update calls.\n\n" #
     "## Questions over the whole record (OQL)\n" #
     "- `schema()` (query): a JSON catalogue of the `bills` and `recurring_expenses` entities: every field, its type and what it means.\n" #
