@@ -445,6 +445,30 @@ actor Property {
   // ─── Manager delegation state ────────────────────────────────────────────
   /// propertyId → [PropertyManager]
   private let managersMap : Map.Map<Text, [PropertyManager]>;
+  /// principal → the homes they have a manager role on, so
+  /// getMyManagedProperties reads the caller's homes instead of every
+  /// home's list. Transient, rebuilt from managersMap on every upgrade;
+  /// writes go through setManagers.
+  private transient let homesByManager : Index.Index = do {
+    let ix = Index.empty();
+    for (pid, ms) in managersMap.entries() { for m in ms.values() { Index.add(ix, m.principal.toText(), pid) } };
+    ix
+  };
+  /// propertyId → the keys of its ownership-history records in `transfers`
+  /// (as Text), so getOwnershipHistory reads one home's sales instead of
+  /// every sale. Transient, rebuilt on every upgrade.
+  private transient let transfersByProperty : Index.Index = do {
+    let ix = Index.empty();
+    for (k, r) in transfers.entries() { Index.add(ix, r.propertyId, k.toText()) };
+    ix
+  };
+
+  /// Replaces a home's manager list, keeping homesByManager in step.
+  private func setManagers(propertyId : Text, next : [PropertyManager]) {
+    for m in (managersMap.get(propertyId) ?? []).values() { Index.remove(homesByManager, m.principal.toText(), propertyId) };
+    managersMap.add(propertyId, next);
+    for m in next.values() { Index.add(homesByManager, m.principal.toText(), propertyId) }
+  };
   /// token → ManagerInvite (pending invites)
   private let managerInvites : Map.Map<Text, ManagerInvite>;
   /// token → propertyId (fast invite lookup)
@@ -542,6 +566,7 @@ actor Property {
   /// ownership changes hands so the previous owner's delegates (including an
   /// alt principal the seller invited) lose access.
   private func clearDelegatedAccess(propertyId : Text) {
+    setManagers(propertyId, []);
     managersMap.remove(propertyId);
     let tokens = switch propertyInvitesIdx.get(propertyId) {
       case null { [] }
@@ -1023,6 +1048,7 @@ actor Property {
     // Append immutable record to ownership history. L-3: take a
     // fresh key per claim so two claims never share a record slot.
     transferCounter += 1;
+    Index.add(transfersByProperty, propertyId, transferCounter.toText());
     transfers.add(transferCounter, {
       propertyId;
       from = prop.owner;
@@ -1381,7 +1407,8 @@ actor Property {
     redactProperty,
     hasFullControl,
     settleOwed,
-    isTrustedCanister
+    isTrustedCanister,
+    transfersByProperty
   );
   include ManagersMixin(
     canisterIds,
@@ -1390,6 +1417,8 @@ actor Property {
     properties,
     managerInvites,
     managersMap,
+    setManagers,
+    homesByManager,
     owe,
     settleOwed,
     checkAuthorized,
@@ -1583,7 +1612,9 @@ actor Property {
   include AccountDeletionMixin(
     ownedBy,
     managersMap,
+    setManagers,
     transfers,
+    transfersByProperty,
     requireActive,
     inFlightRegistrations,
     addressKey,

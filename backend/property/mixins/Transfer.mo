@@ -55,7 +55,8 @@ mixin (
   redactProperty : Types.Property -> Types.Property,
   hasFullControl : (Text, Principal) -> Bool,
   settleOwed : <system>?Text -> async* (),
-  isTrustedCanister : Principal -> Bool
+  isTrustedCanister : Principal -> Bool,
+  transfersByProperty : Index.Index
 ) {
   // ─── Ownership Transfer (Option B — bearer-token link) ───────────────────
   //
@@ -224,8 +225,8 @@ mixin (
   public query (msg) func getOwnershipHistory(propertyId : Text) : async [Types.TransferRecord] {
     if not (hasFullControl(propertyId, msg.caller) or isAdmin(msg.caller) or isTrustedCanister(msg.caller) or msg.caller.isCanister()) { return [] };
     let filtered = Iter.toArray(
-      transfers.values().filter(func(r : Types.TransferRecord) : Bool {
-        r.propertyId == propertyId
+      Index.ids(transfersByProperty, propertyId).filterMap(func(k : Text) : ?Types.TransferRecord {
+        switch Nat.fromText(k) { case ?n { transfers.get(n) } case null { null } }
       })
     );
     // Sort ascending by timestamp

@@ -50,6 +50,8 @@ mixin (
   properties : Map.Map<Text, Types.Property>,
   managerInvites : Map.Map<Text, Types.ManagerInvite>,
   managersMap : Map.Map<Text, [Types.PropertyManager]>,
+  setManagers : (Text, [Types.PropertyManager]) -> (),
+  homesByManager : Index.Index,
   owe : (Text, Int, Handover.Call) -> (),
   settleOwed : <system>?Text -> async* (),
   checkAuthorized : (Text, Principal, Bool) -> Bool,
@@ -246,10 +248,7 @@ mixin (
               addedAt = Time.now();
               spendLimitCents = invite.spendLimitCents
             };
-            managersMap.add(
-              invite.propertyId,
-              filtered.concat([newMgr])
-            );
+            setManagers(invite.propertyId, filtered.concat([newMgr]));
             // Consume the token
             dropInvite(invite.propertyId, token);
             // SA-8: someone removed earlier and invited back reads the jobs
@@ -289,7 +288,7 @@ mixin (
             { m with role = newRole; spendLimitCents = newSpendLimitCents }
           } else { m }
         });
-        managersMap.add(propertyId, updated);
+        setManagers(propertyId, updated);
         #ok(())
       }
     }
@@ -311,7 +310,7 @@ mixin (
         let filtered = existing.filter(func(m) {
           m.principal != managerPrincipal
         });
-        managersMap.add(propertyId, filtered);
+        setManagers(propertyId, filtered);
         if filtered.size() < existing.size() { await* endJobAccess<system>(propertyId, managerPrincipal) };
         #ok(())
       }
@@ -330,7 +329,7 @@ mixin (
       m.principal != msg.caller
     });
     if filtered.size() == existing.size() { return #err(#NotFound) };
-    managersMap.add(propertyId, filtered);
+    setManagers(propertyId, filtered);
     await* endJobAccess<system>(propertyId, msg.caller);
     #ok(())
   };
@@ -344,20 +343,18 @@ mixin (
 
   /// Returns all properties where the caller has been granted manager access.
   public query (msg) func getMyManagedProperties() : async [{ property : Types.Property; role : Types.ManagerRole }] {
-    var result : [{ property : Types.Property; role : Types.ManagerRole }] = [];
-    for (propId, mgrs) in managersMap.entries() {
-      for m in mgrs.values() {
-        if m.principal == msg.caller {
-          switch properties.get(propId) {
-            case null {}
-            case ?prop {
-              result := result.concat([{ property = prop; role = m.role }])
-            }
+    let result = List.empty<{ property : Types.Property; role : Types.ManagerRole }>();
+    for propId in Index.ids(homesByManager, msg.caller.toText()) {
+      switch (properties.get(propId), managersMap.get(propId)) {
+        case (?prop, ?mgrs) {
+          for m in mgrs.values() {
+            if m.principal == msg.caller { result.add({ property = prop; role = m.role }) }
           }
         }
+        case _ {}
       }
     };
-    result
+    result.toArray()
   };
 
   /// Returns the managers for a property.
