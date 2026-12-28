@@ -11,6 +11,7 @@ import { aiRefusalMessage } from "@homegentic/shared/aiChecks";
 import { aiFetch } from "./aiFetch";
 import { idlFactory } from "@homegentic/shared/declarations/bills";
 import { actorFor, nsToMs, tag } from "./canister";
+import { fastRead } from "@homegentic/shared/fastRead";
 import type { _SERVICE as BillsCanister } from "@homegentic/shared/types/bills";
 
 const VOICE_AGENT_URL =
@@ -139,9 +140,16 @@ export async function addBill(args: AddBillArgs): Promise<BillRecord> {
   return fromBill(result.ok);
 }
 
-/** Fetch all bills for a property from the bills canister. */
+/** Fetch all bills for a property: the composite query, else the update call. */
 export async function getBillsForProperty(propertyId: string): Promise<BillRecord[]> {
-  const result = await billsActor().getBillsForProperty(propertyId);
-  if ("err" in result) throw billError(result.err);
-  return (result.ok as any[]).map(fromBill);
+  const a = billsActor();
+  const raw: any[] = await fastRead(
+    () => a.getBillsForProperties([propertyId]),
+    async () => {
+      const result = await a.getBillsForProperty(propertyId);
+      if ("err" in result) throw billError(result.err);
+      return result.ok;
+    },
+  );
+  return raw.map(fromBill);
 }
