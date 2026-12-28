@@ -114,6 +114,17 @@ beforeEach(() => {
 });
 
 describe("AuthContext — login()", () => {
+  it("times loading the profile after Internet Identity returns, as a sign_in sample", async () => {
+    const { journeyTimings } = await import("@/services/journeyTimings");
+    const spy = vi.spyOn(journeyTimings, "start");
+    mockGetProfile.mockResolvedValue({ ...HOMEOWNER_PROFILE, role: "Contractor" });
+    renderHarness();
+    fireEvent.click(screen.getByText("login"));
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+    expect(spy).toHaveBeenCalledWith("sign_in");
+    spy.mockRestore();
+  });
+
   it("navigates to /contractor-dashboard for a Contractor profile", async () => {
     mockGetProfile.mockResolvedValue({ ...HOMEOWNER_PROFILE, role: "Contractor" });
     renderHarness();

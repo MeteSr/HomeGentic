@@ -1,3 +1,4 @@
+import { fastRead } from "./fastRead";
 import { lazyActor } from "./lazyActor";
 import { idlFactory } from "@homegentic/shared/declarations/recurring";
 import type { _SERVICE as RecurringCanister } from "@homegentic/shared/types/recurring";
@@ -155,7 +156,10 @@ function createRecurringService() {
     if (mockServices.length > 0) return mockServices.filter((s) => s.propertyId === propertyId);
     if (!RECURRING_CANISTER_ID) return [];
     const a = await getActor();
-    return (await a.getByProperty(propertyId) as any[]).map(fromService);
+    return fastRead(
+      async () => ((await a.getScheduleForProperties([propertyId])) as { services: any[] }).services.map(fromService),
+      async () => (await a.getByProperty(propertyId) as any[]).map(fromService),
+    );
   },
 
   /**
@@ -222,10 +226,22 @@ function createRecurringService() {
     return unwrapVisit(result);
   },
 
-  async getVisitLogs(serviceId: string): Promise<VisitLog[]> {
+  /**
+   * A service's visits, newest first. With its home's id they come from that
+   * home's schedule, a composite query (fastRead.ts); without it, from the
+   * getVisitLogs update call.
+   */
+  async getVisitLogs(serviceId: string, propertyId?: string): Promise<VisitLog[]> {
     if (!RECURRING_CANISTER_ID) return [];
     const a = await getActor();
-    return (await a.getVisitLogs(serviceId) as any[]).map(fromVisitLog);
+    const slow = async () => (await a.getVisitLogs(serviceId) as any[]).map(fromVisitLog);
+    if (!propertyId) return slow();
+    return fastRead(async () => {
+      const raw = (await a.getScheduleForProperties([propertyId])) as { visits: any[] };
+      return raw.visits.map(fromVisitLog)
+        .filter((v) => v.serviceId === serviceId)
+        .sort((x, y) => y.visitDate.localeCompare(x.visitDate));
+    }, slow);
   },
 
   /** Build a buyer-facing summary for a service + its visit log. */

@@ -1,3 +1,5 @@
+import { fastRead } from "./fastRead";
+import { journeyTimings } from "./journeyTimings";
 import { lazyActor } from "./lazyActor";
 import { idlFactory } from "@homegentic/shared/declarations/job";
 import { serviceTypeVariant, jobServiceLabel } from "@homegentic/shared/serviceTypes";
@@ -216,7 +218,13 @@ function createJobService() {
       return (e2eMock("jobs") as any[])
         .filter((j: any) => String(j.propertyId) === String(propertyId));
     }
-    return jobsForProperty(await getActor(), propertyId);
+    // The composite query answers without a consensus round; the update call
+    // is the fallback (fastRead.ts).
+    const a = await getActor();
+    return fastRead(
+      async () => markUnattested(a, propertyId, ((await a.getJobsForProperties([propertyId])) as any[]).map(fromJob)),
+      () => jobsForProperty(a, propertyId),
+    );
   },
 
   /**
@@ -266,22 +274,24 @@ function createJobService() {
   },
 
   async create(job: Omit<Job, "id" | "createdAt" | "status" | "photos" | "verified" | "homeownerSigned" | "contractorSigned" | "homeowner" | "contractor">): Promise<Job> {
-    const a = await getActor();
-    const completedDateNs = BigInt(new Date(job.date).getTime()) * 1_000_000n;
-    const result = await a.createJob(
-      job.propertyId,
-      job.serviceType,                                    // title = serviceType
-      serviceTypeVariant(job.serviceType),                // ServiceType variant
-      job.description,
-      job.contractorName ? [job.contractorName] : [],     // ?Text
-      BigInt(job.amount),
-      completedDateNs,
-      job.permitNumber   ? [job.permitNumber]   : [],     // ?Text
-      job.warrantyMonths ? [BigInt(job.warrantyMonths)] : [],  // ?Nat
-      job.isDiy,
-      job.sourceQuoteId ? [job.sourceQuoteId] : [],            // ?Text
-    );
-    return unwrapJob(result);
+    return journeyTimings.time("log_job", async () => {
+      const a = await getActor();
+      const completedDateNs = BigInt(new Date(job.date).getTime()) * 1_000_000n;
+      const result = await a.createJob(
+        job.propertyId,
+        job.serviceType,                                    // title = serviceType
+        serviceTypeVariant(job.serviceType),                // ServiceType variant
+        job.description,
+        job.contractorName ? [job.contractorName] : [],     // ?Text
+        BigInt(job.amount),
+        completedDateNs,
+        job.permitNumber   ? [job.permitNumber]   : [],     // ?Text
+        job.warrantyMonths ? [BigInt(job.warrantyMonths)] : [],  // ?Nat
+        job.isDiy,
+        job.sourceQuoteId ? [job.sourceQuoteId] : [],            // ?Text
+      );
+      return unwrapJob(result);
+    });
   },
 
   /** Correct an unsigned record (the canister refuses once anyone has signed it or it's verified). */
@@ -425,9 +435,10 @@ function createJobService() {
   },
 
   async verifyJob(jobId: string): Promise<Job> {
-    const a = await getActor();
-    const result = await a.verifyJob(jobId);
-    return unwrapJob(result);
+    return journeyTimings.time("sign_job", async () => {
+      const a = await getActor();
+      return unwrapJob(await a.verifyJob(jobId));
+    });
   },
 
   async linkContractor(jobId: string, contractorPrincipal: string): Promise<Job> {

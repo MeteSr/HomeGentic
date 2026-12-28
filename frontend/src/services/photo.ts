@@ -1,3 +1,4 @@
+import { fastRead } from "./fastRead";
 import { lazyActor } from "./lazyActor";
 import { idlFactory } from "@homegentic/shared/declarations/photo";
 import { uploadPhotoPreferOffChain, uploadWaiverPreferOffChain, offChainPhotosEnabled, type OffChainDeps } from "@homegentic/shared/photoUpload";
@@ -220,6 +221,10 @@ function createPhotoService() {
 
   const getActor = lazyActor<PhotoCanister>(idlFactory, PHOTO_CANISTER_ID);
 
+  /** A job's photo records: the composite query first, then the update call (fastRead.ts). */
+  const jobRecords = (a: PhotoCanister, jobId: string) =>
+    fastRead(() => a.getPhotosForJobs([jobId]), () => a.getPhotosByJob(jobId));
+
   return {
   async upload(
     file:        File,
@@ -272,7 +277,7 @@ function createPhotoService() {
       if (jobId in photosMap) return photosMap[jobId] ?? [];
     }
     const a = await getActor();
-    return withBytes(await a.getPhotosByJob(jobId), (ids) => a.getPhotoDataBatch(ids));
+    return withBytes(await jobRecords(a, jobId), (ids) => a.getPhotoDataBatch(ids));
   },
 
   /** Records only (name, date, size): no file bytes and no link. For lists that never show the file. */
@@ -282,17 +287,20 @@ function createPhotoService() {
       if (jobId in photosMap) return photosMap[jobId] ?? [];
     }
     const a = await getActor();
-    return (await a.getPhotosByJob(jobId)).map((m) => fromPhoto(m, undefined));
+    return (await jobRecords(a, jobId)).map((m) => fromPhoto(m, undefined));
   },
 
   async getByProperty(propertyId: string): Promise<Photo[]> {
     const a = await getActor();
-    return withBytes(await a.getPhotosByProperty(propertyId), (ids) => a.getPhotoDataBatch(ids));
+    const records = await fastRead(() => a.getPhotosForProperties([propertyId]), () => a.getPhotosByProperty(propertyId));
+    return withBytes(records, (ids) => a.getPhotoDataBatch(ids));
   },
 
   async getByRoom(roomId: string): Promise<Photo[]> {
     const a = await getActor();
-    return withBytes(await a.getPhotosByRoom(roomId), (ids) => a.getPhotoDataBatch(ids));
+    // A room's photos are stored under the job id "ROOM_<roomId>" (backend/photo).
+    const records = await fastRead(() => a.getPhotosForJobs([`ROOM_${roomId}`]), () => a.getPhotosByRoom(roomId));
+    return withBytes(records, (ids) => a.getPhotoDataBatch(ids));
   },
 
   /** Upload a photo for a room (no job required). Uses synthetic jobId internally. */

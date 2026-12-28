@@ -4,6 +4,7 @@
  * Schedule CRUD is wired to the maintenance canister when MAINTENANCE_CANISTER_ID is set.
  */
 
+import { fastRead } from "./fastRead";
 import { lazyActor } from "./lazyActor";
 import type { Job } from "./job";
 import { idlFactory } from "@homegentic/shared/declarations/maintenance";
@@ -424,7 +425,10 @@ function createMaintenanceService() {
 
   async getScheduleByProperty(propertyId: string): Promise<ScheduleEntry[]> {
     const a = await getActor();
-    return (await a.getScheduleByProperty(propertyId) as any[]).map(fromEntry);
+    return fastRead(
+      async () => (await a.getScheduleForProperties([propertyId]) as any[]).map(fromEntry),
+      async () => (await a.getScheduleByProperty(propertyId) as any[]).map(fromEntry),
+    );
   },
 
   async markCompleted(entryId: string): Promise<ScheduleEntry | null> {

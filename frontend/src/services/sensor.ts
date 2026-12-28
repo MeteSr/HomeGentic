@@ -1,3 +1,4 @@
+import { fastRead } from "./fastRead";
 import { lazyActor } from "./lazyActor";
 import { idlFactory } from "@homegentic/shared/declarations/sensor";
 import type { _SERVICE as SensorCanister } from "@homegentic/shared/types/sensor";
@@ -115,7 +116,10 @@ function createSensorService() {
 
   async getEventsForProperty(propertyId: string, limit = 50): Promise<SensorEvent[]> {
     const a = await getActor();
-    return (await a.getEventsForProperty(propertyId, BigInt(limit)) as any[]).map(fromEvent);
+    return fastRead(
+      async () => (await a.getEventsForProperties([propertyId], BigInt(limit)) as any[]).map(fromEvent),
+      async () => (await a.getEventsForProperty(propertyId, BigInt(limit)) as any[]).map(fromEvent),
+    );
   },
 
   async getPendingAlerts(propertyId: string): Promise<SensorEvent[]> {
@@ -124,7 +128,10 @@ function createSensorService() {
       return map[propertyId] ?? [];
     }
     const a = await getActor();
-    return (await a.getPendingAlerts(propertyId) as any[]).map(fromEvent);
+    return fastRead(
+      async () => (await a.getPendingAlertsForProperties([propertyId]) as any[]).map(fromEvent),
+      async () => (await a.getPendingAlerts(propertyId) as any[]).map(fromEvent),
+    );
   },
 
   /** Classify severity for a sensor reading based on event type and value thresholds. */

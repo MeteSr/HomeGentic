@@ -48,6 +48,7 @@ import type { ChatRequest } from "../types";
 import { logger } from "../../../packages/shared/src/logger";
 import { checkGlobalRateLimit, checkAgentRateLimit, checkChatRateLimit, checkAuxAiRateLimit, getAgentUsage, agentQuestionId, continueAgentQuestion, startAgentQuestion, beginOnce, finishOnce, abortOnce, hitCounter, claimOnce, releaseClaim } from "./rateLimiter";
 import { resolveSessionPrincipal, SESSION_HEADER } from "./session";
+import { parseTimings, timingLogLine } from "./timings";
 import { resolveTier } from "./tier";
 import { lookupRentcast } from "./rentcast";
 import { handleBidtolist, scheduledBidtolist } from "./bidtolist";
@@ -1282,6 +1283,16 @@ Rules:
       logger.error("ai", "truth kit failed", { error: (err as Error)?.message });
       return json({ error: "Analysis failed" }, 500, cors);
     }
+  }
+
+  // ── POST /api/timings ─────────────────────────────────────────────────────
+  // The web app's flow timings (src/timings.ts): one log line per sample for
+  // the Workers Logs p50/p95 query. No storage, no canister call.
+  if (path === "/api/timings" && method === "POST") {
+    const b = await readJsonBody(request, MAX_JSON_BYTES).catch(() => null);
+    const release = typeof (b as { release?: unknown } | null)?.release === "string" ? (b as { release: string }).release : undefined;
+    for (const s of parseTimings(b)) console.log(timingLogLine(s, release));
+    return new Response(null, { status: 204, headers: cors });
   }
 
   // ── POST /api/errors ──────────────────────────────────────────────────────

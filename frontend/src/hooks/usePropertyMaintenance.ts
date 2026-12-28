@@ -22,7 +22,7 @@ export function usePropertyMaintenance(propertyId: string | undefined): Property
       setRecurringServices(svcs);
       const logEntries = await Promise.all(
         svcs.map(async (s) => {
-          const logs = await recurringService.getVisitLogs(s.id).catch(() => [] as VisitLog[]);
+          const logs = await recurringService.getVisitLogs(s.id, s.propertyId).catch(() => [] as VisitLog[]);
           return [s.id, logs] as [string, VisitLog[]];
         })
       );

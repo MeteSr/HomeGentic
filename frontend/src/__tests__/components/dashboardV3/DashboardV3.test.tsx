@@ -141,6 +141,18 @@ beforeEach(() => {
   mockGetMoveInPlan.mockResolvedValue(null);
 });
 
+describe("DashboardV3 — load timing", () => {
+  it("records one dashboard sample once the home's data has loaded", async () => {
+    const { journeyTimings } = await import("@/services/journeyTimings");
+    const end = vi.fn();
+    const spy = vi.spyOn(journeyTimings, "start").mockReturnValue(end);
+    renderDashboard();
+    expect(spy).toHaveBeenCalledWith("dashboard");
+    await waitFor(() => expect(end).toHaveBeenCalledWith(true));
+    spy.mockRestore();
+  });
+});
+
 describe("DashboardV3 — panel navigation", () => {
   it("switches to the clicked rail panel and shows its title", () => {
     renderDashboard();
