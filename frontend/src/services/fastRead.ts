@@ -11,7 +11,7 @@
  * Reads only: a write that failed may still have happened, so trying it
  * again could do it twice.
  */
-import { CanisterError } from "./candid";
+import { isBriefOutage } from "./candid";
 import { journeyCounters } from "./journeyTimings";
 
 interface RetryOptions {
@@ -21,23 +21,8 @@ interface RetryOptions {
 
 const DEFAULT_WAIT_MS = 600;
 
-/**
- * True for a failure that a second try a moment later can fix: a callee that
- * isn't answering, a stopped or overloaded canister, a boundary node's 5xx, a
- * dropped connection. Not for a per-minute limit or a pause, which last
- * longer than a retry waits.
- */
-export function isBriefOutage(e: unknown): boolean {
-  if (e instanceof CanisterError) return e.code === "Unavailable";
-  if (e instanceof TypeError && /fetch|network/i.test(e.message)) return true;
-  if (e instanceof Error) {
-    return /IC0508|IC0515|IC0207|is stopp(ed|ing)|queue (is )?full|Code: 5(02|03|04)|timed? ?out/i.test(e.message);
-  }
-  return false;
-}
-
 /** Runs a read, and once more after a brief outage. */
-export async function readRetry<T>(read: () => Promise<T>, { waitMs = DEFAULT_WAIT_MS }: RetryOptions = {}): Promise<T> {
+async function readRetry<T>(read: () => Promise<T>, { waitMs = DEFAULT_WAIT_MS }: RetryOptions = {}): Promise<T> {
   try {
     return await read();
   } catch (err) {

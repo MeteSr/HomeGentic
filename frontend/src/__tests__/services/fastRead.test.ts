@@ -5,9 +5,9 @@
  * dropped connection). Writes never go through it.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fastRead, readRetry, isBriefOutage } from "@/services/fastRead";
+import { fastRead } from "@/services/fastRead";
 import { journeyCounters } from "@/services/journeyTimings";
-import { canisterError } from "@/services/candid";
+import { canisterError, isBriefOutage } from "@/services/candid";
 
 beforeEach(() => {
   journeyCounters.reset();
@@ -24,7 +24,13 @@ describe("fastRead", () => {
   });
 
   it("falls back to the update call when the query is rejected, and counts it", async () => {
-    const out = await fastRead(async () => { throw new Error("composite query rejected"); }, async () => ["slow"], noWait);
+    const out = await fastRead(
+      async () => {
+        throw new Error("composite query rejected");
+      },
+      async () => ["slow"],
+      noWait,
+    );
     expect(out).toEqual(["slow"]);
     expect(journeyCounters.snapshot().fallbacks).toBe(1);
   });
@@ -36,33 +42,65 @@ describe("fastRead", () => {
       if (calls === 1) throw canisterError({ Unavailable: "property is not answering" });
       return ["slow"];
     };
-    const out = await fastRead(async () => { throw new Error("rejected"); }, slow, noWait);
+    const out = await fastRead(
+      async () => {
+        throw new Error("rejected");
+      },
+      slow,
+      noWait,
+    );
     expect(out).toEqual(["slow"]);
     expect(calls).toBe(2);
     expect(journeyCounters.snapshot().retries).toBe(1);
   });
 
   it("tries only once more", async () => {
-    const slow = vi.fn(async () => { throw canisterError({ Unavailable: "down" }); });
-    await expect(fastRead(async () => { throw new Error("rejected"); }, slow, noWait)).rejects.toThrow();
+    const slow = vi.fn(async () => {
+      throw canisterError({ Unavailable: "down" });
+    });
+    await expect(
+      fastRead(
+        async () => {
+          throw new Error("rejected");
+        },
+        slow,
+        noWait,
+      ),
+    ).rejects.toThrow();
     expect(slow).toHaveBeenCalledTimes(2);
   });
 
   it("doesn't retry what can't succeed by trying again", async () => {
-    const slow = vi.fn(async () => { throw canisterError({ NotAuthorized: null }); });
-    await expect(fastRead(async () => { throw new Error("rejected"); }, slow, noWait)).rejects.toThrow();
+    const slow = vi.fn(async () => {
+      throw canisterError({ NotAuthorized: null });
+    });
+    await expect(
+      fastRead(
+        async () => {
+          throw new Error("rejected");
+        },
+        slow,
+        noWait,
+      ),
+    ).rejects.toThrow();
     expect(slow).toHaveBeenCalledTimes(1);
     expect(journeyCounters.snapshot().retries).toBe(0);
   });
 });
 
-describe("readRetry", () => {
-  it("retries a read once after a dropped connection", async () => {
+describe("a dropped connection", () => {
+  it("gets one more try", async () => {
     let calls = 0;
-    const out = await readRetry(async () => {
-      if (++calls === 1) throw new TypeError("Failed to fetch");
-      return 7;
-    }, noWait);
+    const out = await fastRead(
+      async () => {
+        throw new Error("rejected");
+      },
+      async () => {
+        if (++calls === 1) throw new TypeError("Failed to fetch");
+        return 7;
+      },
+      noWait,
+    );
     expect(out).toBe(7);
     expect(calls).toBe(2);
   });

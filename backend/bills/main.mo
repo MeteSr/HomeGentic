@@ -233,6 +233,7 @@ actor Bills {
       #getBillsForProperties : Any;
       #getBillsForProperty : Any;
       #getRecurringExpensesForProperty : Any;
+      #getRecurringExpensesForProperties : Any;
       #getUsageTrend : Any;
       #metrics : Any;
       #pause : Any;

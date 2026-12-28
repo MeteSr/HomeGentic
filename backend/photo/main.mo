@@ -365,6 +365,8 @@ actor Photo {
       #getPhotosByPhase : Any;
       #getPhotosByProperty : Any;
       #getPhotosByRoom : Any;
+      #getPhotosForJobs : Any;
+      #getPhotosForProperties : Any;
       #getPublicListingPhotos : Any;
       #guidePhotoAccess : Any;
       #knownPhotoIds : Any;

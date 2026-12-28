@@ -86,9 +86,7 @@ describe("fast composite-query reads for a home", () => {
   const upload = (who: Identity, jobId: string, home: string) => {
     const bytes = new Uint8Array([9, 9, ++n % 256, Math.floor(n / 256)]);
     const hash = createHash("sha256").update(bytes).digest("hex");
-    return as("photo", who)
-      .uploadPhoto(jobId, home, { PostConstruction: null }, `photo ${n}`, hash, bytes)
-      .then(ok);
+    return as("photo", who).uploadPhoto(jobId, home, { PostConstruction: null }, `photo ${n}`, hash, bytes).then(ok);
   };
 
   beforeAll(async () => {
@@ -200,8 +198,9 @@ describe("fast composite-query reads for a home", () => {
     expect(alerts.length).toBeGreaterThan(0);
 
     // A manager has a role on home A only.
-    expect((await as("sensor", manager).getEventsForProperties([homeA, homeB], 0n)).map((e: any) => e.propertyId))
-      .toEqual([homeA, homeA]);
+    expect(
+      (await as("sensor", manager).getEventsForProperties([homeA, homeB], 0n)).map((e: any) => e.propertyId),
+    ).toEqual([homeA, homeA]);
 
     for (const who of [stranger, anon]) {
       expect(await as("sensor", who).getEventsForProperties([homeA, homeB], 0n)).toEqual([]);

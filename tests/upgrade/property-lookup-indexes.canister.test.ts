@@ -83,7 +83,12 @@ describe("property lookups by index", () => {
     for (const name of CANISTERS) {
       const { idlFactory, initArgs } = serviceFromWasm(wasmPath(name));
       svcs[name] = idlFactory({ IDL });
-      args[name] = new Uint8Array(IDL.encode(initArgs, initArgs.map(() => admin.getPrincipal())));
+      args[name] = new Uint8Array(
+        IDL.encode(
+          initArgs,
+          initArgs.map(() => admin.getPrincipal()),
+        ),
+      );
       ids[name] = (
         await pic.setupCanister({ idlFactory: (() => svcs[name]) as any, wasm: wasmPath(name), arg: args[name] })
       ).canisterId;
@@ -133,7 +138,10 @@ describe("property lookups by index", () => {
     await sell(homeA, buyer, owner);
     const o = owner.getPrincipal().toText();
     const b = buyer.getPrincipal().toText();
-    expect(await history(homeA, owner)).toEqual([[o, b], [b, o]]);
+    expect(await history(homeA, owner)).toEqual([
+      [o, b],
+      [b, o],
+    ]);
     expect(await history(homeB, buyer)).toEqual([[o, b]]);
     expect(await history(homeC, owner)).toEqual([]);
   });

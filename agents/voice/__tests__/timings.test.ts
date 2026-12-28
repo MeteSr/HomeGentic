@@ -20,7 +20,9 @@ const good = { flow: "dashboard", ms: 840.6, ok: true, retries: 1, fallbacks: 0 
 
 describe("parseTimings", () => {
   it("TIM.1 keeps well-formed samples, rounding milliseconds", () => {
-    expect(parseTimings({ samples: [good] })).toEqual([{ flow: "dashboard", ms: 841, ok: true, retries: 1, fallbacks: 0 }]);
+    expect(parseTimings({ samples: [good] })).toEqual([
+      { flow: "dashboard", ms: 841, ok: true, retries: 1, fallbacks: 0 },
+    ]);
   });
 
   it("TIM.2 drops unknown flows and out-of-range values", () => {
@@ -50,7 +52,15 @@ describe("parseTimings", () => {
 describe("timingLogLine", () => {
   it("TIM.4 writes only the flow's numbers, under event journey", () => {
     const line = JSON.parse(timingLogLine(parseTimings({ samples: [good] })[0], "v1.2.3"));
-    expect(line).toEqual({ event: "journey", flow: "dashboard", ms: 841, ok: true, retries: 1, fallbacks: 0, release: "v1.2.3" });
+    expect(line).toEqual({
+      event: "journey",
+      flow: "dashboard",
+      ms: 841,
+      ok: true,
+      retries: 1,
+      fallbacks: 0,
+      release: "v1.2.3",
+    });
   });
 });
 
@@ -59,7 +69,10 @@ describe("route", () => {
   it("TIM.5 /api/timings is registered and its flows match the web app's", () => {
     expect(src).toMatch(/path === "\/api\/timings" && method === "POST"/);
     const web = readFileSync(resolve(__dirname, "../../../frontend/src/services/journeyTimings.ts"), "utf8");
-    const listed = /JOURNEY_FLOWS = \[([^\]]*)\]/.exec(web)![1].match(/"[a-z_]+"/g)!.map((s) => s.slice(1, -1));
+    const listed = /JOURNEY_FLOWS = \[([^\]]*)\]/
+      .exec(web)![1]
+      .match(/"[a-z_]+"/g)!
+      .map((s) => s.slice(1, -1));
     expect([...JOURNEY_FLOWS].sort()).toEqual(listed.sort());
   });
 });

@@ -15,10 +15,10 @@ import { voiceAgentHeaders } from "./voiceAgentHeaders";
 const AGENT_URL = (import.meta as any).env?.VITE_VOICE_AGENT_URL ?? "http://localhost:8787";
 
 /** The flows the Worker accepts (agents/voice/src/timings.ts keeps the same list). */
-export const JOURNEY_FLOWS = ["sign_in", "dashboard", "log_job", "sign_job"] as const;
-export type JourneyFlow = (typeof JOURNEY_FLOWS)[number];
+const JOURNEY_FLOWS = ["sign_in", "dashboard", "log_job", "sign_job"] as const;
+type JourneyFlow = (typeof JOURNEY_FLOWS)[number];
 
-export interface JourneySample {
+interface JourneySample {
   flow: JourneyFlow;
   ms: number;
   ok: boolean;
@@ -31,10 +31,17 @@ function createCounters() {
   let retries = 0;
   let fallbacks = 0;
   return {
-    retry: () => { retries++; },
-    fallback: () => { fallbacks++; },
+    retry: () => {
+      retries++;
+    },
+    fallback: () => {
+      fallbacks++;
+    },
     snapshot: () => ({ retries, fallbacks }),
-    reset: () => { retries = 0; fallbacks = 0; },
+    reset: () => {
+      retries = 0;
+      fallbacks = 0;
+    },
   };
 }
 export const journeyCounters = createCounters();
@@ -48,7 +55,7 @@ interface Options {
   maxPerSession?: number;
 }
 
-export function createJourneyTimings({ send, clock = () => performance.now(), batchSize = 10, maxPerSession = 100 }: Options) {
+function createJourneyTimings({ send, clock = () => performance.now(), batchSize = 10, maxPerSession = 100 }: Options) {
   let buffer: JourneySample[] = [];
   let sent = 0;
 
@@ -56,7 +63,11 @@ export function createJourneyTimings({ send, clock = () => performance.now(), ba
     if (buffer.length === 0) return;
     const batch = buffer;
     buffer = [];
-    try { send(batch); } catch { /* best effort */ }
+    try {
+      send(batch);
+    } catch {
+      /* best effort */
+    }
   }
 
   function record(sample: JourneySample) {

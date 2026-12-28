@@ -38,33 +38,94 @@ const NS = 1_000_000n;
 const rejected = () => Promise.reject(new Error("composite query rejected"));
 
 const rawBill = (id: string) => ({
-  id, propertyId: "p1", homeowner: { toText: () => "me" }, billType: { Electric: null }, provider: "FPL",
-  periodStart: "2026-01-01", periodEnd: "2026-01-31", amountCents: 10_000n, usageAmount: [], usageUnit: [],
-  uploadedAt: 1n * NS, anomalyFlag: false, anomalyReason: [],
+  id,
+  propertyId: "p1",
+  homeowner: { toText: () => "me" },
+  billType: { Electric: null },
+  provider: "FPL",
+  periodStart: "2026-01-01",
+  periodEnd: "2026-01-31",
+  amountCents: 10_000n,
+  usageAmount: [],
+  usageUnit: [],
+  uploadedAt: 1n * NS,
+  anomalyFlag: false,
+  anomalyReason: [],
 });
 const rawExpense = (id: string) => ({
-  id, propertyId: "p1", homeowner: { toText: () => "me" }, category: { HOA: null }, provider: "HOA",
-  amountCents: 5_000n, frequency: { Monthly: null }, startDate: "2025-01-01", endDate: [], createdAt: 1n * NS,
+  id,
+  propertyId: "p1",
+  homeowner: { toText: () => "me" },
+  category: { HOA: null },
+  provider: "HOA",
+  amountCents: 5_000n,
+  frequency: { Monthly: null },
+  startDate: "2025-01-01",
+  endDate: [],
+  createdAt: 1n * NS,
 });
 const rawService = (id: string) => ({
-  id, propertyId: "p1", homeowner: { toText: () => "me" }, serviceType: { PestControl: null }, providerName: "Bugs",
-  providerLicense: [], providerPhone: [], frequency: { Quarterly: null }, startDate: "2026-01-01",
-  contractEndDate: [], notes: [], status: { Active: null }, contractDocPhotoId: [], createdAt: 1n * NS,
+  id,
+  propertyId: "p1",
+  homeowner: { toText: () => "me" },
+  serviceType: { PestControl: null },
+  providerName: "Bugs",
+  providerLicense: [],
+  providerPhone: [],
+  frequency: { Quarterly: null },
+  startDate: "2026-01-01",
+  contractEndDate: [],
+  notes: [],
+  status: { Active: null },
+  contractDocPhotoId: [],
+  createdAt: 1n * NS,
 });
 const rawVisit = (id: string, serviceId: string, date: string) => ({
-  id, serviceId, propertyId: "p1", visitDate: date, note: [], createdAt: 1n * NS,
+  id,
+  serviceId,
+  propertyId: "p1",
+  visitDate: date,
+  note: [],
+  createdAt: 1n * NS,
 });
 const rawEntry = (id: string) => ({
-  id, propertyId: "p1", systemName: "HVAC", taskDescription: "Filter", plannedYear: 2027n, plannedMonth: [],
-  estimatedCostCents: [], isCompleted: false, createdBy: { toText: () => "me" }, createdAt: 1n * NS,
+  id,
+  propertyId: "p1",
+  systemName: "HVAC",
+  taskDescription: "Filter",
+  plannedYear: 2027n,
+  plannedMonth: [],
+  estimatedCostCents: [],
+  isCompleted: false,
+  createdBy: { toText: () => "me" },
+  createdAt: 1n * NS,
 });
 const rawEvent = (id: string) => ({
-  id, deviceId: "d1", propertyId: "p1", homeowner: { toText: () => "me" }, eventType: { WaterLeak: null },
-  value: 1, unit: "L/min", rawPayload: "{}", timestamp: 1n * NS, severity: { Critical: null }, jobId: [],
+  id,
+  deviceId: "d1",
+  propertyId: "p1",
+  homeowner: { toText: () => "me" },
+  eventType: { WaterLeak: null },
+  value: 1,
+  unit: "L/min",
+  rawPayload: "{}",
+  timestamp: 1n * NS,
+  severity: { Critical: null },
+  jobId: [],
 });
 const rawPhoto = (id: string) => ({
-  id, jobId: "j1", propertyId: "p1", owner: { toText: () => "me" }, phase: { PostConstruction: null },
-  description: "", hash: "h", size: 3n, verified: false, approvals: [], createdAt: 1n * NS, offChain: true,
+  id,
+  jobId: "j1",
+  propertyId: "p1",
+  owner: { toText: () => "me" },
+  phase: { PostConstruction: null },
+  description: "",
+  hash: "h",
+  size: 3n,
+  verified: false,
+  approvals: [],
+  createdAt: 1n * NS,
+  offChain: true,
 });
 
 let billService: typeof import("@/services/billService").billService;
@@ -131,7 +192,11 @@ describe("recurring services", () => {
   it("reads a service's visits from its home's schedule, newest first, when the home is known", async () => {
     a.getScheduleForProperties.mockResolvedValue({
       services: [rawService("s1"), rawService("s9")],
-      visits: [rawVisit("v1", "s1", "2026-03-01"), rawVisit("v9", "s9", "2026-04-01"), rawVisit("v2", "s1", "2026-05-01")],
+      visits: [
+        rawVisit("v1", "s1", "2026-03-01"),
+        rawVisit("v9", "s9", "2026-04-01"),
+        rawVisit("v2", "s1", "2026-05-01"),
+      ],
     });
     const visits = await recurringService.getVisitLogs("s1", "p1");
     expect(visits.map((v) => v.id)).toEqual(["v2", "v1"]);

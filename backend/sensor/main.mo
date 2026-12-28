@@ -192,8 +192,10 @@ actor Sensor {
       #getDevicesForProperty : Any;
       #getDevicesForReader : Any;
       #getEventsForProperty : Any;
+      #getEventsForProperties : Any;
       #getMetrics : Any;
       #getPendingAlerts : Any;
+      #getPendingAlertsForProperties : Any;
       #getVerifiedOnlySources : Any;
       #pause : Any;
       #recordEvent : Any;

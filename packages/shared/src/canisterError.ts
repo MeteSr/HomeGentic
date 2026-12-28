@@ -128,6 +128,22 @@ export function isRetryable(e: unknown): boolean {
 }
 
 /**
+ * True for a failure that a second try a moment later can fix: a callee that
+ * isn't answering, a stopped or overloaded canister, a boundary node's 5xx, a
+ * dropped connection. Not for a per-minute limit or a pause, which last
+ * longer than a quick retry waits. Retry reads only: a write that failed may
+ * still have happened.
+ */
+export function isBriefOutage(e: unknown): boolean {
+  if (e instanceof CanisterError) return e.code === "Unavailable";
+  if (e instanceof TypeError && /fetch|network/i.test(e.message)) return true;
+  if (e instanceof Error) {
+    return /IC0508|IC0515|IC0207|is stopp(ed|ing)|queue (is )?full|Code: 5(02|03|04)|timed? ?out/i.test(e.message);
+  }
+  return false;
+}
+
+/**
  * A canister's `inspect` refused the message before it ran. For our own
  * clients the only refusal they can hit is the per-minute update limit (the
  * others are anonymous callers, oversized arguments and queries sent as
