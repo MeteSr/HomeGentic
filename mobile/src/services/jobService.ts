@@ -10,6 +10,7 @@ import { actorFor, unwrap } from "./canister";
 import type { _SERVICE as JobCanister } from "@homegentic/shared/types/job";
 import type { _SERVICE as PhotoCanister } from "@homegentic/shared/types/photo";
 import { serviceTypeVariant } from "@homegentic/shared/serviceTypes";
+import { fastRead } from "@homegentic/shared/fastRead";
 
 export type JobStatus = "pending" | "awaiting_contractor" | "verified" | "pending_homeowner_approval";
 
@@ -101,8 +102,12 @@ function dateToNs(dateStr: string): bigint {
 
 export async function getJobs(propertyId: string, agent?: HttpAgent): Promise<Job[]> {
   const a = getJobActor(agent ?? getIcpAgent());
-  const result = await a.getJobsForProperty(propertyId);
-  const raw: any[] = unwrap(result);
+  // The composite query answers without a consensus round; the update call is
+  // the fallback (@homegentic/shared/fastRead).
+  const raw: any[] = await fastRead(
+    () => a.getJobsForProperties([propertyId]),
+    async () => unwrap(await a.getJobsForProperty(propertyId)),
+  );
   return raw.map(fromRaw);
 }
 

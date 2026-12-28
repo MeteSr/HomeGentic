@@ -24,6 +24,7 @@ import type { _SERVICE as PhotoCanister } from "@homegentic/shared/types/photo";
 import { MOBILE_ASSISTANT_TOOLS } from "@homegentic/shared/capabilities";
 import { actorFor, nsToMs } from "./canister";
 import { runChangeTool } from "./assistantChanges";
+import { fastRead } from "@homegentic/shared/fastRead";
 
 export interface AssistantToolResult {
   success: boolean;
@@ -53,11 +54,11 @@ async function documents(propertyId: string, docType: unknown): Promise<Assistan
   let metas;
   try {
     const photo = actorFor<PhotoCanister>(photoIdl, PHOTO_CANISTER_ID);
-    const [legacy, current] = await Promise.all([
-      photo.getPhotosByJob(`receipts_${propertyId}`),
-      photo.getPhotosByJob(`docs_${propertyId}`),
-    ]);
-    metas = [...legacy, ...current];
+    const folders = [`receipts_${propertyId}`, `docs_${propertyId}`];
+    metas = await fastRead(
+      () => photo.getPhotosForJobs(folders),
+      async () => (await Promise.all(folders.map((f) => photo.getPhotosByJob(f)))).flat(),
+    );
   } catch {
     return fail("Couldn't read the home's documents just now. Try again shortly.");
   }

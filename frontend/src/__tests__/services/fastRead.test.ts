@@ -7,7 +7,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fastRead } from "@/services/fastRead";
 import { journeyCounters } from "@/services/journeyTimings";
-import { canisterError, isBriefOutage } from "@/services/candid";
+import { canisterError } from "@/services/candid";
+import { isBriefOutage } from "@homegentic/shared/canisterError";
 
 beforeEach(() => {
   journeyCounters.reset();

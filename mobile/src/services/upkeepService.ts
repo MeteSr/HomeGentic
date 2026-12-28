@@ -12,6 +12,7 @@ import type { _SERVICE as MaintenanceCanister } from "@homegentic/shared/types/m
 import type { _SERVICE as RecurringCanister } from "@homegentic/shared/types/recurring";
 import type { _SERVICE as SensorCanister } from "@homegentic/shared/types/sensor";
 import type * as RecurringTypes from "@homegentic/shared/types/recurring";
+import { fastRead } from "@homegentic/shared/fastRead";
 
 const RECURRING_CANISTER_ID   = process.env.EXPO_PUBLIC_RECURRING_CANISTER_ID   ?? "";
 const MAINTENANCE_CANISTER_ID = process.env.EXPO_PUBLIC_MAINTENANCE_CANISTER_ID ?? "";
@@ -81,9 +82,21 @@ export function nextDue(svc: Pick<RecurringService, "startDate" | "lastVisit" | 
 
 export async function getRecurringServices(propertyId: string, agent?: HttpAgent): Promise<RecurringService[]> {
   const a = actorFor<RecurringCanister>(recurringIdl, RECURRING_CANISTER_ID, agent);
-  const raw: any[] = await a.getByProperty(propertyId);
-  const active = raw.filter((r) => tag(r.status) !== "Cancelled");
-  const logs: any[][] = await Promise.all(active.map((r) => a.getVisitLogs(r.id).catch(() => [])));
+  // One composite query returns the services and their visits; the fallback is
+  // the update calls, one per service for its visits.
+  const { active, logs } = await fastRead(
+    async () => {
+      const { services, visits } = await a.getScheduleForProperties([propertyId]);
+      const active = (services as any[]).filter((r) => tag(r.status) !== "Cancelled");
+      return { active, logs: active.map((r) => (visits as any[]).filter((v) => v.serviceId === r.id)) };
+    },
+    async () => {
+      const raw: any[] = await a.getByProperty(propertyId);
+      const active = raw.filter((r) => tag(r.status) !== "Cancelled");
+      const logs: any[][] = await Promise.all(active.map((r) => a.getVisitLogs(r.id).catch(() => [])));
+      return { active, logs };
+    },
+  );
   return active.map((r, i) => {
     const dates = logs[i].map((l: any) => l.visitDate as string).sort();
     return {
@@ -136,7 +149,11 @@ export interface ScheduleEntry {
 }
 
 export async function getSchedule(propertyId: string, agent?: HttpAgent): Promise<ScheduleEntry[]> {
-  const raw: any[] = await actorFor<MaintenanceCanister>(maintenanceIdl, MAINTENANCE_CANISTER_ID, agent).getScheduleByProperty(propertyId);
+  const a = actorFor<MaintenanceCanister>(maintenanceIdl, MAINTENANCE_CANISTER_ID, agent);
+  const raw: any[] = await fastRead(
+    () => a.getScheduleForProperties([propertyId]),
+    () => a.getScheduleByProperty(propertyId),
+  );
   return raw.map((e) => ({
     id:              e.id,
     systemName:      e.systemName,
@@ -294,7 +311,10 @@ export async function getSensorSummaries(propertyId: string, agent?: HttpAgent):
   const a = actorFor<SensorCanister>(sensorIdl, SENSOR_CANISTER_ID, agent);
   const [devices, events]: [any[], any[]] = await Promise.all([
     a.getDevicesForProperty(propertyId),
-    a.getEventsForProperty(propertyId, 50n),
+    fastRead(
+      () => a.getEventsForProperties([propertyId], 50n),
+      () => a.getEventsForProperty(propertyId, 50n),
+    ),
   ]);
   return summariseSensors(
     devices.map((d) => ({ id: d.id, name: d.name, isActive: d.isActive, registeredAt: nsToMs(d.registeredAt) })),
