@@ -1164,6 +1164,61 @@ actor Photo {
     await* visiblePhotos(Index.records(photosByProperty, propertyId, photoStore).toArray(), msg.caller)
   };
 
+  /// Most ids one batch read covers (property answers up to 100 roles).
+  private transient let MAX_PHOTO_BATCH : Nat = 100;
+
+  /// The homes among `candidates` whose photos need property's word for
+  /// `caller` (not the caller's own, not sealed), at most MAX_PHOTO_BATCH.
+  private func homesToAsk(candidates : [Photo], caller : Principal) : [Text] {
+    if isAdmin(caller) or caller.isAnonymous() or Text.size(propCanisterId) == 0 { return [] };
+    let seen = Map.empty<Text, ()>();
+    for p in candidates.values() {
+      if p.owner != caller and not isSealed(p) and seen.size() < MAX_PHOTO_BATCH { seen.add(p.propertyId, ()) }
+    };
+    seen.keys().toArray()
+  };
+
+  /// visiblePhotos' rule, given property's roles for `asked` (homesToAsk).
+  private func visibleWith(candidates : [Photo], caller : Principal, asked : [Text], roles : [?Canisters.AccessRole]) : [PhotoMeta] {
+    let admin = isAdmin(caller);
+    let allowed = Map.empty<Text, Bool>();
+    for i in asked.keys() { allowed.add(asked[i], i < roles.size() and Canisters.hasRole(roles[i])) };
+    let out = List.empty<PhotoMeta>();
+    for p in candidates.values() {
+      let ok = if admin or p.owner == caller { true }
+        else if isSealed(p) or caller.isAnonymous() { false }
+        else { allowed.get(p.propertyId) ?? false };
+      if ok { out.add(meta(p)) }
+    };
+    out.toArray()
+  };
+
+  /// getPhotosByProperty for several homes in one composite query (one
+  /// property call, no consensus round). Only the first 100 ids are read.
+  public composite query (msg) func getPhotosForProperties(propertyIds : [Text]) : async [PhotoMeta] {
+    if msg.caller.isAnonymous() { return [] };
+    let ids = propertyIds.sliceToArray(0, Nat.min(propertyIds.size(), MAX_PHOTO_BATCH));
+    let candidates = List.empty<Photo>();
+    for id in ids.values() { for p in Index.records(photosByProperty, id, photoStore) { candidates.add(p) } };
+    let all = candidates.toArray();
+    let asked = homesToAsk(all, msg.caller);
+    let roles = if asked.size() == 0 { [] } else { await Canisters.property(propCanisterId).getAccessRoles(asked, msg.caller) };
+    visibleWith(all, msg.caller, asked, roles)
+  };
+
+  /// getPhotosByJob for several jobs in one composite query. A room's photos
+  /// are under the job id "ROOM_<roomId>". Only the first 100 ids are read.
+  public composite query (msg) func getPhotosForJobs(jobIds : [Text]) : async [PhotoMeta] {
+    if msg.caller.isAnonymous() { return [] };
+    let ids = jobIds.sliceToArray(0, Nat.min(jobIds.size(), MAX_PHOTO_BATCH));
+    let candidates = List.empty<Photo>();
+    for id in ids.values() { for p in Index.records(photosByJob, id, photoStore) { candidates.add(p) } };
+    let all = candidates.toArray();
+    let asked = homesToAsk(all, msg.caller);
+    let roles = if asked.size() == 0 { [] } else { await Canisters.property(propCanisterId).getAccessRoles(asked, msg.caller) };
+    visibleWith(all, msg.caller, asked, roles)
+  };
+
   /// Photos for a specific job+phase.
   public shared (msg) func getPhotosByPhase(jobId : Text, phase : ConstructionPhase) : async [PhotoMeta] {
     await* jobPhotos(jobId, msg.caller, func(p) { p.phase == phase })

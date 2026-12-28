@@ -99,6 +99,7 @@ export interface _SERVICE {
   getApiDoc: ActorMethod<[], string>;
   getBillsForProperties: ActorMethod<[string[]], BillRecord[]>;
   getBillsForProperty: ActorMethod<[string], { ok: BillRecord[] } | { err: Error }>;
+  getRecurringExpensesForProperties: ActorMethod<[string[]], RecurringExpense[]>;
   getRecurringExpensesForProperty: ActorMethod<[string], { ok: RecurringExpense[] } | { err: Error }>;
   getUsageTrend: ActorMethod<[string, BillType, bigint], { ok: UsagePeriod[] } | { err: Error }>;
   metrics: ActorMethod<

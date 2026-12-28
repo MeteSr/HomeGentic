@@ -112,6 +112,7 @@ export const idlFactory = ({ IDL }: any) => {
       []
     ),
     getBillsForProperties: IDL.Func([IDL.Vec(IDL.Text)], [IDL.Vec(BillRecord)], ["composite_query"]),
+    getRecurringExpensesForProperties: IDL.Func([IDL.Vec(IDL.Text)], [IDL.Vec(RecurringExpense)], ["composite_query"]),
     getBillsForProperty: IDL.Func(
       [IDL.Text],
       [IDL.Variant({ ok: IDL.Vec(BillRecord), err: Error })],

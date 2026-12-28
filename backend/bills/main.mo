@@ -557,6 +557,28 @@ actor Bills {
     out.toArray()
   };
 
+  /// Recurring expenses for several properties in one call, with the same
+  /// rule as getRecurringExpensesForProperty per property (mortgage only for
+  /// owner and co-owners), oldest start first within each property. A
+  /// composite query: one property call, no consensus round.
+  public composite query (msg) func getRecurringExpensesForProperties(propertyIds : [Text]) : async [RecurringExpense] {
+    if msg.caller.isAnonymous() { return [] };
+    let ids = propertyIds.sliceToArray(0, Nat.min(propertyIds.size(), MAX_PROPERTY_BATCH));
+    let roles : [?AccessRole] =
+      if propCanisterId == "" { [] } else { await Canisters.property(propCanisterId).getAccessRoles(ids, msg.caller) };
+    let out = List.empty<RecurringExpense>();
+    for i in ids.keys() {
+      let role = if i < roles.size() { roles[i] } else { null };
+      let visible = Index.records(expensesByProperty, ids[i], recurringExpenses).toArray().filter(
+        func(e) {
+          Principal.equal(e.homeowner, msg.caller) or (seesProperty(role) and (not isMortgage(e.category) or hasFullControl(role)))
+        }
+      );
+      for e in visible.sort(func(a, b) { Text.compare(a.startDate, b.startDate) }).values() { out.add(e) }
+    };
+    out.toArray()
+  };
+
   // ─── OQL (schema + execute) for AI assistants ─────────────────────────────
   // ICP MCP's query convention (shared/Oql.mo, service-discoverability skill
   // Layer 4), and what the in-app assistant's query_home_records tool calls.
