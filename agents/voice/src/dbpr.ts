@@ -28,7 +28,7 @@ import { Actor } from "@icp-sdk/core/agent";
 import { Principal } from "@icp-sdk/core/principal";
 import { idlFactory } from "../../../packages/shared/src/declarations/contractor";
 import { getAgent } from "../paymentCanister";
-import { hitCounter } from "./rateLimiter";
+import { hitCounter, claimOnce, releaseClaim } from "./rateLimiter";
 
 export const DBPR_CONSTRUCTION_URL =
   "https://www2.myfloridalicense.com/sto/file_download/extracts/CONSTRUCTIONLICENSE_1.csv";
@@ -215,6 +215,28 @@ export async function checkLicense(
 ): Promise<{ status: number; body: unknown }> {
   const throttleKey = `dbpr:rl:${principal}`;
   if (await env.RATE_LIMIT.get(throttleKey)) return { status: 429, body: { error: "You can check your licence once an hour." } };
+  // R-6 (race-conditions audit 2026-12-27): the hourly throttle is written
+  // only once a check finishes, so parallel requests would all pass it. One
+  // check per contractor runs at a time (an atomic claim on the Durable Object).
+  const busyKey = `dbpr:busy:${principal}`;
+  if (!(await claimOnce(env, busyKey, BUSY_TTL_S))) return { status: 429, body: { error: "A licence check is already running. Try again in a minute." } };
+  try {
+    return await runCheck(principal, throttleKey, env, deps, fetchImpl);
+  } finally {
+    await releaseClaim(env, busyKey);
+  }
+}
+
+/** Longer than a check takes (one streamed DBPR file); a claim left by a Worker that died lapses. */
+const BUSY_TTL_S = 120;
+
+async function runCheck(
+  principal: string,
+  throttleKey: string,
+  env: DbprEnv,
+  deps: ContractorDeps,
+  fetchImpl: typeof fetch,
+): Promise<{ status: number; body: unknown }> {
 
   const profile = await deps.getProfile(principal);
   if (!profile) return { status: 404, body: { error: "Create your contractor profile first." } };

@@ -33,6 +33,9 @@
  *       hold it took is released; a fee equal to the bid still can
  *  QP.15 SA-6 (security audit 2026-12-23): deleting an account while a bank
  *       payment is clearing doesn't stop it from settling
+ *  QP.16 race-conditions audit R-3 (2026-12-27): a bid is stored only after
+ *       the fee canister has recorded its referral fee, so a bid whose record
+ *       fails is refused instead of going live with no fee
  *
  * Run: cd tests/upgrade && npx vitest run quote-payments.canister.test.ts
  * (needs .dfx/local/canisters/{quote,fee}/*.wasm)
@@ -498,5 +501,36 @@ describe("quote: paying a contractor in the app", () => {
     const due = ok<any[]>(await as("fee", admin).takeDueReferralFees()).map((d) => d.fee.quoteId);
     expect(due).toContain(small);
     expect(due).not.toContain(even);
+  });
+
+  it("QP.16 a bid whose referral fee record fails is refused, not stored without a fee", async () => {
+    const mkReq = async () =>
+      ok<any>(
+        await as("quote", owner).createQuoteRequest("PROP-QP", { HVAC: null }, "AC out", { High: null }, [], [], [], [], []),
+      );
+    const until = (await nowNs()) + 30n * DAY_NS;
+    const first = ok<any>(await as("quote", other).submitQuote((await mkReq()).id, BID, 3n, until));
+    const next = `QUOTE_${Number(first.id.split("_")[1]) + 1}`;
+    const req = await mkReq();
+    // The fee canister already holds a record for the id the next bid gets,
+    // so it refuses that bid's record (#AlreadyExists).
+    ok(
+      await as("fee", admin).recordReferralBid({
+        quoteId: next,
+        requestId: "REQ_X",
+        contractor: pro.getPrincipal(),
+        homeowner: owner.getPrincipal(),
+        propertyId: "PROP-X",
+        serviceType: "HVAC",
+        bidCents: BID,
+        bidAt: 0n,
+      }),
+    );
+    expect(errKey(await as("quote", pro).submitQuote(req.id, BID, 3n, until))).toBe("Unavailable");
+    expect(ok<any[]>(await as("quote", owner).getQuotesForRequest(req.id))).toEqual([]);
+    // Once the fee canister answers, the same bid goes through with its fee.
+    const q = ok<any>(await as("quote", pro).submitQuote(req.id, BID, 3n, until));
+    ok(await as("quote", owner).acceptQuote(q.id));
+    expect(tag((await referralFee(q.id)).status)).toBe("Pending");
   });
 });

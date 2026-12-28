@@ -5,6 +5,7 @@
  * DBPR.2  the file is streamed until the licence's row; not found vs. a changed layout
  * DBPR.3  checkLicense uses the profile's number, caches 24h, throttles 1h, records the result
  * DBPR.4  a licence another account already holds is 409, not a badge (X-3)
+ * DBPR.5  parallel checks by one contractor run one at a time (race-conditions audit R-6)
  */
 
 import { describe, it, expect, jest } from "@jest/globals";
@@ -13,6 +14,7 @@ import {
   findInDbprFile, checkLicense, DBPR_CONSTRUCTION_URL, LOOKUP_CACHE_TTL_S, THROTTLE_TTL_S,
   DEFAULT_DBPR_DAILY_DOWNLOADS, LicenseHeldError,
 } from "../src/dbpr";
+import { RateLimiterDO, type CounterNamespace, type CounterStorage } from "../src/rateLimiterDO";
 
 const row = (lic: string, name: string, dba: string, primary = "Current", secondary = "Active", expires = "08/31/2026") =>
   [`"06"`, `"Certified General Contractor"`, `"${name}"`, `"${dba}"`, `"CGC"`, `"12 MAIN ST"`, `""`, `""`,
@@ -44,6 +46,7 @@ function kv() {
     env: { RATE_LIMIT: {
       get: async (k: string) => m.get(k) ?? null,
       put: async (k: string, v: string, o?: { expirationTtl?: number }) => { m.set(k, v); puts.push({ key: k, ttl: o?.expirationTtl }); },
+      delete: async (k: string) => { m.delete(k); },
     } as unknown as KVNamespace },
     puts,
   };
@@ -120,7 +123,7 @@ describe("DBPR.3 checkLicense", () => {
     const r = await checkLicense("p1", env as any, d, f);
     expect(r.status).toBe(200);
     expect(recorded[0]).toMatchObject({ licenseNumber: "CGC1234567", active: true, nameMatches: true });
-    expect(puts.filter((p) => !p.key.startsWith("dbpr:downloads:"))).toEqual([
+    expect(puts.filter((p) => !p.key.startsWith("dbpr:downloads:") && !p.key.startsWith("dbpr:busy:"))).toEqual([
       { key: "dbpr:lic:CGC1234567", ttl: LOOKUP_CACHE_TTL_S },
       { key: "dbpr:rl:p1", ttl: THROTTLE_TTL_S },
     ]);
@@ -187,5 +190,53 @@ describe("DBPR.4 a licence another account holds (X-3)", () => {
       record: async () => { throw new Error("License record failed: Paused"); },
     };
     await expect(checkLicense("p9", env as any, d, dbpr(FILE))).rejects.toThrow("Paused");
+  });
+});
+
+describe("DBPR.5 one check at a time (R-6)", () => {
+  function doNamespace(): CounterNamespace {
+    const objects = new Map<string, RateLimiterDO>();
+    const storage = (): CounterStorage => {
+      const data = new Map<string, unknown>();
+      const tick = () => new Promise((r) => setImmediate(r));
+      return {
+        async get<T>(k: string) { await tick(); return data.get(k) as T | undefined; },
+        async put<T>(k: string, v: T) { await tick(); data.set(k, v); },
+        async deleteAll() { await tick(); data.clear(); },
+        async setAlarm() {},
+      };
+    };
+    return {
+      idFromName: (n: string) => n,
+      get: (id: string) => {
+        if (!objects.has(id)) objects.set(id, new RateLimiterDO({ storage: storage() }));
+        const o = objects.get(id)!;
+        return { fetch: (_u: string, init?: RequestInit) => o.fetch(new Request("https://do/", init)) };
+      },
+    };
+  }
+
+  it("parallel checks look up and record once; the rest are told to wait", async () => {
+    const { env } = kv();
+    const e = { ...env, RATE_LIMITER: doNamespace() } as any;
+    const recorded: any[] = [];
+    const d = {
+      getProfile: async () => ({ name: "Sunshine Homes", licenseNumber: "CGC1234567" }),
+      record: async (_p: string, c: any) => { recorded.push(c); },
+    };
+    const f = dbpr(FILE);
+    const results = await Promise.all([1, 2, 3].map(() => checkLicense("p1", e, d, f)));
+    expect(results.map((r) => r.status).sort()).toEqual([200, 429, 429]);
+    expect(recorded).toHaveLength(1);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it("a check that fails early doesn't hold the next one back", async () => {
+    const { env } = kv();
+    const e = { ...env, RATE_LIMITER: doNamespace() } as any;
+    const none = { getProfile: async () => null, record: async () => {} };
+    expect((await checkLicense("p1", e, none, dbpr(FILE))).status).toBe(404);
+    const d = { getProfile: async () => ({ name: "Sunshine Homes", licenseNumber: "CGC1234567" }), record: async () => {} };
+    expect((await checkLicense("p1", e, d, dbpr(FILE))).status).toBe(200);
   });
 });

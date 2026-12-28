@@ -680,11 +680,12 @@ actor Quote {
     }
   };
 
-  /// Tells `fee` about a bid that carries the referral fee. A failed call is
-  /// printed, not returned: the bid is already stored.
-  private func recordReferralBid(q : Quote, req : QuoteRequest) : async* () {
-    try {
-      switch (await Canisters.fee(canisterIds.feeCanisterId).recordReferralBid({
+  /// Tells `fee` about a bid that carries the referral fee, before the bid is
+  /// stored (race-conditions audit R-3): a bid the fee canister can't record
+  /// is refused, so none goes live without its fee.
+  private func recordReferralBid(q : Quote, req : QuoteRequest) : async* Result.Result<(), Error> {
+    let r = try {
+      await Canisters.fee(canisterIds.feeCanisterId).recordReferralBid({
         quoteId = q.id;
         requestId = req.id;
         contractor = q.contractor;
@@ -693,11 +694,48 @@ actor Quote {
         serviceType = ServiceTypes.toText(req.serviceType);
         bidCents = q.amount;
         bidAt = q.createdAt
-      })) {
-        case #err(_) { Debug.print("quote: fee.recordReferralBid rejected " # q.id) }
-        case #ok(()) {}
+      })
+    } catch _ { return #err(#Unavailable(Canisters.unavailable("fee"))) };
+    switch r {
+      case #ok(()) { #ok(()) }
+      case #err(_) {
+        Debug.print("quote: fee.recordReferralBid rejected " # q.id);
+        #err(#Unavailable("Bids can't be sent right now. Please try again in a few minutes."))
       }
-    } catch _ { Debug.print("quote: fee.recordReferralBid failed " # q.id) }
+    }
+  };
+
+  /// Why `caller` can't put a new quote on `req` now, or null. Checked before
+  /// and again after recordReferralBid's await (TOCTOU).
+  private func quoteRefusal(req : QuoteRequest, caller : Principal) : ?Error {
+    if req.status != #Open and req.status != #Quoted {
+      return ?#InvalidInput(
+        if req.status == #Cancelled { "This request has been cancelled" }
+        else { "Request is not open for quotes" }
+      )
+    };
+    // M2: one live quote per contractor per request.
+    if (Option.isSome(quotesFor(req.id).find(func(q : Quote) : Bool {
+      q.contractor == caller and q.status == #Pending
+    }))) { return ?#InvalidInput("You already have a pending quote on this request") };
+    // Enforce maxBids cap
+    switch req.maxBids {
+      case null {}
+      case ?cap {
+        var bidCount = 0;
+        for q in quotesFor(req.id) {
+          if q.status == #Pending {
+            bidCount += 1
+          }
+        };
+        if bidCount >= cap {
+          return ?#InvalidInput(
+            "This request has reached its maximum number of bids (" # cap.toText() # ")"
+          )
+        }
+      }
+    };
+    null
   };
 
   private func submitQuoteAs(
@@ -718,89 +756,48 @@ actor Quote {
     };
 
     // Everything below re-reads state after the await (TOCTOU).
-    switch requests.get(requestId) {
-      case null { return #err(#NotFound) }
-      case ?req {
-        if req.status != #Open and req.status != #Quoted {
-          return #err(#InvalidInput(
-            if req.status == #Cancelled { "This request has been cancelled" }
-            else { "Request is not open for quotes" }
-          ))
-        };
-        // M2: one live quote per contractor per request.
-        if (Option.isSome(quotesFor(requestId).find(func(q : Quote) : Bool {
-          q.contractor == caller and q.status == #Pending
-        }))) { return #err(#InvalidInput("You already have a pending quote on this request")) };
-        if amount == 0 { return #err(#InvalidInput("Amount must be greater than 0")) };
-        // ICPSwap audit F1: a bid drives the referral fee charged to a saved card.
-        if not Money.validBid(amount) { return #err(#InvalidInput("Amount can be at most $1,000,000")) };
-        if timeline == 0 { return #err(#InvalidInput("Timeline must be greater than 0")) };
-        if timeline > MAX_TIMELINE_DAYS { return #err(#InvalidInput(TIMELINE_TOO_LONG)) };
-        if validUntil <= Time.now() { return #err(#InvalidInput("validUntil must be in the future")) };
+    let req0 = switch requests.get(requestId) { case null { return #err(#NotFound) } case ?r { r } };
+    switch quoteRefusal(req0, caller) { case ?e { return #err(e) } case null {} };
+    if amount == 0 { return #err(#InvalidInput("Amount must be greater than 0")) };
+    // ICPSwap audit F1: a bid drives the referral fee charged to a saved card.
+    if not Money.validBid(amount) { return #err(#InvalidInput("Amount can be at most $1,000,000")) };
+    if timeline == 0 { return #err(#InvalidInput("Timeline must be greater than 0")) };
+    if timeline > MAX_TIMELINE_DAYS { return #err(#InvalidInput(TIMELINE_TOO_LONG)) };
+    if validUntil <= Time.now() { return #err(#InvalidInput("validUntil must be in the future")) };
 
-        // Enforce maxBids cap
-        switch req.maxBids {
-          case null {}
-          case ?cap {
-            var bidCount = 0;
-            for q in quotesFor(requestId) {
-              if q.status == #Pending {
-                bidCount += 1
-              }
-            };
-            if bidCount >= cap {
-              return #err(#InvalidInput(
-                "This request has reached its maximum number of bids (" # cap.toText() # ")"
-              ))
-            }
-          }
-        };
+    if not tryConsumeSubmissionSlot(caller) {
+      return #err(#InvalidInput(
+        "Daily quote submission limit reached (20/day per contractor). Resets at midnight UTC."
+      ))
+    };
 
-        if not tryConsumeSubmissionSlot(caller) {
-          return #err(#InvalidInput(
-            "Daily quote submission limit reached (20/day per contractor). Resets at midnight UTC."
-          ))
-        };
+    let q : Quote = {
+      id = nextQuoteId();
+      requestId;
+      contractor = caller;
+      amount;
+      timeline;
+      validUntil;
+      status = #Pending;
+      createdAt = Time.now()
+    };
+    if carriesFee {
+      switch (await* recordReferralBid(q, req0)) { case #err(e) { return #err(e) } case #ok(()) {} }
+    };
 
-        let id = nextQuoteId();
-        let q : Quote = {
-          id;
-          requestId;
-          contractor = caller;
-          amount;
-          timeline;
-          validUntil;
-          status = #Pending;
-          createdAt = Time.now()
-        };
-        putQuote(q);
-        notify(NotifyKinds.QUOTE_RECEIVED, ?req.homeowner, requestId, ServiceTypes.toText(req.serviceType));
+    // Re-read after recordReferralBid's await: the request may have closed,
+    // or this contractor's other bid landed, meanwhile.
+    let req = switch requests.get(requestId) { case null { return #err(#NotFound) } case ?r { r } };
+    switch quoteRefusal(req, caller) { case ?e { return #err(e) } case null {} };
 
-        // Advance request status to #Quoted if still #Open
-        if req.status == #Open {
-          let updated : QuoteRequest = {
-            id = req.id;
-            propertyId = req.propertyId;
-            homeowner = req.homeowner;
-            serviceType = req.serviceType;
-            description = req.description;
-            urgency = req.urgency;
-            status = #Quoted;
-            createdAt = req.createdAt;
-            closeAt = req.closeAt;
-            zipCode = req.zipCode;
-            minTrustScore = req.minTrustScore;
-            minJobsCompleted = req.minJobsCompleted;
-            minReviews = req.minReviews;
-            maxBids = req.maxBids
-          };
-          putRequest(updated)
-        };
-        if carriesFee { await* recordReferralBid(q, req) };
+    putQuote(q);
+    notify(NotifyKinds.QUOTE_RECEIVED, ?req.homeowner, requestId, ServiceTypes.toText(req.serviceType));
 
-        #ok(q)
-      }
-    }
+    // Advance request status to #Quoted if still #Open
+    if req.status == #Open {
+      putRequest({ req with status = #Quoted })
+    };
+    #ok(q)
   };
 
   // ─── Admin Functions ──────────────────────────────────────────────────────────

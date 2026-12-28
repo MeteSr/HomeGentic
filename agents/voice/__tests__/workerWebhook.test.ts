@@ -6,7 +6,9 @@
  * WH.2 subscription lifecycle: updated / deleted / invoice paid / failed.
  *      X-2 (2026-11-11): downgrades name the Stripe subscription, so the
  *      canister only ends the plan that subscription sold, and a failed
- *      invoice downgrades only once Stripe has no retry left
+ *      invoice downgrades only once Stripe has no retry left, and only if
+ *      the subscription is still unpaid when the event is handled (a late
+ *      retry after the owner paid changes nothing; race-conditions audit R-5)
  * WH.3 checkout.session.completed: credit packs, gifts, referral cards
  * WH.4 referral-fee invoice and payment intent go to the fee ledger
  * WH.6 in-app job payments: Checkout events and account.updated go to
@@ -229,12 +231,20 @@ describe("WH.2 — subscription lifecycle", () => {
   });
 
   it("a failed invoice with no retry left ends its subscription's plan, wherever the principal is", async () => {
+    mockSubsRetrieve.mockResolvedValue({ status: "unpaid" });
     const last = { next_payment_attempt: null };
     await deliver({ type: "invoice.payment_failed", data: { object: { ...last, subscription: "sub_a", subscription_details: { metadata: { icp_principal: "user-a" } } } } });
     await deliver({ type: "invoice.payment_failed", data: { object: { ...last, parent: { subscription_details: { subscription: "sub_b", metadata: { icp_principal: "user-b" } } } } } });
     await deliver({ type: "invoice.payment_failed", data: { object: { ...last, subscription: { id: "sub_c" }, metadata: { icp_principal: "user-c" } } } });
     expect((stripeDowngradeInCanister as jest.Mock).mock.calls).toEqual([["user-a", "sub_a"], ["user-b", "sub_b"], ["user-c", "sub_c"]]);
     expect(activateInCanister).not.toHaveBeenCalled();
+  });
+
+  it("R-5 a late failed-invoice event after the owner paid changes nothing", async () => {
+    mockSubsRetrieve.mockResolvedValueOnce({ status: "active" });
+    await deliver({ type: "invoice.payment_failed", data: { object: { next_payment_attempt: null, subscription: "sub_a", subscription_details: { metadata: { icp_principal: "user-a" } } } } });
+    expect(mockSubsRetrieve).toHaveBeenCalledWith("sub_a");
+    expect(stripeDowngradeInCanister).not.toHaveBeenCalled();
   });
 
   it("a failed invoice Stripe will retry changes nothing", async () => {
